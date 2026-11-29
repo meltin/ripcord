@@ -417,15 +417,16 @@ private struct ResultRow: View {
 private struct ResultIcon: View {
   let result: SearchResult
 
-  /// Found once, from whichever app opens cleanshot:// links, rather than on every redraw.
-  private static let cleanShotIcon = URL(string: "cleanshot://")
-    .flatMap(NSWorkspace.shared.urlForApplication(toOpen:))
-    .map { NSWorkspace.shared.icon(forFile: $0.path) }
-  private static let arcIcon = NSWorkspace.shared
-    .urlForApplication(withBundleIdentifier: ArcCommand.bundleID)
-    .map { NSWorkspace.shared.icon(forFile: $0.path) }
-
   var body: some View {
+    // The app's own icon for its commands, as Raycast shows an extension's.
+    if let icon = result.action.commandApp.flatMap(AppIcon.of) {
+      Image(nsImage: icon).resizable().frame(width: 30, height: 30).padding(-3)
+    } else {
+      symbol
+    }
+  }
+
+  @ViewBuilder private var symbol: some View {
     switch result.action {
     case _ where result.kind == .bookmark:
       tile("bookmark.fill", .yellow)
@@ -493,20 +494,11 @@ private struct ResultIcon: View {
       tile("info.circle", .gray)
     case .pasteText, .setQuery:
       tile("plus.forwardslash.minus", .orange)
+    // Without the app installed.
     case .cleanShot:
-      // CleanShot X's own icon, as Raycast shows its extension's commands.
-      if let icon = Self.cleanShotIcon {
-        Image(nsImage: icon).resizable().frame(width: 30, height: 30).padding(-3)
-      } else {
-        tile("camera.viewfinder", .purple)
-      }
+      tile("camera.viewfinder", .purple)
     case .arc:
-      // Arc's own icon, as Raycast shows its Arc extension's commands.
-      if let icon = Self.arcIcon {
-        Image(nsImage: icon).resizable().frame(width: 30, height: 30).padding(-3)
-      } else {
-        tile("safari", .blue)
-      }
+      tile("safari", .blue)
     case .toggleFavoriteColor:
       tile("star", .yellow)
     case .setVolume:
@@ -2764,5 +2756,24 @@ private struct ColorWheel: View {
       )
       .frame(width: 300, height: 300)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+}
+
+/// An app's icon, found once per app rather than on every redraw: by its bundle ID, or by the
+/// URL scheme it opens when another edition of it is installed.
+@MainActor
+enum AppIcon {
+  private static var found: [CommandApp: NSImage?] = [:]
+
+  /// Nil when the app isn't installed.
+  static func of(_ app: CommandApp) -> NSImage? {
+    if let icon = found[app] { return icon }
+    let url =
+      NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID)
+      ?? app.scheme.flatMap { URL(string: "\($0)://") }
+      .flatMap(NSWorkspace.shared.urlForApplication(toOpen:))
+    let icon = url.map { NSWorkspace.shared.icon(forFile: $0.path) }
+    found[app] = icon
+    return icon
   }
 }
