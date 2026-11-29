@@ -191,6 +191,20 @@ enum Tabler {
     "wrench.adjustable": "outline/tool",
     "xmark.app.fill": "outline/square-x",
     "xmark.circle.fill": "filled/circle-x",
+    // The icon review's moves, resizes and badges.
+    "arrow.down": "outline/arrow-down",
+    "arrow.up": "outline/arrow-up",
+    "arrow.left": "outline/arrow-left",
+    "arrow.right": "outline/arrow-right",
+    "arrow.up.to.line": "outline/arrow-bar-to-up",
+    "arrow.down.to.line": "outline/arrow-bar-to-down",
+    "arrow.left.to.line": "outline/arrow-bar-to-left",
+    "arrow.right.to.line": "outline/arrow-bar-to-right",
+    "arrow.down.right.and.arrow.up.left": "outline/arrows-diagonal-minimize-2",
+    "dock.arrow.down.rectangle": "outline/window-minimize",
+    "viewfinder": "outline/maximize",
+    "photo.artframe": "outline/wallpaper",
+    "xmark": "outline/x",
   ]
 
   /// The icon at `size` points as a template image, so it takes the text's color; nil when

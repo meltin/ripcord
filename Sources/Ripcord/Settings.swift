@@ -464,6 +464,24 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
 
   var id: Self { self }
 
+  /// The icon review's picture for the page, as its commands show; nil draws its symbol.
+  var art: IconTile.Art? {
+    switch self {
+    case .applications: .picture("applications")
+    case .clipboardHistory: BuiltinCommand.clipboardHistory.art
+    case .snippets: BuiltinCommand.searchSnippets.art
+    case .sleepTimer: BuiltinCommand.sleepTimer.art
+    case .colorPicker: BuiltinCommand.pickColor.art
+    case .cleanKeyboard: BuiltinCommand.cleanKeyboard.art
+    case .notes: BuiltinCommand.ripcordNotes.art
+    case .dummyText: BuiltinCommand.generateDummyText.art
+    case .repositories: BuiltinCommand.searchRepositories.art
+    case .httpStatusCodes: BuiltinCommand.httpStatusCodes.art
+    case .ripcord: BuiltinCommand.settings.art
+    default: nil
+    }
+  }
+
   /// The app whose commands this page holds.
   var app: CommandApp? {
     switch self {
@@ -506,7 +524,8 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     switch self {
     case .general, .systemActions, .ripcord: .gray
     case .permissions: .green
-    case .applications, .quicklinks, .snippets: .blue
+    case .applications, .snippets: .blue
+    case .quicklinks: .purple
     case .clipboardHistory: .red
     case .windowManagement: .indigo
     case .coffee: .brown
@@ -1459,6 +1478,8 @@ private struct PageIcon: View {
   var body: some View {
     if let icon = page.app.flatMap(AppIcon.of) {
       Image(nsImage: icon).resizable().frame(width: size, height: size)
+    } else if let art = page.art {
+      IconTile(art: art, side: size, glyphSize: size * 0.55)
     } else {
       Glyph(page.symbol, pointSize: size * 0.55)
         .foregroundStyle(.white)
