@@ -266,6 +266,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case system(SystemAction, confirmed: Bool = false)
     /// A CleanShot X command, through its URL scheme.
     case cleanShot(CleanShotCommand)
+    /// An Arc window command.
+    case arc(ArcCommand)
     case window(WindowLayout)
     /// A folder opened in a chosen app, as a repository is.
     case openWith(URL, app: URL)
@@ -519,6 +521,7 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case .run(let command): return [primary, .configure(command.settingsKey)]
     case .system(let system, _): return [primary, .configure(system.settingsKey)]
     case .cleanShot(let command): return [primary, .configure(command.settingsKey)]
+    case .arc(let command): return [primary, .configure(command.settingsKey)]
     case .window(let layout): return [primary, .configure(layout.settingsKey)]
     case .runScript(let path): return [primary, .configure("script:\(path)")]
     default:
@@ -574,6 +577,7 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case .run(let command): return command.settingsKey
     case .system(let action, _): return action.settingsKey
     case .cleanShot(let command): return command.settingsKey
+    case .arc(let command): return command.settingsKey
     case .window(let layout): return layout.settingsKey
     default: return kind == .quicklink ? id : nil
     }
@@ -1017,6 +1021,13 @@ public enum Search {
         guard settings.isEnabled else { return nil }
         return ([command.title], settings.alias, result(for: command, alias: settings.alias))
       }
+    // Only with Arc installed, as CleanShot X's.
+    let hasArc = apps.contains { $0.bundleID == ArcCommand.bundleID }
+    let arcCandidates: [Candidate] = (hasArc ? ArcCommand.allCases : []).compactMap { command in
+      let settings = items[command.settingsKey] ?? ItemSettings()
+      guard settings.isEnabled else { return nil }
+      return ([command.title], settings.alias, result(for: command, alias: settings.alias))
+    }
     let systemCandidates: [Candidate] = SystemAction.allCases.compactMap { action in
       let settings = items[action.settingsKey] ?? ItemSettings()
       guard settings.isEnabled else { return nil }
@@ -1039,7 +1050,7 @@ public enum Search {
       )
     }
     return appCandidates + linkCandidates + commandCandidates + systemCandidates
-      + windowCandidates + cleanShotCandidates + scriptCandidates
+      + windowCandidates + cleanShotCandidates + arcCandidates + scriptCandidates
   }
 
   /// Search Script Commands' list: the Script Commands alone, by name with nothing typed, best
@@ -1337,6 +1348,11 @@ public enum Search {
         entries: CleanShotCommand.allCases.map {
           CatalogEntry(target: .item($0.settingsKey), title: $0.title, kind: .command, appURL: nil)
         }),
+      CatalogSection(
+        title: "Arc",
+        entries: ArcCommand.allCases.map {
+          CatalogEntry(target: .item($0.settingsKey), title: $0.title, kind: .command, appURL: nil)
+        }),
     ]
   }
 
@@ -1368,6 +1384,12 @@ public enum Search {
     SearchResult(
       id: command.settingsKey, title: command.title, subtitle: "CleanShot X", keyword: alias,
       kind: .command, action: .cleanShot(command))
+  }
+
+  private static func result(for command: ArcCommand, alias: String?) -> SearchResult {
+    SearchResult(
+      id: command.settingsKey, title: command.title, subtitle: "Arc", keyword: alias,
+      kind: .command, action: .arc(command))
   }
 
   private static func result(for action: SystemAction, alias: String?) -> SearchResult {
