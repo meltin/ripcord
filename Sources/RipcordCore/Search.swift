@@ -1017,7 +1017,7 @@ public enum Search {
     let shown = shownFavorites(favorites, among: Set(everything.compactMap(\.result.itemKey)))
     let ranked =
       everything
-      .compactMap { candidate -> (score: Int, result: SearchResult)? in
+      .compactMap { candidate -> (score: Int, length: Int, result: SearchResult)? in
         let names = candidate.names + [candidate.alias].compactMap { $0 }
         // As Raycast, a command is found by the name of what it belongs to too ("clean" lists
         // CleanShot X's), below anything matched by its own name.
@@ -1029,11 +1029,11 @@ public enum Search {
         let exactAlias =
           candidate.alias?.trimmingCharacters(in: .whitespaces)
           .caseInsensitiveCompare(trimmed) == .orderedSame
-        return (exactAlias ? score + 10_000 : score, candidate.result)
+        return (exactAlias ? score + 10_000 : score, candidate.result.title.count, candidate.result)
       }
+      // The title's length counted once each, not on every comparison.
       .sorted {
-        ($0.score, -$0.result.title.count, $1.result.title)
-          > ($1.score, -$1.result.title.count, $0.result.title)
+        ($0.score, -$0.length, $1.result.title) > ($1.score, -$1.length, $0.result.title)
       }
       .prefix(30)
       // Only the rows shown: an app's actions read its bundle.

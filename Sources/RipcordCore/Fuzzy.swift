@@ -1,3 +1,5 @@
+import os
+
 /// Case-insensitive subsequence matching that favours word starts and runs of characters.
 public enum Fuzzy {
   /// Returns nil when `query` is not a subsequence of `text`. Higher is better.
@@ -6,18 +8,50 @@ public enum Fuzzy {
   // shortcut: greedy after the first character ("vsc" still takes the "s" in "Visual"); switch to
   // dynamic programming if rankings feel wrong.
   public static func score(_ query: String, in text: String) -> Int? {
-    let needle = query.map { $0.lowercased() }
-    let original = Array(text)
-    let haystack = original.map { $0.lowercased() }
+    let needle = lowered(query)
+    let (original, haystack) = prepared(text)
     guard let first = needle.first else { return 0 }
-    return haystack.indices
-      .filter { haystack[$0] == first }
-      .compactMap { greedyScore(needle, haystack, original, from: $0) }
-      .max()
+    var best: Int?
+    for start in haystack.indices where haystack[start] == first {
+      if let score = greedyScore(needle, haystack, original, from: start), score > best ?? .min {
+        best = score
+      }
+    }
+    return best
+  }
+
+  /// `text`'s characters and their lowercase, worked out once per name: the root search scores
+  /// the same names on every keystroke.
+  private static func prepared(_ text: String) -> (original: [Character], lowered: [Character]) {
+    if let known = cache.withLock({ $0[text] }) { return known }
+    let original = Array(text)
+    let entry = (original: original, lowered: lowered(text, as: original))
+    cache.withLock {
+      // Names come and go with apps and Quicklinks; start over rather than grow without end.
+      if $0.count >= 4096 { $0.removeAll() }
+      $0[text] = entry
+    }
+    return entry
+  }
+
+  private static let cache = OSAllocatedUnfairLock<[String: ([Character], [Character])]>(
+    initialState: [:])
+
+  /// Each character lowercased, as Characters rather than a String apiece: this runs for every
+  /// item on every keystroke. Lowercased whole when that keeps one character for each, else one
+  /// by one.
+  private static func lowered(_ text: String, as characters: [Character]? = nil) -> [Character] {
+    let characters = characters ?? Array(text)
+    let whole = Array(text.lowercased())
+    if whole.count == characters.count { return whole }
+    return characters.map { character in
+      let lower = character.lowercased()
+      return lower.count == 1 ? Character(lower) : character
+    }
   }
 
   private static func greedyScore(
-    _ needle: [String], _ haystack: [String], _ original: [Character], from start: Int
+    _ needle: [Character], _ haystack: [Character], _ original: [Character], from start: Int
   ) -> Int? {
     var score = 0
     var next = 0
