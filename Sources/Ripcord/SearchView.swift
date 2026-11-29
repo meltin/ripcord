@@ -421,6 +421,9 @@ private struct ResultIcon: View {
   private static let cleanShotIcon = URL(string: "cleanshot://")
     .flatMap(NSWorkspace.shared.urlForApplication(toOpen:))
     .map { NSWorkspace.shared.icon(forFile: $0.path) }
+  private static let arcIcon = NSWorkspace.shared
+    .urlForApplication(withBundleIdentifier: ArcCommand.bundleID)
+    .map { NSWorkspace.shared.icon(forFile: $0.path) }
 
   var body: some View {
     switch result.action {
@@ -496,6 +499,13 @@ private struct ResultIcon: View {
         Image(nsImage: icon).resizable().frame(width: 30, height: 30).padding(-3)
       } else {
         tile("camera.viewfinder", .purple)
+      }
+    case .arc:
+      // Arc's own icon, as Raycast shows its Arc extension's commands.
+      if let icon = Self.arcIcon {
+        Image(nsImage: icon).resizable().frame(width: 30, height: 30).padding(-3)
+      } else {
+        tile("safari", .blue)
       }
     case .toggleFavoriteColor:
       tile("star", .yellow)

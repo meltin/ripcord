@@ -246,6 +246,7 @@ final class LauncherModel {
     switch selected?.action {
     case .runScript(let path)?: scriptArguments[path]?.isEmpty == false ? path : nil
     case .cleanShot(let command)?: command.arguments == nil ? nil : command.settingsKey
+    case .arc(let command)?: command.arguments == nil ? nil : command.settingsKey
     case .run(let command)?: scriptArguments[command.settingsKey] != nil ? command.settingsKey : nil
     default: nil
     }
@@ -1117,6 +1118,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
         model.scriptArguments[command.settingsKey] = arguments
       }
     }
+    for command in ArcCommand.allCases {
+      if let arguments = command.arguments {
+        model.scriptArguments[command.settingsKey] = arguments
+      }
+    }
   }
 
   /// Generate Dummy Text's language when its menu is left alone, first in that menu.
@@ -1922,6 +1928,17 @@ final class LauncherController: NSObject, NSWindowDelegate {
       if !(command.url(argument: chosen).map(NSWorkspace.shared.open) ?? false) { NSSound.beep() }
       return
     }
+    // Arc with its Space or URL field, read before hide() clears it.
+    if case .arc(let command) = action {
+      let typed = model.argumentValues[command.settingsKey]?.first ?? ""
+      if panel.isVisible { hide() }
+      if let message = ArcWindows.run(
+        command, argument: typed, report: { [weak self] in self?.onError($0) })
+      {
+        onError(message)
+      }
+      return
+    }
     if action == .run(.cloneRepo) { return cloneRepo() }
     if action == .run(.removeRepo) {
       if !(panel.isVisible && model.mode == .removeRepos) { scanRepositories() }
@@ -2386,7 +2403,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       board.clearContents()
       board.writeObjects([url as NSURL])
       if !NSPerformService("Finder/Show Info", board) { NSSound.beep() }
-    case .cleanShot:
+    case .cleanShot, .arc:
       break  // Run with its field, above.
     case .run(.settings), .configure, .configureMenu, .setHotkey, .setAlias, .deleteHotkey,
       .deleteAlias, .disableCommand, .pasteText, .setQuery:

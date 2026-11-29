@@ -163,6 +163,11 @@
   named as Raycast's extension names them and listed when CleanShot X is installed; the captures
   take an Action (Copy, Save, Annotate, Upload or Pin) and Open Settings a tab, in a field beside
   the search bar
+- Arc: Open New Window (in the Space typed in its field), Open New Blank Window and Open New
+  Incognito Window (with a page typed in its field, or a Google search for anything else), named
+  as Raycast's Arc extension names them and listed when Arc is installed. Open New Window and
+  Open New Incognito Window ask once to control Arc; Open New Blank Window presses Arc's File menu
+  item through Accessibility
 - Window Management: put the frontmost window in a half, quarter or third, maximize or center
   it, move it to the next or previous display, or restore where it was; give each a hotkey such
   as ⌃⌥← on its settings page
