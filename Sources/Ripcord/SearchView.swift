@@ -2293,9 +2293,11 @@ private struct MenuCard: View {
                 .frame(width: 18)
                 // For the SF Symbol fallback: text.cursor draws あ under a Japanese locale.
                 .environment(\.locale, Locale(identifier: "en"))
+                .foregroundStyle(item.isDestructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
             }
             Text(title(of: item.action, else: item.title, pasteTarget))
               .lineLimit(1)
+              .foregroundStyle(item.isDestructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
             Spacer(minLength: 12)
             HStack(spacing: 3) {
               ForEach(Array(item.shortcut.map(String.init).enumerated()), id: \.offset) {
@@ -2428,6 +2430,9 @@ private func menuIcon(_ item: MenuAction, pasteApp: URL?) -> NSImage? {
     return Bundle.main.image(forResource: "GitHub")
   case _ where item.symbol == "folder":
     return appIcon(URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"))
+  // Open in Browser: the default browser's icon, as Raycast shows it.
+  case .open(let url) where ["safari", "globe"].contains(item.symbol):
+    return NSWorkspace.shared.urlForApplication(toOpen: url).map(appIcon)
   default: return nil
   }
 }
@@ -2861,4 +2866,9 @@ enum AppIcon {
     found[app] = icon
     return icon
   }
+}
+
+extension MenuAction {
+  /// Deletes or quits, so its row is red, as Raycast draws those.
+  var isDestructive: Bool { ["trash", "trash.fill", "xmark.app.fill"].contains(symbol) }
 }
