@@ -1,4 +1,5 @@
 import AppKit
+import RipcordCore
 import SwiftUI
 
 /// A command's icon: a picture bundled in Resources/Icons, an app's icon, or a white glyph on a
@@ -9,6 +10,8 @@ struct IconTile: View {
     /// Resources/Icons/<name>.svg or .png: drawn icons, and Raycast store extensions' (MIT).
     case picture(String)
     case image(NSImage)
+    /// The tile as the screen and the window a white block on it, the rest of its split faint.
+    case layout(WindowLayout)
   }
 
   struct Badge {
@@ -56,6 +59,24 @@ struct IconTile: View {
       }
     case .image(let image):
       Image(nsImage: image).resizable()
+    case .layout(let layout):
+      ZStack(alignment: .topLeading) {
+        RoundedRectangle(cornerRadius: side / 4).fill(Color.indigo.gradient)
+        // The screen fills as much of the tile as other icons' glyphs do.
+        let area = side * 0.515
+        ForEach(Array(layout.iconParts.enumerated()), id: \.offset) { _, part in
+          let gap = side * 0.019
+          RoundedRectangle(cornerRadius: side * 0.055)
+            .fill(.white.opacity(part.isWindow ? 1 : 0.28))
+            .frame(
+              width: max(area * part.rect.width - gap, 1),
+              height: max(area * part.rect.height - gap, 1)
+            )
+            .offset(
+              x: (side - area) / 2 + area * part.rect.minX + gap / 2,
+              y: (side - area) / 2 + area * part.rect.minY + gap / 2)
+        }
+      }
     }
   }
 
@@ -71,4 +92,55 @@ struct IconTile: View {
   }
 
   @MainActor private static var pictures: [String: NSImage?] = [:]
+}
+
+extension WindowLayout {
+  /// Its icon's blocks, as fractions of the screen: the faint parts of its split, then the window;
+  /// empty for the moves and resizes, which are drawn as a glyph.
+  var iconParts: [(rect: CGRect, isWindow: Bool)] {
+    // Put on a 120-point screen, whose fractions come out whole, for a window in the middle.
+    let screen = CGRect(x: 0, y: 0, width: 120, height: 120)
+    guard isDrawnAsScreen,
+      let frame = frame(for: CGRect(x: 36, y: 36, width: 48, height: 48), in: screen)
+    else { return [] }
+    let window = CGRect(
+      x: frame.minX / 120, y: frame.minY / 120, width: frame.width / 120,
+      height: frame.height / 120)
+    let (columns, rows) = iconSplit ?? (1, 1)
+    let cells = (0..<columns).flatMap { column in
+      (0..<rows).map { row in
+        CGRect(
+          x: CGFloat(column) / CGFloat(columns), y: CGFloat(row) / CGFloat(rows),
+          width: 1 / CGFloat(columns), height: 1 / CGFloat(rows))
+      }
+    }
+    return cells.map { ($0, false) } + [(window, true)]
+  }
+
+  /// Drawn as the screen with its window, rather than as a glyph.
+  private var isDrawnAsScreen: Bool {
+    switch self {
+    case .makeLarger, .makeSmaller, .moveTop, .moveBottom, .moveLeft, .moveRight, .minimize,
+      .toggleFullscreen, .maximize, .almostMaximize, .center, .nextDisplay, .previousDisplay,
+      .restore:
+      false
+    default: true
+    }
+  }
+
+  /// The split its faint parts show; nil shows the whole screen faint.
+  private var iconSplit: (Int, Int)? {
+    switch self {
+    case .leftHalf, .rightHalf: (2, 1)
+    case .topHalf, .bottomHalf: (1, 2)
+    case .topLeftQuarter, .topRightQuarter, .bottomLeftQuarter, .bottomRightQuarter: (2, 2)
+    case .firstThird, .centerThird, .lastThird, .firstTwoThirds, .lastTwoThirds: (3, 1)
+    case .firstFourth, .secondFourth, .thirdFourth, .lastFourth, .firstThreeFourths,
+      .lastThreeFourths, .centerHalf:
+      (4, 1)
+    case .centerThreeFourths: (8, 1)
+    case .topThird, .middleThird, .bottomThird, .topTwoThirds, .bottomTwoThirds: (1, 3)
+    default: nil
+    }
+  }
 }

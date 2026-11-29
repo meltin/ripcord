@@ -468,6 +468,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
   var art: IconTile.Art? {
     switch self {
     case .applications: .picture("applications")
+    case .windowManagement: .layout(.leftHalf)
     case .clipboardHistory: BuiltinCommand.clipboardHistory.art
     case .snippets: BuiltinCommand.searchSnippets.art
     case .sleepTimer: BuiltinCommand.sleepTimer.art
