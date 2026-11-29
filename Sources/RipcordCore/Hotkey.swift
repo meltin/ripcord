@@ -7,7 +7,8 @@ public struct Hotkey: Equatable, Sendable {
   public let modifiers: UInt32
 
   /// Nil unless `spec` is modifiers including ⌘, ⌥ or ⌃, then "space", "return", an arrow
-  /// ("left", "right", "up", "down"), a letter or a digit; or one modifier twice.
+  /// ("left", "right", "up", "down"), a letter, a digit or a symbol key such as "[" or "`"; or
+  /// one modifier twice.
   public init?(_ spec: String) {
     let parts = spec.lowercased().split(separator: "+").map {
       $0.trimmingCharacters(in: .whitespaces)
@@ -100,5 +101,9 @@ public struct Hotkey: Equatable, Sendable {
     "z": kVK_ANSI_Z,
     "0": kVK_ANSI_0, "1": kVK_ANSI_1, "2": kVK_ANSI_2, "3": kVK_ANSI_3, "4": kVK_ANSI_4,
     "5": kVK_ANSI_5, "6": kVK_ANSI_6, "7": kVK_ANSI_7, "8": kVK_ANSI_8, "9": kVK_ANSI_9,
+    // Named by what they type unshifted on a US layout, as Raycast shows ⇧⌘[.
+    "`": kVK_ANSI_Grave, "-": kVK_ANSI_Minus, "=": kVK_ANSI_Equal, "[": kVK_ANSI_LeftBracket,
+    "]": kVK_ANSI_RightBracket, "\\": kVK_ANSI_Backslash, ";": kVK_ANSI_Semicolon,
+    "'": kVK_ANSI_Quote, ",": kVK_ANSI_Comma, ".": kVK_ANSI_Period, "/": kVK_ANSI_Slash,
   ].mapValues { UInt32($0) }
 }

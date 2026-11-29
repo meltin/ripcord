@@ -76,6 +76,20 @@ import Testing
     #expect(Hotkey("cmd+space")?.keycaps == ["⌘", "Space"])
   }
 
+  // Raycast's ⇧⌘` for Clipboard History and ⇧⌘[ / ⇧⌘] for the halves.
+  @Test func takesSymbolKeysByWhatTheyType() throws {
+    let left = try #require(Hotkey("cmd+shift+["))
+    #expect(left.keyCode == UInt32(kVK_ANSI_LeftBracket))
+    #expect(left.keycaps == ["⇧", "⌘", "["])
+    let grave = try #require(
+      Hotkey(keyCode: UInt32(kVK_ANSI_Grave), modifiers: UInt32(cmdKey | shiftKey)))
+    #expect(grave.spec == "shift+cmd+`")
+    #expect(Hotkey(grave.spec) == grave)
+    let backslash = try #require(Hotkey("ctrl+\\"))
+    #expect(Hotkey(backslash.spec) == backslash)
+    #expect(Hotkey("shift+[") == nil)
+  }
+
   @Test func rejectsKeyPressesASpecCantName() {
     #expect(Hotkey(keyCode: UInt32(kVK_ANSI_K), modifiers: 0) == nil)
     #expect(Hotkey(keyCode: UInt32(kVK_F1), modifiers: UInt32(cmdKey)) == nil)
