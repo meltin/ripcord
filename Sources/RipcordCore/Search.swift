@@ -414,6 +414,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case application, calculator, quicklink, command, text, image, file, snippet, repository
     case statusCode
     case color, bookmark, emoji, draft, script, note, line
+    /// A page from a browser's history.
+    case page
 
     public var primaryAction: String {
       switch self {
@@ -430,6 +432,7 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
       case .script: "Run Script"
       case .note: "Open Note"
       case .line: "Select"
+      case .page: "Open in Browser"
       }
     }
   }
@@ -824,6 +827,41 @@ public enum Search {
     }
     let title = query.trimmingCharacters(in: .whitespaces).isEmpty ? "Recent Files" : "Files"
     return rows.isEmpty ? [] : [SearchSection(title: title, results: rows)]
+  }
+
+  /// Arc's Search History: the pages visited last, newest first, kept to those whose title or
+  /// address holds what's typed. Return opens one in Arc (`arc`), as Raycast's does.
+  public static func arcHistorySections(
+    for query: String, entries: [ArcHistory.Entry], arc: URL, limit: Int = 200
+  ) -> [SearchSection] {
+    let typed = query.trimmingCharacters(in: .whitespaces)
+    let rows = entries.lazy
+      .filter {
+        typed.isEmpty || $0.title.localizedStandardContains(typed)
+          || $0.url.absoluteString.localizedStandardContains(typed)
+      }
+      .prefix(limit)
+      .map { entry -> SearchResult in
+        let title = entry.title.isEmpty ? entry.url.absoluteString : entry.title
+        let menu = [
+          MenuAction(
+            title: "Open in Arc", symbol: "arrow.up.forward.app", shortcut: "↵",
+            action: .openWith(entry.url, app: arc)),
+          MenuAction(
+            title: "Copy URL", symbol: "doc.on.doc", shortcut: "⇧⌘C",
+            action: .copy(entry.url.absoluteString), startsSection: true),
+          MenuAction(
+            title: "Copy Title", symbol: "doc.on.doc", shortcut: "⌥⌘C", action: .copy(title)),
+          MenuAction(
+            title: "Copy as Markdown", symbol: "doc.on.doc", shortcut: "⌥⇧⌘C",
+            action: .copy("[\(title)](\(entry.url.absoluteString))")),
+        ]
+        return SearchResult(
+          id: "arc-history:\(entry.url.absoluteString)", title: title,
+          subtitle: entry.url.host() ?? "", keyword: nil, kind: .page,
+          action: .openWith(entry.url, app: arc), menu: menu)
+      }
+    return rows.isEmpty ? [] : [SearchSection(title: "History", results: Array(rows))]
   }
 
   /// The favorites that can be listed, once each, in the user's order: one for an app that's

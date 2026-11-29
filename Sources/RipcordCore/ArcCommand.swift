@@ -1,12 +1,14 @@
 import Foundation
 
-/// Arc's window commands, as Raycast's Arc extension has them: Open New Window and Open New
-/// Incognito Window through Arc's AppleScript, Open New Blank Window through its File menu.
+/// Arc's commands, as Raycast's Arc extension has them: Open New Window and Open New Incognito
+/// Window through Arc's AppleScript, Open New Blank Window through its File menu, and Search
+/// History, a list of what Arc's history file holds.
 public enum ArcCommand: String, CaseIterable, Sendable {
   // Raw values are the settings keys' stable part, spelled out so a rename never strands them.
   case newWindow = "new-window"
   case newBlankWindow = "new-blank-window"
   case newIncognitoWindow = "new-incognito-window"
+  case searchHistory = "search-history"
 
   /// Arc's bundle ID, for finding the app and hiding the commands without it.
   public static let bundleID = "company.thebrowser.Browser"
@@ -21,6 +23,7 @@ public enum ArcCommand: String, CaseIterable, Sendable {
     case .newWindow: "Open New Window"
     case .newBlankWindow: "Open New Blank Window"
     case .newIncognitoWindow: "Open New Incognito Window"
+    case .searchHistory: "Search History"
     }
   }
 
@@ -35,7 +38,7 @@ public enum ArcCommand: String, CaseIterable, Sendable {
     case .newWindow: [ScriptCommand.Argument(type: .text, placeholder: "Space", optional: true)]
     case .newIncognitoWindow:
       [ScriptCommand.Argument(type: .text, placeholder: "URL", optional: true)]
-    case .newBlankWindow: nil
+    case .newBlankWindow, .searchHistory: nil
     }
   }
 
@@ -45,7 +48,7 @@ public enum ArcCommand: String, CaseIterable, Sendable {
     let argument = argument.trimmingCharacters(in: .whitespacesAndNewlines)
     let then: String
     switch self {
-    case .newBlankWindow: return nil
+    case .newBlankWindow, .searchHistory: return nil
     case .newWindow:
       let space = Self.quoted(argument)
       // A Space Arc doesn't have (-1728, no such object) takes back the window just made, and

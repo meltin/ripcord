@@ -118,6 +118,7 @@ enum LauncherMode {
   case bookmarkForm, emoji, scriptOutput, notes, quicklinks, quicklinkForm, scriptCommands
   case runningApps
   case files
+  case arcHistory
   case datePicker
   /// `ripcord pick`: lines handed in, one to choose.
   case pick
@@ -147,6 +148,7 @@ enum LauncherMode {
     case .scriptCommands: .searchScriptCommands
     case .runningApps: .runningApplications
     case .files: .searchFiles
+    case .arcHistory: nil
     case .datePicker: .pickDate
     case .emoji: .searchEmoji
     case .scriptOutput: nil
@@ -371,6 +373,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
   private var scripts: [ScriptCommand] = []
   /// Search Files' Spotlight query, kept while its list is open.
   private let fileSearch = FileSearch()
+  /// Arc's Search History, read when the list opens.
+  private var arcHistory: [ArcHistory.Entry] = []
   /// Which toast is showing, so an older one doesn't clear a newer.
   private var scriptRun = 0
   /// The fullOutput run the output view waits for, so an earlier one's result never shows there.
@@ -830,6 +834,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
         for: query, history: clipboard.history, type: model.clipType)
     }
     if model.mode == .httpStatusCodes { return Search.httpStatusSections(for: query) }
+    if model.mode == .arcHistory {
+      let arc =
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: ArcCommand.bundleID)
+        ?? URL(fileURLWithPath: "/Applications/Arc.app")
+      return Search.arcHistorySections(for: query, entries: arcHistory, arc: arc)
+    }
     if model.mode == .files {
       // Spotlight answers later; its results show when they come, the last ones until then.
       fileSearch.search(query) { [weak self] in
@@ -1952,6 +1962,14 @@ final class LauncherController: NSObject, NSWindowDelegate {
       return
     }
     // Arc with its Space or URL field, read before hide() clears it.
+    if action == .arc(.searchHistory) {
+      do {
+        arcHistory = try ArcHistory.recent()
+      } catch {
+        return onError("Couldn't read Arc's history: \(error.localizedDescription)")
+      }
+      return open(.arcHistory)
+    }
     if case .arc(let command) = action {
       let typed = model.argumentValues[command.settingsKey]?.first ?? ""
       if panel.isVisible { hide() }

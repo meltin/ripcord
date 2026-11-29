@@ -123,7 +123,7 @@ struct SearchView: View {
       } else if [
         .repositories, .removeRepos, .httpStatusCodes, .colors, .colorNames, .convertColor,
         .favoriteColors,
-        .bookmarks, .notes, .pick, .quicklinks, .scriptCommands, .runningApps, .files,
+        .bookmarks, .notes, .pick, .quicklinks, .scriptCommands, .runningApps, .files, .arcHistory,
       ].contains(
         model.mode)
       {
@@ -315,6 +315,10 @@ private struct EmptyState: View {
       "No status code matches “\(query)”."
     case .runningApps:
       "No running app matches “\(query)”."
+    case .arcHistory where query.trimmingCharacters(in: .whitespaces).isEmpty:
+      "Pages you visit in Arc show up here."
+    case .arcHistory:
+      "No page in Arc's history matches “\(query)”."
     case .files where query.trimmingCharacters(in: .whitespaces).isEmpty:
       "Files you open show up here."
     case .files:
@@ -466,6 +470,11 @@ private struct ResultIcon: View {
           .foregroundStyle(.white)
       }
       .frame(width: 24, height: 24)
+    case .openWith(let url, let app) where !url.isFileURL:
+      // A page, by the browser it opens in: favicons would send the history to a server.
+      Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable()
+        .frame(width: 30, height: 30)
+        .padding(-3)
     case .openWith:
       tile("arrow.up.forward.app", .gray)
     case .open(let url) where url.isFileURL:
@@ -2506,6 +2515,7 @@ extension SearchResult.Kind {
     case .script: "Script Command"
     case .note: "Note"
     case .line: "Line"
+    case .page: "Page"
     }
   }
 }
@@ -2683,6 +2693,7 @@ extension LauncherMode {
     case .scriptCommands: "Search Script Commands…"
     case .runningApps: "Search running apps…"
     case .files: "Search Files…"
+    case .arcHistory: "Search Arc History…"
     case .datePicker: "Pick Date"
     case .scriptOutput: "Script Output"
     case .pick: "Pick a Line…"
