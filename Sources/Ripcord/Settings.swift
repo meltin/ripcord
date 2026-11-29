@@ -165,6 +165,7 @@ final class SettingsModel {
       BuiltinCommand.allCases.first { $0.settingsKey == key }?.title
         ?? SystemAction.allCases.first { $0.settingsKey == key }?.title
         ?? CleanShotCommand.allCases.first { $0.settingsKey == key }?.title
+        ?? ArcCommand.allCases.first { $0.settingsKey == key }?.title
         ?? WindowLayout.allCases.first { $0.settingsKey == key }?.title
         ?? apps.first { $0.settingsKey == key }?.names[0]
         // Before the Applications page has scanned the apps, ask Launch Services.
@@ -439,6 +440,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
   case general = "General"
   case permissions = "Permissions"
   case applications = "Applications"
+  case fileSearch = "File Search"
   case quicklinks = "Quicklinks"
   case clipboardHistory = "Clipboard History"
   case snippets = "Snippets"
@@ -456,17 +458,47 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
   case scripts = "Script Commands"
   case emoji = "Emoji & Symbols"
   case cleanShot = "CleanShot X"
+  case arc = "Arc"
   case repositories = "Git Repositories"
   case httpStatusCodes = "HTTP Status Codes"
   case ripcord = "Ripcord"
 
   var id: Self { self }
 
+  /// The icon review's picture for the page, as its commands show; nil draws its symbol.
+  var art: IconTile.Art? {
+    switch self {
+    case .applications: .picture("applications")
+    case .windowManagement: .layout(.leftHalf)
+    case .clipboardHistory: BuiltinCommand.clipboardHistory.art
+    case .snippets: BuiltinCommand.searchSnippets.art
+    case .sleepTimer: BuiltinCommand.sleepTimer.art
+    case .colorPicker: BuiltinCommand.pickColor.art
+    case .cleanKeyboard: BuiltinCommand.cleanKeyboard.art
+    case .notes: BuiltinCommand.ripcordNotes.art
+    case .dummyText: BuiltinCommand.generateDummyText.art
+    case .repositories: BuiltinCommand.searchRepositories.art
+    case .httpStatusCodes: BuiltinCommand.httpStatusCodes.art
+    case .ripcord: BuiltinCommand.settings.art
+    default: nil
+    }
+  }
+
+  /// The app whose commands this page holds.
+  var app: CommandApp? {
+    switch self {
+    case .cleanShot: .cleanShot
+    case .arc: .arc
+    default: nil
+    }
+  }
+
   var symbol: String {
     switch self {
     case .general: "slider.horizontal.3"
     case .permissions: "lock.shield.fill"
     case .applications: "square.grid.2x2.fill"
+    case .fileSearch: "doc.text.magnifyingglass"
     case .quicklinks: "link"
     case .clipboardHistory: "list.clipboard.fill"
     case .snippets: "doc.plaintext.fill"
@@ -484,6 +516,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .emoji: "face.smiling"
     case .scripts: "terminal"
     case .cleanShot: "camera.viewfinder"
+    case .arc: "safari"
     case .repositories: "arrow.triangle.branch"
     case .httpStatusCodes: "network"
     case .ripcord: "command"
@@ -492,9 +525,10 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
 
   var color: Color {
     switch self {
-    case .general, .systemActions, .ripcord: .gray
+    case .general, .systemActions, .ripcord, .fileSearch: .gray
     case .permissions: .green
-    case .applications, .quicklinks, .snippets: .blue
+    case .applications, .snippets: .blue
+    case .quicklinks: .purple
     case .clipboardHistory: .red
     case .windowManagement: .indigo
     case .coffee: .brown
@@ -509,6 +543,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .emoji: .orange
     case .scripts: .gray
     case .cleanShot: .purple
+    case .arc: .blue
     case .repositories: .orange
     case .httpStatusCodes: .teal
     }
@@ -522,6 +557,8 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
       "What Ripcord may do on your Mac, and which features need it. Each is asked for on first use too."
     case .applications:
       "An alias to type in the panel, a hotkey to open it from anywhere; unchecked apps never show in search."
+    case .fileSearch:
+      "Find files in your home folder by name, through Spotlight. Its alias takes a name after a space, as “f report”."
     case .quicklinks:
       "Type a keyword, a space and a query in the panel. {query} in the URL is replaced by what you type."
     case .clipboardHistory:
@@ -533,6 +570,8 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
       "Put the frontmost window in a half, quarter or third, or on another display."
     case .cleanShot:
       "Capture, record and annotate with CleanShot X, through its URL scheme. Shown in search when CleanShot X is installed."
+    case .arc:
+      "Open Arc windows: in a Space typed in the field, blank, or incognito with a page. Shown in search when Arc is installed."
     case .sleepTimer:
       "Sleep the Mac, or turn its display off, after a time typed after Sleep Timer, as in “sleep timer 30m”."
     case .coffee:
@@ -569,13 +608,14 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .clipboardHistory, .snippets, .repositories, .coffee, .sleepTimer, .lidAwake,
       .httpStatusCodes,
       .colorPicker, .cleanKeyboard, .bookmarks, .notes, .emoji, .ripcord, .dummyText, .quicklinks,
-      .scripts, .datePicker:
+      .scripts, .datePicker, .fileSearch:
       Set(BuiltinCommand.allCases.filter { $0.settingsPage == self }.map(\.settingsKey))
     case .systemActions:
       Set(SystemAction.allCases.map(\.settingsKey)).union(
         BuiltinCommand.allCases.filter { $0.settingsPage == self }.map(\.settingsKey))
     case .windowManagement: Set(WindowLayout.allCases.map(\.settingsKey))
     case .cleanShot: Set(CleanShotCommand.allCases.map(\.settingsKey))
+    case .arc: Set(ArcCommand.allCases.map(\.settingsKey))
     case .general, .permissions, .applications: nil
     }
   }
@@ -872,6 +912,7 @@ extension BuiltinCommand {
     case .generateDummyText: .dummyText
     case .pickDate: .datePicker
     case .runningApplications: .systemActions
+    case .searchFiles: .fileSearch
     case .searchEmoji: .emoji
     case .searchScriptCommands: .scripts
     case .httpStatusCodes: .httpStatusCodes
@@ -1259,8 +1300,9 @@ private struct Sidebar: View {
             }
           }
           .padding(.horizontal, 10)
-          .padding(.bottom, 12)
         }
+        // A margin rather than padding, so a page scrolled into view stops short of the edge.
+        .contentMargins(.bottom, 12, for: .scrollContent)
         // A short window cuts the list off; ↑ and ↓ keep the page they reach in view.
         .onChange(of: page) { proxy.scrollTo(page) }
         .onChange(of: selection) { proxy.scrollTo(selection) }
@@ -1433,16 +1475,23 @@ private struct SidebarMaterial: NSViewRepresentable {
   func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
-/// A page's symbol on its colored tile, as the sidebar and page headers draw it.
+/// A page's symbol on its colored tile, as the sidebar and page headers draw it; a page of one
+/// app's commands shows that app's icon, as the panel does on the commands.
 private struct PageIcon: View {
   let page: SettingsPage
   let size: CGFloat
 
   var body: some View {
-    Glyph(page.symbol, pointSize: size * 0.55)
-      .foregroundStyle(.white)
-      .frame(width: size, height: size)
-      .background(page.color.gradient, in: RoundedRectangle(cornerRadius: size / 4))
+    if let icon = page.app.flatMap(AppIcon.of) {
+      Image(nsImage: icon).resizable().frame(width: size, height: size)
+    } else if let art = page.art {
+      IconTile(art: art, side: size, glyphSize: size * 0.55)
+    } else {
+      Glyph(page.symbol, pointSize: size * 0.55)
+        .foregroundStyle(.white)
+        .frame(width: size, height: size)
+        .background(page.color.gradient, in: RoundedRectangle(cornerRadius: size / 4))
+    }
   }
 }
 

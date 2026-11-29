@@ -123,7 +123,7 @@ struct SearchView: View {
       } else if [
         .repositories, .removeRepos, .httpStatusCodes, .colors, .colorNames, .convertColor,
         .favoriteColors,
-        .bookmarks, .notes, .pick, .quicklinks, .scriptCommands, .runningApps,
+        .bookmarks, .notes, .pick, .quicklinks, .scriptCommands, .runningApps, .files, .arcHistory,
       ].contains(
         model.mode)
       {
@@ -192,9 +192,12 @@ struct SearchView: View {
         ZStack(alignment: menu.isRoot ? .bottomLeading : .bottomTrailing) {
           // A click anywhere outside the card closes it, like a dialog's backdrop.
           Color.clear.contentShape(Rectangle()).onTapGesture { onCommand(.cancel) }
-          MenuCard(menu: menu, pasteTarget: model.pasteTarget, onCommand: onCommand)
-            // Covers the footer, as Raycast's action panel does.
-            .padding(8)
+          MenuCard(
+            menu: menu, pasteTarget: model.pasteTarget, pasteApp: model.pasteApp,
+            onCommand: onCommand
+          )
+          // Covers the footer, as Raycast's action panel does.
+          .padding(8)
         }
       }
     }
@@ -312,6 +315,14 @@ private struct EmptyState: View {
       "No status code matches “\(query)”."
     case .runningApps:
       "No running app matches “\(query)”."
+    case .arcHistory where query.trimmingCharacters(in: .whitespaces).isEmpty:
+      "Pages you visit in Arc show up here."
+    case .arcHistory:
+      "No page in Arc's history matches “\(query)”."
+    case .files where query.trimmingCharacters(in: .whitespaces).isEmpty:
+      "Files you open show up here."
+    case .files:
+      "No file in your home folder is named like “\(query)”."
     case .colors where query.trimmingCharacters(in: .whitespaces).isEmpty:
       "Colors you pick with Pick Color show up here."
     case .colors:
@@ -417,17 +428,21 @@ private struct ResultRow: View {
 private struct ResultIcon: View {
   let result: SearchResult
 
-  /// Found once, from whichever app opens cleanshot:// links, rather than on every redraw.
-  private static let cleanShotIcon = URL(string: "cleanshot://")
-    .flatMap(NSWorkspace.shared.urlForApplication(toOpen:))
-    .map { NSWorkspace.shared.icon(forFile: $0.path) }
-
   var body: some View {
+    // The app's own icon for its commands, as Raycast shows an extension's.
+    if let icon = result.action.commandApp.flatMap(AppIcon.of) {
+      Image(nsImage: icon).resizable().frame(width: 30, height: 30).padding(-3)
+    } else {
+      symbol
+    }
+  }
+
+  @ViewBuilder private var symbol: some View {
     switch result.action {
     case _ where result.kind == .bookmark:
       tile("bookmark.fill", .yellow)
     case _ where result.kind == .note:
-      tile("note.text", .orange)
+      IconTile(art: BuiltinCommand.ripcordNotes.art)
     case _ where result.kind == .color:
       // The color itself, from the row's ID ("color:#RRGGBB").
       let hex = UInt32(result.id.dropFirst("color:#".count).prefix(6), radix: 16) ?? 0
@@ -455,6 +470,11 @@ private struct ResultIcon: View {
           .foregroundStyle(.white)
       }
       .frame(width: 24, height: 24)
+    case .openWith(let url, let app) where !url.isFileURL:
+      // A page, by the browser it opens in: favicons would send the history to a server.
+      Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable()
+        .frame(width: 30, height: 30)
+        .padding(-3)
     case .openWith:
       tile("arrow.up.forward.app", .gray)
     case .open(let url) where url.isFileURL:
@@ -465,38 +485,39 @@ private struct ResultIcon: View {
     case .copy:
       tile("plus.forwardslash.minus", .orange)
     case .copyDummyText:
-      tile("textformat", .purple)
+      IconTile(art: BuiltinCommand.generateDummyText.art)
+    case .searchFiles:
+      IconTile(art: BuiltinCommand.searchFiles.art)
     case .pick:
       tile("list.bullet", .gray)
     case .open(let url) where result.kind == .quicklink:
-      LinkIcon(url: url) { tile("link", .blue) }
+      LinkIcon(url: url) { tile("link", .purple) }
     case .open:
-      tile("link", .blue)
+      tile("link", .purple)
     case .run(let command):
-      tile(command.symbol, command.color)
+      IconTile(art: command.art, badge: command.badge)
     case .caffeinate:
       tile(BuiltinCommand.caffeinate.symbol, BuiltinCommand.caffeinate.color)
-    case .sleepTimer(_, let displayOnly):
-      tile(displayOnly ? "display" : BuiltinCommand.sleepTimer.symbol, .indigo)
+    case .sleepTimer:
+      // Raycast's Sleep Timer shows its one icon on every row.
+      IconTile(art: BuiltinCommand.sleepTimer.art)
     case .lidAwake, .stopLidAwake:
       tile(BuiltinCommand.lidAwake.symbol, BuiltinCommand.lidAwake.color)
     case .system(let action, _):
-      tile(action.symbol, .gray)
+      IconTile(art: action.art, badge: action.badge)
     case .window(let layout):
-      tile(layout.symbol, .indigo)
+      IconTile(art: layout.art, badge: layout.badge)
     case .reveal, .revealBookmarksFile:
       tile("folder", .gray)
     case .showInfo:
       tile("info.circle", .gray)
     case .pasteText, .setQuery:
       tile("plus.forwardslash.minus", .orange)
+    // Without the app installed.
     case .cleanShot:
-      // CleanShot X's own icon, as Raycast shows its extension's commands.
-      if let icon = Self.cleanShotIcon {
-        Image(nsImage: icon).resizable().frame(width: 30, height: 30).padding(-3)
-      } else {
-        tile("camera.viewfinder", .purple)
-      }
+      tile("camera.viewfinder", .purple)
+    case .arc:
+      tile("safari", .blue)
     case .toggleFavoriteColor:
       tile("star", .yellow)
     case .setVolume:
@@ -518,19 +539,18 @@ private struct ResultIcon: View {
         tile("terminal", .gray)
       }
     case .openDraft(let form), .discardDraft(let form):
-      tile(
-        (form == .snippet ? BuiltinCommand.createSnippet : .addBookmark).symbol,
-        (form == .snippet ? BuiltinCommand.createSnippet : .addBookmark).color)
-    case .emoji, .emojiSkinToneMenu, .setEmojiSkinTone:
+      let command = form == .snippet ? BuiltinCommand.createSnippet : .addBookmark
+      IconTile(art: command.art, badge: command.badge)
+    case .emoji, .emojiSkinToneMenu, .togglePinnedEmoji, .resetEmojiRanking:
       tile(BuiltinCommand.searchEmoji.symbol, BuiltinCommand.searchEmoji.color)
     case .cleanKeyboard:
-      tile(BuiltinCommand.cleanKeyboard.symbol, BuiltinCommand.cleanKeyboard.color)
+      IconTile(art: BuiltinCommand.cleanKeyboard.art)
     case .openNote, .deleteNote, .copyNoteAsMenu, .duplicateNote, .deleteAllNotes:
-      tile("note.text", .orange)
+      IconTile(art: BuiltinCommand.ripcordNotes.art)
     case .submenu:
       tile("doc.on.doc", .gray)
     case .saveAsSnippet:
-      tile(BuiltinCommand.createSnippet.symbol, BuiltinCommand.createSnippet.color)
+      IconTile(art: BuiltinCommand.createSnippet.art, badge: BuiltinCommand.createSnippet.badge)
     case .configure, .configureMenu, .setHotkey, .setAlias, .deleteHotkey, .deleteAlias,
       .disableCommand, .controlApp, .resetRanking:
       tile("gearshape", .gray)
@@ -571,7 +591,19 @@ private struct ResultIcon: View {
 }
 
 extension WindowLayout {
-  /// Its icon, a white SF Symbol on an indigo tile.
+  /// Its icon: the screen with the window on it, or for a move or resize a glyph on the tile.
+  var art: IconTile.Art { iconParts.isEmpty ? .glyph(symbol, .indigo) : .layout(self) }
+
+  /// Which way a display move goes.
+  var badge: IconTile.Badge? {
+    switch self {
+    case .nextDisplay: IconTile.Badge(symbol: "arrow.right")
+    case .previousDisplay: IconTile.Badge(symbol: "arrow.left")
+    default: nil
+    }
+  }
+
+  /// The glyph for a move or resize, a white symbol on an indigo tile.
   fileprivate var symbol: String {
     switch self {
     case .leftHalf: "rectangle.lefthalf.filled"
@@ -593,18 +625,18 @@ extension WindowLayout {
       "rectangle.center.inset.filled"
     case .maximizeHeight, .maximizeWidth: "arrow.up.left.and.arrow.down.right"
     case .reasonableSize: "rectangle.inset.filled"
-    case .makeLarger, .toggleFullscreen: "arrow.up.left.and.arrow.down.right"
-    case .makeSmaller: "rectangle.center.inset.filled"
-    case .moveTop: "rectangle.tophalf.filled"
-    case .moveBottom: "rectangle.bottomhalf.filled"
-    case .moveLeft: "rectangle.lefthalf.filled"
-    case .moveRight: "rectangle.righthalf.filled"
-    case .minimize: "rectangle.bottomhalf.filled"
+    case .makeLarger: "arrow.up.left.and.arrow.down.right"
+    case .toggleFullscreen: "viewfinder"
+    case .makeSmaller: "arrow.down.right.and.arrow.up.left"
+    case .moveTop: "arrow.up.to.line"
+    case .moveBottom: "arrow.down.to.line"
+    case .moveLeft: "arrow.left.to.line"
+    case .moveRight: "arrow.right.to.line"
+    case .minimize: "dock.arrow.down.rectangle"
     case .maximize: "arrow.up.left.and.arrow.down.right"
     case .almostMaximize: "rectangle.inset.filled"
     case .center: "rectangle.center.inset.filled"
-    case .nextDisplay: "rectangle.righthalf.inset.filled.arrow.right"
-    case .previousDisplay: "rectangle.lefthalf.inset.filled.arrow.left"
+    case .nextDisplay, .previousDisplay: "display"
     case .restore: "arrow.uturn.backward"
     }
   }
@@ -636,7 +668,7 @@ extension SystemAction {
     case .openTrash: "trash"
     case .emptyTrash: "trash.fill"
     case .ejectAllDisks: "eject.fill"
-    case .showDesktop: "menubar.dock.rectangle"
+    case .showDesktop: "photo.artframe"
     case .toggleAppearance: "circle.lefthalf.filled"
     case .toggleHiddenFiles: "eye.trianglebadge.exclamationmark"
     }
@@ -674,7 +706,7 @@ extension BuiltinCommand {
     case .colorWheel: "circle.lefthalf.filled"
     case .cleanKeyboard: "keyboard"
     case .searchBookmarks: "bookmark.fill"
-    case .createQuicklink: "plus"
+    case .createQuicklink: "link"
     case .searchQuicklinks: "link"
     case .exportQuicklinks: "square.and.arrow.up"
     case .importQuicklinks: "square.and.arrow.down"
@@ -684,8 +716,9 @@ extension BuiltinCommand {
     case .generateDummyText: "textformat"
     case .pickDate: "calendar"
     case .runningApplications: "square.grid.2x2.fill"
+    case .searchFiles: "doc.text.magnifyingglass"
     case .createNote: "doc.badge.plus"
-    case .addBookmark: "bookmark.circle.fill"
+    case .addBookmark: "bookmark.fill"
     case .resetWindowPosition: "macwindow"
     case .checkForUpdates: "arrow.clockwise"
     case .quit: "power"
@@ -707,15 +740,74 @@ extension BuiltinCommand {
     case .pickColor, .colorHistory, .colorNames, .convertColor, .favoriteColors, .colorWheel: .pink
     case .cleanKeyboard: .cyan
     case .searchBookmarks, .addBookmark: .yellow
-    case .createQuicklink, .searchQuicklinks, .importQuicklinks, .exportQuicklinks: .blue
+    // Raycast's Quicklinks purple, apart from Snippets' blue.
+    case .createQuicklink, .searchQuicklinks, .importQuicklinks, .exportQuicklinks: .purple
     case .searchEmoji: .orange
     case .searchScriptCommands: .gray
     case .ripcordNotes, .createNote, .searchNotes: .orange
     case .generateDummyText: .purple
     case .pickDate: .red
     case .runningApplications: .blue
+    case .searchFiles: .gray
     case .httpStatusCodes: .teal
     case .settings, .resetWindowPosition, .checkForUpdates: .gray
+    }
+  }
+}
+
+extension BuiltinCommand {
+  /// Its icon: the picture the icon review gave it, or its symbol on its tile.
+  var art: IconTile.Art {
+    switch self {
+    case .clipboardHistory: .picture("clipboard-history")
+    case .searchSnippets, .createSnippet, .exportSnippets, .importSnippets: .picture("snippets")
+    case .searchRepositories, .cloneRepo, .removeRepo: .picture("git-repos")
+    case .httpStatusCodes: .picture("http-status-codes")
+    case .sleepTimer, .stopSleepTimer, .sleepTimer15, .sleepTimer30, .sleepTimer45, .sleepTimer60,
+      .sleepTimer90:
+      .picture("sleep-timer")
+    case .pickColor, .colorHistory, .colorNames, .convertColor, .favoriteColors, .colorWheel:
+      .picture("color-picker")
+    case .cleanKeyboard: .picture("clean-keyboard")
+    case .ripcordNotes, .searchNotes, .createNote: .picture("notes")
+    case .generateDummyText: .picture("lorem-ipsum")
+    case .runningApplications: .picture("applications")
+    case .resetWindowPosition: .picture("window")
+    // Ripcord's own, as Raycast shows its logo on its settings.
+    case .settings: .image(NSApp.applicationIconImage)
+    default: .glyph(symbol, color)
+    }
+  }
+
+  /// What sets it apart from the others drawn alike: create, export, import, search or remove.
+  var badge: IconTile.Badge? {
+    switch self {
+    case .createSnippet, .createQuicklink, .createNote, .addBookmark: IconTile.Badge(symbol: "plus")
+    case .exportSnippets, .exportQuicklinks: IconTile.Badge(symbol: "arrow.up")
+    case .importSnippets, .importQuicklinks, .cloneRepo: IconTile.Badge(symbol: "arrow.down")
+    case .searchNotes, .searchScriptCommands: IconTile.Badge(symbol: "magnifyingglass")
+    case .removeRepo: .red("minus")
+    default: nil
+    }
+  }
+}
+
+extension SystemAction {
+  var art: IconTile.Art {
+    switch self {
+    case .unhideAllApps, .quitAllApps, .quitOtherApps, .restartFrontmostApp: .picture("window")
+    case .toggleHiddenFiles: .picture("hidden-files")
+    default: .glyph(symbol, .gray)
+    }
+  }
+
+  var badge: IconTile.Badge? {
+    switch self {
+    case .sleepDisplays: IconTile.Badge(symbol: "moon")
+    case .unhideAllApps: IconTile.Badge(symbol: "eye.fill")
+    case .quitAllApps, .quitOtherApps: .red("xmark")
+    case .restartFrontmostApp: .red("arrow.clockwise")
+    default: nil
     }
   }
 }
@@ -2143,6 +2235,8 @@ private struct HoverButton<Label: View>: View {
 private struct MenuCard: View {
   let menu: OpenMenu
   let pasteTarget: String?
+  /// The app a paste lands in, whose icon its rows show.
+  let pasteApp: URL?
   let onCommand: (SearchCommand) -> Void
 
   var body: some View {
@@ -2209,16 +2303,18 @@ private struct MenuCard: View {
           onCommand(.runMenuItem(index))
         } label: {
           HStack(spacing: 10) {
-            if let icon = menuIcon(item) {
+            if let icon = menuIcon(item, pasteApp: pasteApp) {
               Image(nsImage: icon).resizable().frame(width: 18, height: 18)
             } else {
               Glyph(item.symbol, pointSize: 13)
                 .frame(width: 18)
                 // For the SF Symbol fallback: text.cursor draws あ under a Japanese locale.
                 .environment(\.locale, Locale(identifier: "en"))
+                .foregroundStyle(item.isDestructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
             }
             Text(title(of: item.action, else: item.title, pasteTarget))
               .lineLimit(1)
+              .foregroundStyle(item.isDestructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
             Spacer(minLength: 12)
             HStack(spacing: 3) {
               ForEach(Array(item.shortcut.map(String.init).enumerated()), id: \.offset) {
@@ -2341,25 +2437,29 @@ private struct ConfigureEditorCard: View {
   }
 }
 
-/// The picture for a menu item that has one, as Raycast shows them: the app it opens in, Finder
-/// for the Finder items, GitHub's mark for a page there; nil keeps its SF Symbol.
-private func menuIcon(_ item: MenuAction) -> NSImage? {
+/// The picture for a menu item that has one, as Raycast shows them: the app it opens or pastes
+/// in, Finder for the Finder items, GitHub's mark for a page there; nil keeps its SF Symbol.
+private func menuIcon(_ item: MenuAction, pasteApp: URL?) -> NSImage? {
   switch item.action {
   case .openWith(_, let app): return appIcon(app)
+  case let action where action.landsInApp: return pasteApp.map(appIcon)
   case .open(let url) where url.host() == "github.com":
     return Bundle.main.image(forResource: "GitHub")
   case _ where item.symbol == "folder":
     return appIcon(URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"))
+  // Open in Browser: the default browser's icon, as Raycast shows it.
+  case .open(let url) where ["safari", "globe"].contains(item.symbol):
+    return NSWorkspace.shared.urlForApplication(toOpen: url).map(appIcon)
   default: return nil
   }
 }
 
 /// "Paste to Rex" rather than "Paste to App", naming the app the paste lands in; "Paste as
-/// Plain Text to Rex" keeps its words.
+/// Plain Text to Rex" keeps its words. A row named otherwise, as a skin tone's "👍  Light", stays.
 func title(
   of action: SearchResult.Action, else fallback: String, _ pasteTarget: String?
 ) -> String {
-  guard action.isPaste, let pasteTarget else { return fallback }
+  guard action.isPaste, let pasteTarget, fallback.hasPrefix("Paste") else { return fallback }
   guard fallback.hasSuffix(" to App") else { return "Paste to \(pasteTarget)" }
   return fallback.dropLast("App".count) + pasteTarget
 }
@@ -2415,6 +2515,7 @@ extension SearchResult.Kind {
     case .script: "Script Command"
     case .note: "Note"
     case .line: "Line"
+    case .page: "Page"
     }
   }
 }
@@ -2559,6 +2660,15 @@ extension SearchResult.Action {
     default: false
     }
   }
+
+  /// Types into the app in front, so its ⌘K row shows that app's icon; wider than `isPaste`,
+  /// whose rows are renamed "Paste to …".
+  var landsInApp: Bool {
+    switch self {
+    case .pasteText, .clip(_, .pasteKeepingOpen), .emoji(_, _, .pasteKeepingOpen): true
+    default: isPaste
+    }
+  }
 }
 
 extension LauncherMode {
@@ -2582,6 +2692,8 @@ extension LauncherMode {
     case .quicklinks: "Search Quicklinks…"
     case .scriptCommands: "Search Script Commands…"
     case .runningApps: "Search running apps…"
+    case .files: "Search Files…"
+    case .arcHistory: "Search Arc History…"
     case .datePicker: "Pick Date"
     case .scriptOutput: "Script Output"
     case .pick: "Pick a Line…"
@@ -2755,4 +2867,28 @@ private struct ColorWheel: View {
       .frame(width: 300, height: 300)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
+}
+
+/// An app's icon, found once per app rather than on every redraw: by its bundle ID, or by the
+/// URL scheme it opens when another edition of it is installed.
+@MainActor
+enum AppIcon {
+  private static var found: [CommandApp: NSImage?] = [:]
+
+  /// Nil when the app isn't installed.
+  static func of(_ app: CommandApp) -> NSImage? {
+    if let icon = found[app] { return icon }
+    let url =
+      NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID)
+      ?? app.scheme.flatMap { URL(string: "\($0)://") }
+      .flatMap(NSWorkspace.shared.urlForApplication(toOpen:))
+    let icon = url.map { NSWorkspace.shared.icon(forFile: $0.path) }
+    found[app] = icon
+    return icon
+  }
+}
+
+extension MenuAction {
+  /// Deletes or quits, so its row is red, as Raycast draws those.
+  var isDestructive: Bool { ["trash", "trash.fill", "xmark.app.fill"].contains(symbol) }
 }

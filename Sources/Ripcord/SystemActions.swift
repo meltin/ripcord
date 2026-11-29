@@ -279,7 +279,7 @@ enum SystemActions {
   /// Through osascript, off the main thread: the script waits for the app to answer, which
   /// for a full Trash can take minutes. macOS still credits Ripcord, which launched it, when it
   /// asks for the Automation permission.
-  private static func runAppleScript(
+  static func runAppleScript(
     _ source: String, controlling app: String, report: @escaping @MainActor (String) -> Void
   ) -> String? {
     let process = Process()
@@ -294,7 +294,7 @@ enum SystemActions {
         .trimmingCharacters(in: .whitespacesAndNewlines)
       Task { @MainActor in
         report(
-          automationMessage(for: text.contains("-1743") ? -1743 : 0, app: app)
+          automationMessage(for: [-1743, -1712].first { text.contains("\($0)") } ?? 0, app: app)
             ?? "Couldn't ask \(app): \(text)")
       }
     }
@@ -306,10 +306,15 @@ enum SystemActions {
     }
   }
 
-  /// errAEEventNotPermitted: the user said no to, or hasn't yet been asked about, Automation.
+  /// What to do about an Automation error: -1743 (errAEEventNotPermitted) when the user said no,
+  /// or -1712 (errAETimeout) when it was slow, as when macOS's prompt asking went unanswered.
   private static func automationMessage(for code: Int, app: String) -> String? {
-    guard code == -1743 else { return nil }
-    return
+    switch code {
+    case -1743:
       "Allow Ripcord to control \(app) under System Settings › Privacy & Security › Automation, then try again."
+    case -1712:
+      "\(app) didn't answer in time. If macOS asked whether Ripcord may control \(app), allow it, then try again."
+    default: nil
+    }
   }
 }

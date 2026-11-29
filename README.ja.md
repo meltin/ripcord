@@ -17,6 +17,11 @@
     <td>アプリを日本語名でも英語名でも開く。エイリアスとホットキーも付けられる。</td>
   </tr>
   <tr>
+    <td><img src="./docs/icons/search-files.svg" width="24" height="24" alt=""></td>
+    <td><b>Search Files</b></td>
+    <td>ホームフォルダのファイルを名前で探す。<code>f report</code> のようにエイリアスのあとに名前を打っても探せる。</td>
+  </tr>
+  <tr>
     <td><img src="./docs/icons/quicklinks.svg" width="24" height="24" alt=""></td>
     <td><b>Quicklinks</b></td>
     <td><code>g swift</code> のようにキーワードで検索やリンクを開く。</td>
@@ -47,7 +52,7 @@
     <td>Mac をスリープさせずにおく。時間も指定できる。</td>
   </tr>
   <tr>
-    <td><img src="./docs/icons/sleep-timer.svg" width="24" height="24" alt=""></td>
+    <td><img src="./Resources/Icons/sleep-timer.png" width="24" height="24" alt=""></td>
     <td><b>Sleep Timer</b></td>
     <td>時間が来たら Mac をスリープするか画面を消す。</td>
   </tr>
@@ -57,12 +62,12 @@
     <td>蓋を閉じても、バッテリーでも Mac を起こしておく。</td>
   </tr>
   <tr>
-    <td><img src="./docs/icons/color-picker.svg" width="24" height="24" alt=""></td>
+    <td><img src="./Resources/Icons/color-picker.png" width="24" height="24" alt=""></td>
     <td><b>Color Picker</b></td>
     <td>画面のどこからでも色を拾い、好きな形式でコピーする。</td>
   </tr>
   <tr>
-    <td><img src="./docs/icons/clean-keyboard.svg" width="24" height="24" alt=""></td>
+    <td><img src="./Resources/Icons/clean-keyboard.png" width="24" height="24" alt=""></td>
     <td><b>Clean Keyboard</b></td>
     <td>拭き掃除のあいだキーボードを止めておく。</td>
   </tr>
@@ -77,7 +82,7 @@
     <td>小さなフローティングウインドウで書く Markdown のノート。</td>
   </tr>
   <tr>
-    <td><img src="./docs/icons/dummy-text.svg" width="24" height="24" alt=""></td>
+    <td><img src="./Resources/Icons/lorem-ipsum.png" width="24" height="24" alt=""></td>
     <td><b>Lorem Ipsum Generator JP</b></td>
     <td>好きな長さの日本語・英語のダミーテキスト。</td>
   </tr>
@@ -97,12 +102,17 @@
     <td>CleanShot X で撮影・録画・注釈をする。</td>
   </tr>
   <tr>
-    <td><img src="./docs/icons/git-repositories.svg" width="24" height="24" alt=""></td>
+    <td><img src="./docs/icons/arc.svg" width="24" height="24" alt=""></td>
+    <td><b>Arc</b></td>
+    <td>Arc の窓を Space やシークレットで開き、閲覧履歴を検索する。</td>
+  </tr>
+  <tr>
+    <td><img src="./Resources/Icons/git-repos.png" width="24" height="24" alt=""></td>
     <td><b>Git Repositories</b></td>
     <td>フォルダ内の Git リポジトリを開く・clone する・削除する。</td>
   </tr>
   <tr>
-    <td><img src="./docs/icons/http-status-codes.svg" width="24" height="24" alt=""></td>
+    <td><img src="./Resources/Icons/http-status-codes.png" width="24" height="24" alt=""></td>
     <td><b>HTTP Status Codes</b></td>
     <td>HTTP ステータスコードを番号か名前で調べる。</td>
   </tr>

@@ -18,6 +18,11 @@ them made to work as Raycast's do:
     <td>Open apps by their localized or file name, with aliases and hotkeys.</td>
   </tr>
   <tr>
+    <td><img src="./docs/icons/search-files.svg" width="24" height="24" alt=""></td>
+    <td><b>Search Files</b></td>
+    <td>Find files in your home folder by name, as in <code>f report</code>.</td>
+  </tr>
+  <tr>
     <td><img src="./docs/icons/quicklinks.svg" width="24" height="24" alt=""></td>
     <td><b>Quicklinks</b></td>
     <td>Open a search or a link by keyword, as in <code>g swift</code>.</td>
@@ -48,7 +53,7 @@ them made to work as Raycast's do:
     <td>Keep the Mac awake, for as long as you like.</td>
   </tr>
   <tr>
-    <td><img src="./docs/icons/sleep-timer.svg" width="24" height="24" alt=""></td>
+    <td><img src="./Resources/Icons/sleep-timer.png" width="24" height="24" alt=""></td>
     <td><b>Sleep Timer</b></td>
     <td>Sleep the Mac, or turn its display off, after a while.</td>
   </tr>
@@ -58,12 +63,12 @@ them made to work as Raycast's do:
     <td>Keep the Mac awake with the lid closed, on battery too.</td>
   </tr>
   <tr>
-    <td><img src="./docs/icons/color-picker.svg" width="24" height="24" alt=""></td>
+    <td><img src="./Resources/Icons/color-picker.png" width="24" height="24" alt=""></td>
     <td><b>Color Picker</b></td>
     <td>Pick a color anywhere on screen and copy it in any format.</td>
   </tr>
   <tr>
-    <td><img src="./docs/icons/clean-keyboard.svg" width="24" height="24" alt=""></td>
+    <td><img src="./Resources/Icons/clean-keyboard.png" width="24" height="24" alt=""></td>
     <td><b>Clean Keyboard</b></td>
     <td>Turn the keyboard off for a while to wipe it.</td>
   </tr>
@@ -78,7 +83,7 @@ them made to work as Raycast's do:
     <td>Markdown notes in a small floating window.</td>
   </tr>
   <tr>
-    <td><img src="./docs/icons/dummy-text.svg" width="24" height="24" alt=""></td>
+    <td><img src="./Resources/Icons/lorem-ipsum.png" width="24" height="24" alt=""></td>
     <td><b>Lorem Ipsum Generator JP</b></td>
     <td>Japanese or English filler text of any length.</td>
   </tr>
@@ -98,12 +103,17 @@ them made to work as Raycast's do:
     <td>Capture, record and annotate with CleanShot X.</td>
   </tr>
   <tr>
-    <td><img src="./docs/icons/git-repositories.svg" width="24" height="24" alt=""></td>
+    <td><img src="./docs/icons/arc.svg" width="24" height="24" alt=""></td>
+    <td><b>Arc</b></td>
+    <td>Open Arc windows in a Space or incognito, and search its history.</td>
+  </tr>
+  <tr>
+    <td><img src="./Resources/Icons/git-repos.png" width="24" height="24" alt=""></td>
     <td><b>Git Repositories</b></td>
     <td>Open, clone and remove the Git repositories in your folders.</td>
   </tr>
   <tr>
-    <td><img src="./docs/icons/http-status-codes.svg" width="24" height="24" alt=""></td>
+    <td><img src="./Resources/Icons/http-status-codes.png" width="24" height="24" alt=""></td>
     <td><b>HTTP Status Codes</b></td>
     <td>Look up a status code by number or name.</td>
   </tr>
@@ -190,8 +200,12 @@ The GitHub icon in the panel's actions comes from [it-icons](https://github.com/
 The emoji names come from Unicode's [CLDR](https://github.com/unicode-org/cldr-json) and
 [emoji-test.txt](https://unicode.org/Public/emoji/latest/emoji-test.txt), under the
 [Unicode License](./Resources/ThirdParty/Unicode-LICENSE.txt).
+The icons of Sleep Timer, Color Picker, Clean Keyboard, Generate Dummy Text, Git Repositories and HTTP
+Status Codes are those of their [Raycast store extensions](https://github.com/raycast/extensions), under
+[MIT](./Resources/ThirdParty/RaycastExtensions-LICENSE.txt); Git Repositories' shows the Git logo by
+Jason Long, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 The other icons are [Tabler Icons](https://github.com/tabler/tabler-icons), under
-[MIT](./Resources/ThirdParty/Tabler-LICENSE.txt).
+[MIT](./Resources/ThirdParty/Tabler-LICENSE.txt), or drawn for Ripcord.
 Generate Dummy Text's word lists come from Raycast's
 [Japanese Lorem Ipsum Generator](https://github.com/raycast/extensions/tree/main/extensions/lipsum),
 under [MIT](./Resources/ThirdParty/Lipsum-LICENSE.txt).

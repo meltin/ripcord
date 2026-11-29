@@ -19,6 +19,7 @@ public enum BuiltinCommand: CaseIterable, Sendable {
   case generateDummyText
   case pickDate
   case runningApplications
+  case searchFiles
   case resetWindowPosition, checkForUpdates, quit
 
   /// Raycast's Start 15, 30, 45, 60 and 90 Minute Sleep Timer: how long each waits.
@@ -80,6 +81,7 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .generateDummyText: "Generate Dummy Text"
     case .pickDate: "Pick Date"
     case .runningApplications: "Running Applications"
+    case .searchFiles: "Search Files"
     case .resetWindowPosition: "Reset Ripcord Window Position"
     case .checkForUpdates: "Check for Updates"
     case .quit: "Quit Ripcord"
@@ -111,6 +113,8 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     // Generator", shortened here.
     case .generateDummyText: "Lorem Ipsum Generator JP"
     case .runningApplications: "System Actions"
+    // Raycast's extension's name.
+    case .searchFiles: "File Search"
     case .pickDate: "Date Picker"
     default: "Ripcord"
     }
@@ -163,6 +167,7 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .generateDummyText: "command:generate-dummy-text"
     case .pickDate: "command:pick-date"
     case .runningApplications: "command:running-applications"
+    case .searchFiles: "command:search-files"
     case .resetWindowPosition: "command:reset-window-position"
     case .checkForUpdates: "command:check-for-updates"
     case .quit: "command:quit"
@@ -252,6 +257,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case open(URL)
     case copy(String)
     case reveal(URL)
+    /// Opens Search Files with this typed after its name or alias at the root.
+    case searchFiles(String)
     /// Finder's Get Info window for the file, as its Show Info service opens it.
     case showInfo(URL)
     /// Pastes this text into the app in front, as Calculator's Paste Answer does.
@@ -266,6 +273,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case system(SystemAction, confirmed: Bool = false)
     /// A CleanShot X command, through its URL scheme.
     case cleanShot(CleanShotCommand)
+    /// An Arc window command.
+    case arc(ArcCommand)
     case window(WindowLayout)
     /// A folder opened in a chosen app, as a repository is.
     case openWith(URL, app: URL)
@@ -332,10 +341,12 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case moveBookmark(line: Int, text: String, headingLine: Int, headingTitle: String)
     /// An emoji as shown (in the skin tone picked), and as listed, for Frequently Used.
     case emoji(String, base: String, EmojiAction)
-    /// Swaps the ⌘K menu for the skin tones of this emoji.
-    case emojiSkinToneMenu(String)
-    /// Remembers the skin tone (1 lightest to 5 darkest; nil for none).
-    case setEmojiSkinTone(Int?)
+    /// Swaps the ⌘K menu for this emoji's skin tones, each pasted or copied as `EmojiAction`.
+    case emojiSkinToneMenu(String, EmojiAction)
+    /// Pins this emoji (without a tone) above Frequently Used, or unpins it.
+    case togglePinnedEmoji(String)
+    /// Takes this emoji (without a tone) out of Frequently Used.
+    case resetEmojiRanking(String)
     /// Adds the item with this key to Favorites, or takes it out.
     case toggleFavorite(String)
     /// Runs the Script Command at this path.
@@ -403,6 +414,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case application, calculator, quicklink, command, text, image, file, snippet, repository
     case statusCode
     case color, bookmark, emoji, draft, script, note, line
+    /// A page from a browser's history.
+    case page
 
     public var primaryAction: String {
       switch self {
@@ -419,6 +432,7 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
       case .script: "Run Script"
       case .note: "Open Note"
       case .line: "Select"
+      case .page: "Open in Browser"
       }
     }
   }
@@ -519,6 +533,7 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case .run(let command): return [primary, .configure(command.settingsKey)]
     case .system(let system, _): return [primary, .configure(system.settingsKey)]
     case .cleanShot(let command): return [primary, .configure(command.settingsKey)]
+    case .arc(let command): return [primary, .configure(command.settingsKey)]
     case .window(let layout): return [primary, .configure(layout.settingsKey)]
     case .runScript(let path): return [primary, .configure("script:\(path)")]
     default:
@@ -574,6 +589,7 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case .run(let command): return command.settingsKey
     case .system(let action, _): return action.settingsKey
     case .cleanShot(let command): return command.settingsKey
+    case .arc(let command): return command.settingsKey
     case .window(let layout): return layout.settingsKey
     default: return kind == .quicklink ? id : nil
     }
@@ -782,6 +798,72 @@ public enum Search {
     return rows.isEmpty ? [] : [SearchSection(title: "Running", results: rows)]
   }
 
+  /// Search Files' list: the files Spotlight found, in its order (lately used first); with nothing
+  /// typed, the ones used lately. Each shows where it is, from the home folder as `~`.
+  public static func fileSections(
+    for query: String, files: [URL], home: String = NSHomeDirectory()
+  ) -> [SearchSection] {
+    var seen = Set<String>()
+    let rows = files.filter { seen.insert($0.path).inserted }.map { url -> SearchResult in
+      let folder = url.deletingLastPathComponent().path
+      let shown = folder.hasPrefix(home) ? "~" + folder.dropFirst(home.count) : folder
+      // Raycast's File Search actions, in its order.
+      let menu = [
+        MenuAction(
+          title: "Open", symbol: "arrow.up.forward.app", shortcut: "↵", action: .open(url)),
+        MenuAction(title: "Show in Finder", symbol: "folder", shortcut: "⌘↵", action: .reveal(url)),
+        MenuAction(
+          title: "Show Info in Finder", symbol: "info.circle", shortcut: "⌘I",
+          action: .showInfo(url)),
+        MenuAction(
+          title: "Copy Name", symbol: "doc.on.doc", shortcut: "⌥⌘C",
+          action: .copy(url.lastPathComponent), startsSection: true),
+        MenuAction(
+          title: "Copy Path", symbol: "doc.on.doc", shortcut: "⇧⌘C", action: .copy(url.path)),
+      ]
+      return SearchResult(
+        id: "file:\(url.path)", title: url.lastPathComponent, subtitle: shown, keyword: nil,
+        kind: .file, action: .open(url), menu: menu)
+    }
+    let title = query.trimmingCharacters(in: .whitespaces).isEmpty ? "Recent Files" : "Files"
+    return rows.isEmpty ? [] : [SearchSection(title: title, results: rows)]
+  }
+
+  /// Arc's Search History: the pages visited last, newest first, kept to those whose title or
+  /// address holds what's typed. Return opens one in Arc (`arc`), as Raycast's does.
+  public static func arcHistorySections(
+    for query: String, entries: [ArcHistory.Entry], arc: URL, limit: Int = 200
+  ) -> [SearchSection] {
+    let typed = query.trimmingCharacters(in: .whitespaces)
+    let rows = entries.lazy
+      .filter {
+        typed.isEmpty || $0.title.localizedStandardContains(typed)
+          || $0.url.absoluteString.localizedStandardContains(typed)
+      }
+      .prefix(limit)
+      .map { entry -> SearchResult in
+        let title = entry.title.isEmpty ? entry.url.absoluteString : entry.title
+        let menu = [
+          MenuAction(
+            title: "Open in Arc", symbol: "arrow.up.forward.app", shortcut: "↵",
+            action: .openWith(entry.url, app: arc)),
+          MenuAction(
+            title: "Copy URL", symbol: "doc.on.doc", shortcut: "⇧⌘C",
+            action: .copy(entry.url.absoluteString), startsSection: true),
+          MenuAction(
+            title: "Copy Title", symbol: "doc.on.doc", shortcut: "⌥⌘C", action: .copy(title)),
+          MenuAction(
+            title: "Copy as Markdown", symbol: "doc.on.doc", shortcut: "⌥⇧⌘C",
+            action: .copy("[\(title)](\(entry.url.absoluteString))")),
+        ]
+        return SearchResult(
+          id: "arc-history:\(entry.url.absoluteString)", title: title,
+          subtitle: entry.url.host() ?? "", keyword: nil, kind: .page,
+          action: .openWith(entry.url, app: arc), menu: menu)
+      }
+    return rows.isEmpty ? [] : [SearchSection(title: "History", results: Array(rows))]
+  }
+
   /// The favorites that can be listed, once each, in the user's order: one for an app that's
   /// gone, or a key written twice by hand, isn't shown and doesn't take a place.
   static func shownFavorites(_ favorites: [String], among listed: Set<String>) -> [String] {
@@ -913,6 +995,16 @@ public enum Search {
         ]
       } ?? []
 
+    // "search files report", or its alias and the name, as a Quicklink takes its query.
+    let filesFor = typedArguments(after: .searchFiles, in: trimmed, items: items)
+      .first { !$0.isEmpty }
+      .map {
+        SearchResult(
+          id: "search-files-for", title: "Search Files for “\($0)”",
+          subtitle: BuiltinCommand.searchFiles.group, keyword: nil, kind: .command,
+          action: .searchFiles($0))
+      }
+
     let lidAwakeFor = typedDuration(after: .lidAwake, in: trimmed, items: items).map {
       SearchResult(
         id: "lid-awake-for", title: "Lid Awake for \(Coffee.format($0))",
@@ -925,7 +1017,7 @@ public enum Search {
     let shown = shownFavorites(favorites, among: Set(everything.compactMap(\.result.itemKey)))
     let ranked =
       everything
-      .compactMap { candidate -> (score: Int, result: SearchResult)? in
+      .compactMap { candidate -> (score: Int, length: Int, result: SearchResult)? in
         let names = candidate.names + [candidate.alias].compactMap { $0 }
         // As Raycast, a command is found by the name of what it belongs to too ("clean" lists
         // CleanShot X's), below anything matched by its own name.
@@ -937,11 +1029,11 @@ public enum Search {
         let exactAlias =
           candidate.alias?.trimmingCharacters(in: .whitespaces)
           .caseInsensitiveCompare(trimmed) == .orderedSame
-        return (exactAlias ? score + 10_000 : score, candidate.result)
+        return (exactAlias ? score + 10_000 : score, candidate.result.title.count, candidate.result)
       }
+      // The title's length counted once each, not on every comparison.
       .sorted {
-        ($0.score, -$0.result.title.count, $1.result.title)
-          > ($1.score, -$1.result.title.count, $0.result.title)
+        ($0.score, -$0.length, $1.result.title) > ($1.score, -$1.length, $0.result.title)
       }
       .prefix(30)
       // Only the rows shown: an app's actions read its bundle.
@@ -981,7 +1073,7 @@ public enum Search {
           keyword: nil, kind: .command, action: .setVolume($0))
       }
     let timed: [SearchResult] =
-      [caffeinateFor, lidAwakeFor, volume].compactMap { $0 } + sleepIn + cleanFor
+      [filesFor, caffeinateFor, lidAwakeFor, volume].compactMap { $0 } + sleepIn + cleanFor
     return [calculation].compactMap { $0 } + expanded + timed
       + ranked
   }
@@ -1017,6 +1109,13 @@ public enum Search {
         guard settings.isEnabled else { return nil }
         return ([command.title], settings.alias, result(for: command, alias: settings.alias))
       }
+    // Only with Arc installed, as CleanShot X's.
+    let hasArc = apps.contains { $0.bundleID == ArcCommand.bundleID }
+    let arcCandidates: [Candidate] = (hasArc ? ArcCommand.allCases : []).compactMap { command in
+      let settings = items[command.settingsKey] ?? ItemSettings()
+      guard settings.isEnabled else { return nil }
+      return ([command.title], settings.alias, result(for: command, alias: settings.alias))
+    }
     let systemCandidates: [Candidate] = SystemAction.allCases.compactMap { action in
       let settings = items[action.settingsKey] ?? ItemSettings()
       guard settings.isEnabled else { return nil }
@@ -1039,7 +1138,7 @@ public enum Search {
       )
     }
     return appCandidates + linkCandidates + commandCandidates + systemCandidates
-      + windowCandidates + cleanShotCandidates + scriptCandidates
+      + windowCandidates + cleanShotCandidates + arcCandidates + scriptCandidates
   }
 
   /// Search Script Commands' list: the Script Commands alone, by name with nothing typed, best
@@ -1337,6 +1436,11 @@ public enum Search {
         entries: CleanShotCommand.allCases.map {
           CatalogEntry(target: .item($0.settingsKey), title: $0.title, kind: .command, appURL: nil)
         }),
+      CatalogSection(
+        title: "Arc",
+        entries: ArcCommand.allCases.map {
+          CatalogEntry(target: .item($0.settingsKey), title: $0.title, kind: .command, appURL: nil)
+        }),
     ]
   }
 
@@ -1368,6 +1472,12 @@ public enum Search {
     SearchResult(
       id: command.settingsKey, title: command.title, subtitle: "CleanShot X", keyword: alias,
       kind: .command, action: .cleanShot(command))
+  }
+
+  private static func result(for command: ArcCommand, alias: String?) -> SearchResult {
+    SearchResult(
+      id: command.settingsKey, title: command.title, subtitle: "Arc", keyword: alias,
+      kind: .command, action: .arc(command))
   }
 
   private static func result(for action: SystemAction, alias: String?) -> SearchResult {

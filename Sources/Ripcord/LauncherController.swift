@@ -117,6 +117,8 @@ enum LauncherMode {
   case bookmarks
   case bookmarkForm, emoji, scriptOutput, notes, quicklinks, quicklinkForm, scriptCommands
   case runningApps
+  case files
+  case arcHistory
   case datePicker
   /// `ripcord pick`: lines handed in, one to choose.
   case pick
@@ -145,6 +147,8 @@ enum LauncherMode {
     case .quicklinkForm: .createQuicklink
     case .scriptCommands: .searchScriptCommands
     case .runningApps: .runningApplications
+    case .files: .searchFiles
+    case .arcHistory: nil
     case .datePicker: .pickDate
     case .emoji: .searchEmoji
     case .scriptOutput: nil
@@ -170,6 +174,8 @@ final class LauncherModel {
   var backdrop: BackdropRenderer?
   /// The app a paste lands in: the one in front when the panel opened, as it never activates.
   var pasteTarget: String?
+  /// Where that app is, for its icon.
+  var pasteApp: URL?
   /// `ripcord pick --placeholder`, shown in the search field.
   var pickPlaceholder: String?
   /// Pick Date's calendar: the days picked and the month shown.
@@ -246,6 +252,7 @@ final class LauncherModel {
     switch selected?.action {
     case .runScript(let path)?: scriptArguments[path]?.isEmpty == false ? path : nil
     case .cleanShot(let command)?: command.arguments == nil ? nil : command.settingsKey
+    case .arc(let command)?: command.arguments == nil ? nil : command.settingsKey
     case .run(let command)?: scriptArguments[command.settingsKey] != nil ? command.settingsKey : nil
     default: nil
     }
@@ -364,7 +371,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
   }
   /// The Script Commands in `scriptFolders`, read again each time the panel shows.
   private var scripts: [ScriptCommand] = []
-  /// Which compact run's toast is showing, so an older one doesn't clear a newer.
+  /// Search Files' Spotlight query, kept while its list is open.
+  private let fileSearch = FileSearch()
+  /// Arc's Search History, read when the list opens.
+  private var arcHistory: [ArcHistory.Entry] = []
+  /// Which toast is showing, so an older one doesn't clear a newer.
   private var scriptRun = 0
   /// The fullOutput run the output view waits for, so an earlier one's result never shows there.
   private var outputRun = 0
@@ -655,7 +666,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
     loadBackdrop()
     model.backdrop?.state.lastKeystroke = nil
     model.backdrop?.start()
-    model.pasteTarget = NSWorkspace.shared.frontmostApplication?.localizedName
+    let front = NSWorkspace.shared.frontmostApplication
+    model.pasteTarget = front?.localizedName
+    model.pasteApp = front?.bundleURL
     // A script added or edited since shows up; only each file's head is read.
     rescanScripts()
     if let resumed {
@@ -745,6 +758,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
     model.backdrop?.stop()
     stashDraft()
     model.toast = nil
+    // Spotlight stops looking; the list asks again when it's back.
+    fileSearch.stop()
     // What's typed goes, passwords too; a dropdown's choice stays for next time, as Raycast's.
     for key in model.argumentValues.keys { forgetTyped(key) }
     model.argumentFocusRequest = nil
@@ -819,6 +834,20 @@ final class LauncherController: NSObject, NSWindowDelegate {
         for: query, history: clipboard.history, type: model.clipType)
     }
     if model.mode == .httpStatusCodes { return Search.httpStatusSections(for: query) }
+    if model.mode == .arcHistory {
+      let arc =
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: ArcCommand.bundleID)
+        ?? URL(fileURLWithPath: "/Applications/Arc.app")
+      return Search.arcHistorySections(for: query, entries: arcHistory, arc: arc)
+    }
+    if model.mode == .files {
+      // Spotlight answers later; its results show when they come, the last ones until then.
+      fileSearch.search(query) { [weak self] in
+        guard let self, model.mode == .files else { return }
+        refreshRows(selecting: model.selected?.id)
+      }
+      return Search.fileSections(for: query, files: fileSearch.results)
+    }
     if model.mode == .runningApps {
       // As the root search names them; an app it never scanned by its own name and file name.
       let indexed = Dictionary(apps.map { ($0.settingsKey, $0) }) { first, _ in first }
@@ -1117,6 +1146,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
         model.scriptArguments[command.settingsKey] = arguments
       }
     }
+    for command in ArcCommand.allCases {
+      if let arguments = command.arguments {
+        model.scriptArguments[command.settingsKey] = arguments
+      }
+    }
   }
 
   /// Generate Dummy Text's language when its menu is left alone, first in that menu.
@@ -1377,10 +1411,15 @@ final class LauncherController: NSObject, NSWindowDelegate {
     guard script.mode == .compact, panel.isVisible else {
       return HUD.show(line, failed ? .failed : .none)
     }
+    showToast(line, failed: failed)
+  }
+
+  /// A line in the footer for a moment, as a compact script's output or Raycast's "Pinned".
+  private func showToast(_ text: String, failed: Bool = false) {
     // Counted as it shows, so only a newer toast keeps this one's timer from clearing it.
     scriptRun += 1
     let run = scriptRun
-    model.toast = (line, failed)
+    model.toast = (text, failed)
     DispatchQueue.main.asyncAfter(deadline: .now() + (failed ? 4 : 2.5)) { [weak self] in
       MainActor.assumeIsolated {
         if self?.scriptRun == run { self?.model.toast = nil }
@@ -1922,6 +1961,25 @@ final class LauncherController: NSObject, NSWindowDelegate {
       if !(command.url(argument: chosen).map(NSWorkspace.shared.open) ?? false) { NSSound.beep() }
       return
     }
+    // Arc with its Space or URL field, read before hide() clears it.
+    if action == .arc(.searchHistory) {
+      do {
+        arcHistory = try ArcHistory.recent()
+      } catch {
+        return onError("Couldn't read Arc's history: \(error.localizedDescription)")
+      }
+      return open(.arcHistory)
+    }
+    if case .arc(let command) = action {
+      let typed = model.argumentValues[command.settingsKey]?.first ?? ""
+      if panel.isVisible { hide() }
+      if let message = ArcWindows.run(
+        command, argument: typed, report: { [weak self] in self?.onError($0) })
+      {
+        onError(message)
+      }
+      return
+    }
     if action == .run(.cloneRepo) { return cloneRepo() }
     if action == .run(.removeRepo) {
       if !(panel.isVisible && model.mode == .removeRepos) { scanRepositories() }
@@ -1955,6 +2013,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
     if action == .run(.searchSnippets) { return open(.snippets) }
     if action == .run(.httpStatusCodes) { return open(.httpStatusCodes) }
     if action == .run(.runningApplications) { return open(.runningApps) }
+    if action == .run(.searchFiles) { return open(.files) }
+    // "f report" at the root: Search Files, looking for what was typed after its alias.
+    if case .searchFiles(let text) = action {
+      open(.files)
+      return update(text)
+    }
     if action == .run(.pickDate) {
       // Today again each time, as the calendar starts there.
       if !(panel.isVisible && model.mode == .datePicker) { model.dates = DateSelection() }
@@ -2095,11 +2159,25 @@ final class LauncherController: NSObject, NSWindowDelegate {
       }
       return
     }
-    if case .emojiSkinToneMenu(let character) = action, let emojiCatalog {
+    if case .emojiSkinToneMenu(let character, let how) = action, let emojiCatalog {
       model.menu = OpenMenu(
-        title: "Skin Tone", items: Search.skinToneMenu(for: character, catalog: emojiCatalog),
-        isRoot: false)
+        title: how == .copy ? "Copy with Skin Tone" : "Paste with Skin Tone",
+        items: Search.skinToneMenu(for: character, how, catalog: emojiCatalog), isRoot: false)
       return
+    }
+    if case .togglePinnedEmoji(let character) = action {
+      model.menu = nil
+      let pinned = !emojiHistory.pinned.contains(character)
+      do { try emojiHistory.togglePin(character) } catch { onError(error.localizedDescription) }
+      showToast("\(pinned ? "Pinned" : "Unpinned") \(character)")
+      // The Pinned section moves the grid; the selection goes with the emoji.
+      return refreshRows(
+        selecting: pinned ? "emoji:Pinned:\(character)" : model.selected?.id)
+    }
+    if case .resetEmojiRanking(let character) = action {
+      model.menu = nil
+      do { try emojiHistory.forget(character) } catch { onError(error.localizedDescription) }
+      return refreshRows(selecting: nil)
     }
     if case .toggleFavorite(let key) = action {
       model.menu = nil
@@ -2123,11 +2201,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
         NSSound.beep()
       }
       return select(itemKey: key)
-    }
-    if case .setEmojiSkinTone(let tone) = action {
-      model.menu = nil
-      do { try emojiHistory.setSkinTone(tone) } catch { onError(error.localizedDescription) }
-      return refreshRows(selecting: model.selected?.id)
     }
     if case .runScript(let path) = action {
       model.menu = nil
@@ -2386,7 +2459,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       board.clearContents()
       board.writeObjects([url as NSURL])
       if !NSPerformService("Finder/Show Info", board) { NSSound.beep() }
-    case .cleanShot:
+    case .cleanShot, .arc:
       break  // Run with its field, above.
     case .run(.settings), .configure, .configureMenu, .setHotkey, .setAlias, .deleteHotkey,
       .deleteAlias, .disableCommand, .pasteText, .setQuery:
@@ -2442,6 +2515,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       onCleanKeyboard(seconds)
     case .run(.resetWindowPosition), .run(.clipboardHistory), .run(.searchSnippets),
       .run(.searchRepositories), .run(.httpStatusCodes), .run(.runningApplications),
+      .run(.searchFiles), .searchFiles,
       .run(.pickDate),
       .run(.sleepTimer), .run(.colorHistory),
       .run(.colorNames), .run(.convertColor), .run(.favoriteColors), .run(.colorWheel),
@@ -2451,7 +2525,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
       .duplicateQuicklink, .deleteAllQuicklinks,
       .run(.searchScriptCommands), .setVolume,
       .editBookmark, .moveBookmarkMenu, .moveBookmark,
-      .run(.searchEmoji), .emoji, .emojiSkinToneMenu, .setEmojiSkinTone, .toggleFavorite,
+      .run(.searchEmoji), .emoji, .emojiSkinToneMenu, .togglePinnedEmoji, .resetEmojiRanking,
+      .toggleFavorite,
       .openDraft, .discardDraft, .runScript, .run(.searchNotes), .deleteNote, .copyNoteAsMenu,
       .duplicateNote, .deleteAllNotes,
       .moveFavorite, .resetRanking,
