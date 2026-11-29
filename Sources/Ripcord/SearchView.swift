@@ -491,7 +491,7 @@ private struct ResultIcon: View {
     case .system(let action, _):
       IconTile(art: action.art, badge: action.badge)
     case .window(let layout):
-      tile(layout.symbol, .indigo)
+      IconTile(art: layout.art, badge: layout.badge)
     case .reveal, .revealBookmarksFile:
       tile("folder", .gray)
     case .showInfo:
@@ -576,7 +576,19 @@ private struct ResultIcon: View {
 }
 
 extension WindowLayout {
-  /// Its icon, a white SF Symbol on an indigo tile.
+  /// Its icon: the screen with the window on it, or for a move or resize a glyph on the tile.
+  var art: IconTile.Art { iconParts.isEmpty ? .glyph(symbol, .indigo) : .layout(self) }
+
+  /// Which way a display move goes.
+  var badge: IconTile.Badge? {
+    switch self {
+    case .nextDisplay: IconTile.Badge(symbol: "arrow.right")
+    case .previousDisplay: IconTile.Badge(symbol: "arrow.left")
+    default: nil
+    }
+  }
+
+  /// The glyph for a move or resize, a white symbol on an indigo tile.
   fileprivate var symbol: String {
     switch self {
     case .leftHalf: "rectangle.lefthalf.filled"
@@ -598,18 +610,18 @@ extension WindowLayout {
       "rectangle.center.inset.filled"
     case .maximizeHeight, .maximizeWidth: "arrow.up.left.and.arrow.down.right"
     case .reasonableSize: "rectangle.inset.filled"
-    case .makeLarger, .toggleFullscreen: "arrow.up.left.and.arrow.down.right"
-    case .makeSmaller: "rectangle.center.inset.filled"
-    case .moveTop: "rectangle.tophalf.filled"
-    case .moveBottom: "rectangle.bottomhalf.filled"
-    case .moveLeft: "rectangle.lefthalf.filled"
-    case .moveRight: "rectangle.righthalf.filled"
-    case .minimize: "rectangle.bottomhalf.filled"
+    case .makeLarger: "arrow.up.left.and.arrow.down.right"
+    case .toggleFullscreen: "viewfinder"
+    case .makeSmaller: "arrow.down.right.and.arrow.up.left"
+    case .moveTop: "arrow.up.to.line"
+    case .moveBottom: "arrow.down.to.line"
+    case .moveLeft: "arrow.left.to.line"
+    case .moveRight: "arrow.right.to.line"
+    case .minimize: "dock.arrow.down.rectangle"
     case .maximize: "arrow.up.left.and.arrow.down.right"
     case .almostMaximize: "rectangle.inset.filled"
     case .center: "rectangle.center.inset.filled"
-    case .nextDisplay: "rectangle.righthalf.inset.filled.arrow.right"
-    case .previousDisplay: "rectangle.lefthalf.inset.filled.arrow.left"
+    case .nextDisplay, .previousDisplay: "display"
     case .restore: "arrow.uturn.backward"
     }
   }
