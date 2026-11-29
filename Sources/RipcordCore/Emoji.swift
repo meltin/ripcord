@@ -100,6 +100,8 @@ public struct EmojiSettings: Codable, Equatable, Sendable {
 /// as Color History is.
 public struct EmojiHistory: Sendable {
   public private(set) var recent: [String] = []
+  /// Pin Emoji's, in the order pinned.
+  public private(set) var pinned: [String] = []
   /// 1 lightest to 5 darkest; nil for the emoji's own yellow.
   public private(set) var skinTone: Int?
   public let fileURL: URL
@@ -109,6 +111,8 @@ public struct EmojiHistory: Sendable {
   private struct Saved: Codable {
     var recent: [String]
     var skinTone: Int?
+    /// Optional, so a file from before Pin Emoji still reads.
+    var pinned: [String]?
   }
 
   public init(fileURL: URL) {
@@ -118,6 +122,7 @@ public struct EmojiHistory: Sendable {
     else { return }
     recent = saved.recent
     skinTone = saved.skinTone
+    pinned = saved.pinned ?? []
   }
 
   /// Puts `character` (the emoji without a tone) first.
@@ -125,20 +130,35 @@ public struct EmojiHistory: Sendable {
     try save(recent: Array(([character] + recent.filter { $0 != character }).prefix(Self.limit)))
   }
 
+  /// Pin Emoji, or Unpin Emoji when it's pinned.
+  public mutating func togglePin(_ character: String) throws {
+    try save(
+      pinned: pinned.contains(character)
+        ? pinned.filter { $0 != character } : pinned + [character])
+  }
+
+  /// Reset Ranking: out of Frequently Used until it's used again.
+  public mutating func forget(_ character: String) throws {
+    try save(recent: recent.filter { $0 != character })
+  }
+
   public mutating func setSkinTone(_ tone: Int?) throws {
     try save(skinTone: tone.flatMap { (1...5).contains($0) ? $0 : nil }, keepTone: false)
   }
 
   /// Writes, and only then shows it, so the list never differs from the file.
-  private mutating func save(recent: [String]? = nil, skinTone: Int? = nil, keepTone: Bool = true)
-    throws
-  {
-    let new = Saved(recent: recent ?? self.recent, skinTone: keepTone ? self.skinTone : skinTone)
+  private mutating func save(
+    recent: [String]? = nil, skinTone: Int? = nil, keepTone: Bool = true, pinned: [String]? = nil
+  ) throws {
+    let new = Saved(
+      recent: recent ?? self.recent, skinTone: keepTone ? self.skinTone : skinTone,
+      pinned: pinned ?? self.pinned)
     try FileManager.default.createDirectory(
       at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
     try JSONEncoder().encode(new).write(to: fileURL, options: .atomic)
     self.recent = new.recent
     self.skinTone = new.skinTone
+    self.pinned = new.pinned ?? []
   }
 }
 
@@ -168,6 +188,8 @@ extension Search {
       catalog.emoji.map { ($0.character, $0) }, uniquingKeysWith: { first, _ in first })
     let frequent =
       category == nil ? history.recent.compactMap { byCharacter[$0] } : []
+    // As Raycast's, a pinned emoji shows in Frequently Used too.
+    let pinned = category == nil ? history.pinned.compactMap { byCharacter[$0] } : []
     let groups = catalog.groups.indices.compactMap { group -> SearchSection? in
       let members = wanted.filter { $0.group == group }
       return members.isEmpty
@@ -176,9 +198,13 @@ extension Search {
           catalog.groups[group], members, history: history, primaryAction: primaryAction)
     }
     return
-      (frequent.isEmpty
-      ? []
-      : [emojiSection("Frequently Used", frequent, history: history, primaryAction: primaryAction)])
+      (pinned.isEmpty
+      ? [] : [emojiSection("Pinned", pinned, history: history, primaryAction: primaryAction)])
+      + (frequent.isEmpty
+        ? []
+        : [
+          emojiSection("Frequently Used", frequent, history: history, primaryAction: primaryAction)
+        ])
       + groups
   }
 
@@ -221,44 +247,64 @@ extension Search {
       title: title,
       results: members.map {
         emojiResult(
-          $0, tone: history.skinTone, in: title, section: all, primaryAction: primaryAction)
+          $0, tone: history.skinTone, in: title, section: all, history: history,
+          primaryAction: primaryAction)
       },
       // Frequently Used repeats emoji of the categories below, so the ID tells them apart.
       id: "emoji-section:\(title)")
   }
 
+  /// Its ⌘K in Raycast's groups: paste and copy; each with a skin tone; Copy Unicode to Save as
+  /// Snippet; Pin and Reset Ranking.
   private static func emojiResult(
-    _ emoji: Emoji, tone: Int?, in sectionTitle: String, section: String,
+    _ emoji: Emoji, tone: Int?, in sectionTitle: String, section: String, history: EmojiHistory,
     primaryAction: ClipboardSettings.PrimaryAction
   ) -> SearchResult {
     let shown = emoji.character(tone: tone)
+    let base = emoji.character
     let paste = MenuAction(
-      title: "Paste", symbol: "doc.on.doc", shortcut: primaryAction == .copy ? "⌘↵" : "↵",
-      action: .emoji(shown, base: emoji.character, .paste))
+      title: "Paste", symbol: "return", shortcut: primaryAction == .copy ? "⌘↵" : "↵",
+      action: .emoji(shown, base: base, .paste))
     let copy = MenuAction(
       title: "Copy to Clipboard", symbol: "doc.on.doc",
-      shortcut: primaryAction == .copy ? "↵" : "⌘↵",
-      action: .emoji(shown, base: emoji.character, .copy))
+      shortcut: primaryAction == .copy ? "↵" : "⌘↵", action: .emoji(shown, base: base, .copy))
     var menu =
       (primaryAction == .copy ? [copy, paste] : [paste, copy]) + [
         MenuAction(
-          title: "Paste and Keep Window Open", symbol: "doc.on.doc", shortcut: "⌥↵",
-          action: .emoji(shown, base: emoji.character, .pasteKeepingOpen)),
-        MenuAction(
-          title: "Copy Unicode", symbol: "doc.on.doc", shortcut: "⌥⇧⌘C",
-          action: .copy(emoji.unicode(tone: tone)), startsSection: true),
-        MenuAction(
-          title: "Copy All Emojis from Section", symbol: "doc.on.doc", shortcut: "⌃⌘C",
-          action: .copy(section)),
-        MenuAction(
-          title: "Save as Snippet", symbol: "text.quote", shortcut: "⌘S",
-          action: .saveAsSnippet(shown)),
+          title: "Paste and Keep Window Open", symbol: "return", shortcut: "⌥↵",
+          action: .emoji(shown, base: base, .pasteKeepingOpen))
       ]
     if emoji.tones != nil {
+      menu += [
+        MenuAction(
+          title: "Paste with Skin Tone…", symbol: "return", shortcut: "⌥⌘V",
+          action: .emojiSkinToneMenu(base, .paste), startsSection: true),
+        MenuAction(
+          title: "Copy with Skin Tone…", symbol: "doc.on.doc", shortcut: "⌥⌘C",
+          action: .emojiSkinToneMenu(base, .copy), startsSection: true),
+      ]
+    }
+    let isPinned = history.pinned.contains(base)
+    menu += [
+      MenuAction(
+        title: "Copy Unicode", symbol: "doc.on.doc", shortcut: "⌥⇧⌘C",
+        action: .copy(emoji.unicode(tone: tone)), startsSection: true),
+      MenuAction(
+        title: "Copy All Emojis from Section", symbol: "doc.on.doc", shortcut: "⌃⌘C",
+        action: .copy(section)),
+      MenuAction(
+        title: "Save as Snippet", symbol: "text.quote", shortcut: "⌘S",
+        action: .saveAsSnippet(shown)),
+      MenuAction(
+        title: isPinned ? "Unpin Emoji" : "Pin Emoji", symbol: isPinned ? "pin.slash" : "pin",
+        shortcut: "⌘.", action: .togglePinnedEmoji(base), startsSection: true),
+    ]
+    // Only what Frequently Used lists has a ranking to reset, as Raycast offers it.
+    if history.recent.contains(base) {
       menu.append(
         MenuAction(
-          title: "Change Skin Tone…", symbol: "hand.wave", shortcut: "⇧⌘S",
-          action: .emojiSkinToneMenu(emoji.character), startsSection: true))
+          title: "Reset Ranking", symbol: "arrow.uturn.backward", shortcut: "",
+          action: .resetEmojiRanking(base)))
     }
     return SearchResult(
       // With the section: Frequently Used lists emoji again.
@@ -267,14 +313,17 @@ extension Search {
       kind: .emoji, action: menu[0].action, menu: menu)
   }
 
-  /// Change Skin Tone's list, each tone shown on `character`.
-  public static func skinToneMenu(for character: String, catalog: EmojiCatalog) -> [MenuAction] {
+  /// Paste or Copy with Skin Tone's list, each tone shown on `character`, as Raycast's.
+  public static func skinToneMenu(
+    for character: String, _ how: SearchResult.EmojiAction, catalog: EmojiCatalog
+  ) -> [MenuAction] {
     guard let emoji = catalog.emoji.first(where: { $0.character == character }) else { return [] }
-    let names = ["Default", "Light", "Medium-Light", "Medium", "Medium-Dark", "Dark"]
+    let names = ["None", "Light", "Medium Light", "Medium", "Medium Dark", "Dark"]
     return names.indices.map { tone in
-      MenuAction(
-        title: "\(emoji.character(tone: tone == 0 ? nil : tone))  \(names[tone])",
-        symbol: "hand.wave", shortcut: "", action: .setEmojiSkinTone(tone == 0 ? nil : tone))
+      let toned = emoji.character(tone: tone == 0 ? nil : tone)
+      return MenuAction(
+        title: "\(toned)  \(names[tone])", symbol: "hand.wave", shortcut: "",
+        action: .emoji(toned, base: character, how))
     }
   }
 }

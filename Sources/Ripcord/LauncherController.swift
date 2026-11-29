@@ -170,6 +170,8 @@ final class LauncherModel {
   var backdrop: BackdropRenderer?
   /// The app a paste lands in: the one in front when the panel opened, as it never activates.
   var pasteTarget: String?
+  /// Where that app is, for its icon.
+  var pasteApp: URL?
   /// `ripcord pick --placeholder`, shown in the search field.
   var pickPlaceholder: String?
   /// Pick Date's calendar: the days picked and the month shown.
@@ -365,7 +367,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
   }
   /// The Script Commands in `scriptFolders`, read again each time the panel shows.
   private var scripts: [ScriptCommand] = []
-  /// Which compact run's toast is showing, so an older one doesn't clear a newer.
+  /// Which toast is showing, so an older one doesn't clear a newer.
   private var scriptRun = 0
   /// The fullOutput run the output view waits for, so an earlier one's result never shows there.
   private var outputRun = 0
@@ -656,7 +658,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
     loadBackdrop()
     model.backdrop?.state.lastKeystroke = nil
     model.backdrop?.start()
-    model.pasteTarget = NSWorkspace.shared.frontmostApplication?.localizedName
+    let front = NSWorkspace.shared.frontmostApplication
+    model.pasteTarget = front?.localizedName
+    model.pasteApp = front?.bundleURL
     // A script added or edited since shows up; only each file's head is read.
     rescanScripts()
     if let resumed {
@@ -1383,10 +1387,15 @@ final class LauncherController: NSObject, NSWindowDelegate {
     guard script.mode == .compact, panel.isVisible else {
       return HUD.show(line, failed ? .failed : .none)
     }
+    showToast(line, failed: failed)
+  }
+
+  /// A line in the footer for a moment, as a compact script's output or Raycast's "Pinned".
+  private func showToast(_ text: String, failed: Bool = false) {
     // Counted as it shows, so only a newer toast keeps this one's timer from clearing it.
     scriptRun += 1
     let run = scriptRun
-    model.toast = (line, failed)
+    model.toast = (text, failed)
     DispatchQueue.main.asyncAfter(deadline: .now() + (failed ? 4 : 2.5)) { [weak self] in
       MainActor.assumeIsolated {
         if self?.scriptRun == run { self?.model.toast = nil }
@@ -2112,11 +2121,25 @@ final class LauncherController: NSObject, NSWindowDelegate {
       }
       return
     }
-    if case .emojiSkinToneMenu(let character) = action, let emojiCatalog {
+    if case .emojiSkinToneMenu(let character, let how) = action, let emojiCatalog {
       model.menu = OpenMenu(
-        title: "Skin Tone", items: Search.skinToneMenu(for: character, catalog: emojiCatalog),
-        isRoot: false)
+        title: how == .copy ? "Copy with Skin Tone" : "Paste with Skin Tone",
+        items: Search.skinToneMenu(for: character, how, catalog: emojiCatalog), isRoot: false)
       return
+    }
+    if case .togglePinnedEmoji(let character) = action {
+      model.menu = nil
+      let pinned = !emojiHistory.pinned.contains(character)
+      do { try emojiHistory.togglePin(character) } catch { onError(error.localizedDescription) }
+      showToast("\(pinned ? "Pinned" : "Unpinned") \(character)")
+      // The Pinned section moves the grid; the selection goes with the emoji.
+      return refreshRows(
+        selecting: pinned ? "emoji:Pinned:\(character)" : model.selected?.id)
+    }
+    if case .resetEmojiRanking(let character) = action {
+      model.menu = nil
+      do { try emojiHistory.forget(character) } catch { onError(error.localizedDescription) }
+      return refreshRows(selecting: nil)
     }
     if case .toggleFavorite(let key) = action {
       model.menu = nil
@@ -2140,11 +2163,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
         NSSound.beep()
       }
       return select(itemKey: key)
-    }
-    if case .setEmojiSkinTone(let tone) = action {
-      model.menu = nil
-      do { try emojiHistory.setSkinTone(tone) } catch { onError(error.localizedDescription) }
-      return refreshRows(selecting: model.selected?.id)
     }
     if case .runScript(let path) = action {
       model.menu = nil
@@ -2468,7 +2486,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
       .duplicateQuicklink, .deleteAllQuicklinks,
       .run(.searchScriptCommands), .setVolume,
       .editBookmark, .moveBookmarkMenu, .moveBookmark,
-      .run(.searchEmoji), .emoji, .emojiSkinToneMenu, .setEmojiSkinTone, .toggleFavorite,
+      .run(.searchEmoji), .emoji, .emojiSkinToneMenu, .togglePinnedEmoji, .resetEmojiRanking,
+      .toggleFavorite,
       .openDraft, .discardDraft, .runScript, .run(.searchNotes), .deleteNote, .copyNoteAsMenu,
       .duplicateNote, .deleteAllNotes,
       .moveFavorite, .resetRanking,

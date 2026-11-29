@@ -69,21 +69,49 @@ import Testing
       Search.emojiSections(for: "cat face", catalog: catalog, history: history())
         .first?.results.first)
     #expect(cat.title == "Cat Face")
+    // No skin tones and not used yet: no skin tone rows, and no ranking to reset.
     #expect(
       cat.actions.map(\.title) == [
         "Paste", "Copy to Clipboard", "Paste and Keep Window Open", "Copy Unicode",
-        "Copy All Emojis from Section", "Save as Snippet",
+        "Copy All Emojis from Section", "Save as Snippet", "Pin Emoji",
       ])
     #expect(cat.actions[5].action == .saveAsSnippet("🐱"))
     #expect(cat.actions[5].shortcut == "⌘S")
     #expect(cat.actions[3].action == .copy("U+1F431"))
-    // In the skin tone picked.
+    #expect(cat.actions[6].shortcut == "⌘.")
+    // In the skin tone picked, with Raycast's skin tone rows.
     var toned = history()
     try toned.setSkinTone(3)
     let thumbs = try #require(
       Search.emojiSections(for: "thumbs up", catalog: catalog, history: toned).first?.results
         .first)
-    #expect(thumbs.actions[3].action == .copy("U+1F44D U+1F3FD"))
+    #expect(
+      thumbs.actions.map(\.title)[3...4] == ["Paste with Skin Tone…", "Copy with Skin Tone…"])
+    #expect(thumbs.actions[4].action == .emojiSkinToneMenu("👍", .copy))
+    #expect(thumbs.actions[5].action == .copy("U+1F44D U+1F3FD"))
+    let tones = Search.skinToneMenu(for: "👍", .paste, catalog: catalog)
+    #expect(tones.first?.title.hasSuffix("None") == true)
+    #expect(tones[1].action == .emoji("👍🏻", base: "👍", .paste))
+  }
+
+  @Test func pinsAndResetsAsRaycastDoes() throws {
+    var used = history()
+    try used.use("🐱")
+    try used.togglePin("🐱")
+    let sections = Search.emojiSections(for: "", catalog: catalog, history: used)
+    // Pinned comes first, and the emoji stays in Frequently Used too.
+    #expect(sections.prefix(2).map(\.title) == ["Pinned", "Frequently Used"])
+    let pinned = try #require(sections.first?.results.first)
+    #expect(pinned.actions.map(\.title).suffix(2) == ["Unpin Emoji", "Reset Ranking"])
+    try used.forget("🐱")
+    try used.togglePin("🐱")
+    #expect(used.recent.isEmpty && used.pinned.isEmpty)
+    #expect(Search.emojiSections(for: "", catalog: catalog, history: used).first?.title != "Pinned")
+    // A file from before Pin Emoji still reads, keeping what it holds.
+    let old = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).json")
+    try Data(#"{"recent":["😀"],"skinTone":2}"#.utf8).write(to: old)
+    let read = EmojiHistory(fileURL: old)
+    #expect(read.recent == ["😀"] && read.skinTone == 2 && read.pinned.isEmpty)
   }
 
   @Test func searchesQuickly() {

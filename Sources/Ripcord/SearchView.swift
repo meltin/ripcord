@@ -192,9 +192,12 @@ struct SearchView: View {
         ZStack(alignment: menu.isRoot ? .bottomLeading : .bottomTrailing) {
           // A click anywhere outside the card closes it, like a dialog's backdrop.
           Color.clear.contentShape(Rectangle()).onTapGesture { onCommand(.cancel) }
-          MenuCard(menu: menu, pasteTarget: model.pasteTarget, onCommand: onCommand)
-            // Covers the footer, as Raycast's action panel does.
-            .padding(8)
+          MenuCard(
+            menu: menu, pasteTarget: model.pasteTarget, pasteApp: model.pasteApp,
+            onCommand: onCommand
+          )
+          // Covers the footer, as Raycast's action panel does.
+          .padding(8)
         }
       }
     }
@@ -523,7 +526,7 @@ private struct ResultIcon: View {
       tile(
         (form == .snippet ? BuiltinCommand.createSnippet : .addBookmark).symbol,
         (form == .snippet ? BuiltinCommand.createSnippet : .addBookmark).color)
-    case .emoji, .emojiSkinToneMenu, .setEmojiSkinTone:
+    case .emoji, .emojiSkinToneMenu, .togglePinnedEmoji, .resetEmojiRanking:
       tile(BuiltinCommand.searchEmoji.symbol, BuiltinCommand.searchEmoji.color)
     case .cleanKeyboard:
       tile(BuiltinCommand.cleanKeyboard.symbol, BuiltinCommand.cleanKeyboard.color)
@@ -2145,6 +2148,8 @@ private struct HoverButton<Label: View>: View {
 private struct MenuCard: View {
   let menu: OpenMenu
   let pasteTarget: String?
+  /// The app a paste lands in, whose icon its rows show.
+  let pasteApp: URL?
   let onCommand: (SearchCommand) -> Void
 
   var body: some View {
@@ -2211,7 +2216,7 @@ private struct MenuCard: View {
           onCommand(.runMenuItem(index))
         } label: {
           HStack(spacing: 10) {
-            if let icon = menuIcon(item) {
+            if let icon = menuIcon(item, pasteApp: pasteApp) {
               Image(nsImage: icon).resizable().frame(width: 18, height: 18)
             } else {
               Glyph(item.symbol, pointSize: 13)
@@ -2343,11 +2348,12 @@ private struct ConfigureEditorCard: View {
   }
 }
 
-/// The picture for a menu item that has one, as Raycast shows them: the app it opens in, Finder
-/// for the Finder items, GitHub's mark for a page there; nil keeps its SF Symbol.
-private func menuIcon(_ item: MenuAction) -> NSImage? {
+/// The picture for a menu item that has one, as Raycast shows them: the app it opens or pastes
+/// in, Finder for the Finder items, GitHub's mark for a page there; nil keeps its SF Symbol.
+private func menuIcon(_ item: MenuAction, pasteApp: URL?) -> NSImage? {
   switch item.action {
   case .openWith(_, let app): return appIcon(app)
+  case let action where action.landsInApp: return pasteApp.map(appIcon)
   case .open(let url) where url.host() == "github.com":
     return Bundle.main.image(forResource: "GitHub")
   case _ where item.symbol == "folder":
@@ -2357,11 +2363,11 @@ private func menuIcon(_ item: MenuAction) -> NSImage? {
 }
 
 /// "Paste to Rex" rather than "Paste to App", naming the app the paste lands in; "Paste as
-/// Plain Text to Rex" keeps its words.
+/// Plain Text to Rex" keeps its words. A row named otherwise, as a skin tone's "👍  Light", stays.
 func title(
   of action: SearchResult.Action, else fallback: String, _ pasteTarget: String?
 ) -> String {
-  guard action.isPaste, let pasteTarget else { return fallback }
+  guard action.isPaste, let pasteTarget, fallback.hasPrefix("Paste") else { return fallback }
   guard fallback.hasSuffix(" to App") else { return "Paste to \(pasteTarget)" }
   return fallback.dropLast("App".count) + pasteTarget
 }
@@ -2559,6 +2565,15 @@ extension SearchResult.Action {
       .emoji(_, _, .paste):
       true
     default: false
+    }
+  }
+
+  /// Types into the app in front, so its ⌘K row shows that app's icon; wider than `isPaste`,
+  /// whose rows are renamed "Paste to …".
+  var landsInApp: Bool {
+    switch self {
+    case .pasteText, .clip(_, .pasteKeepingOpen), .emoji(_, _, .pasteKeepingOpen): true
+    default: isPaste
     }
   }
 }

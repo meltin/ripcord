@@ -334,10 +334,12 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case moveBookmark(line: Int, text: String, headingLine: Int, headingTitle: String)
     /// An emoji as shown (in the skin tone picked), and as listed, for Frequently Used.
     case emoji(String, base: String, EmojiAction)
-    /// Swaps the ⌘K menu for the skin tones of this emoji.
-    case emojiSkinToneMenu(String)
-    /// Remembers the skin tone (1 lightest to 5 darkest; nil for none).
-    case setEmojiSkinTone(Int?)
+    /// Swaps the ⌘K menu for this emoji's skin tones, each pasted or copied as `EmojiAction`.
+    case emojiSkinToneMenu(String, EmojiAction)
+    /// Pins this emoji (without a tone) above Frequently Used, or unpins it.
+    case togglePinnedEmoji(String)
+    /// Takes this emoji (without a tone) out of Frequently Used.
+    case resetEmojiRanking(String)
     /// Adds the item with this key to Favorites, or takes it out.
     case toggleFavorite(String)
     /// Runs the Script Command at this path.
