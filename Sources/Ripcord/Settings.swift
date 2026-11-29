@@ -440,6 +440,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
   case general = "General"
   case permissions = "Permissions"
   case applications = "Applications"
+  case fileSearch = "File Search"
   case quicklinks = "Quicklinks"
   case clipboardHistory = "Clipboard History"
   case snippets = "Snippets"
@@ -497,6 +498,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .general: "slider.horizontal.3"
     case .permissions: "lock.shield.fill"
     case .applications: "square.grid.2x2.fill"
+    case .fileSearch: "doc.text.magnifyingglass"
     case .quicklinks: "link"
     case .clipboardHistory: "list.clipboard.fill"
     case .snippets: "doc.plaintext.fill"
@@ -523,7 +525,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
 
   var color: Color {
     switch self {
-    case .general, .systemActions, .ripcord: .gray
+    case .general, .systemActions, .ripcord, .fileSearch: .gray
     case .permissions: .green
     case .applications, .snippets: .blue
     case .quicklinks: .purple
@@ -555,6 +557,8 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
       "What Ripcord may do on your Mac, and which features need it. Each is asked for on first use too."
     case .applications:
       "An alias to type in the panel, a hotkey to open it from anywhere; unchecked apps never show in search."
+    case .fileSearch:
+      "Find files in your home folder by name, through Spotlight. Its alias takes a name after a space, as “f report”."
     case .quicklinks:
       "Type a keyword, a space and a query in the panel. {query} in the URL is replaced by what you type."
     case .clipboardHistory:
@@ -604,7 +608,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .clipboardHistory, .snippets, .repositories, .coffee, .sleepTimer, .lidAwake,
       .httpStatusCodes,
       .colorPicker, .cleanKeyboard, .bookmarks, .notes, .emoji, .ripcord, .dummyText, .quicklinks,
-      .scripts, .datePicker:
+      .scripts, .datePicker, .fileSearch:
       Set(BuiltinCommand.allCases.filter { $0.settingsPage == self }.map(\.settingsKey))
     case .systemActions:
       Set(SystemAction.allCases.map(\.settingsKey)).union(
@@ -908,6 +912,7 @@ extension BuiltinCommand {
     case .generateDummyText: .dummyText
     case .pickDate: .datePicker
     case .runningApplications: .systemActions
+    case .searchFiles: .fileSearch
     case .searchEmoji: .emoji
     case .searchScriptCommands: .scripts
     case .httpStatusCodes: .httpStatusCodes

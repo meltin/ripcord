@@ -19,6 +19,7 @@ public enum BuiltinCommand: CaseIterable, Sendable {
   case generateDummyText
   case pickDate
   case runningApplications
+  case searchFiles
   case resetWindowPosition, checkForUpdates, quit
 
   /// Raycast's Start 15, 30, 45, 60 and 90 Minute Sleep Timer: how long each waits.
@@ -80,6 +81,7 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .generateDummyText: "Generate Dummy Text"
     case .pickDate: "Pick Date"
     case .runningApplications: "Running Applications"
+    case .searchFiles: "Search Files"
     case .resetWindowPosition: "Reset Ripcord Window Position"
     case .checkForUpdates: "Check for Updates"
     case .quit: "Quit Ripcord"
@@ -111,6 +113,8 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     // Generator", shortened here.
     case .generateDummyText: "Lorem Ipsum Generator JP"
     case .runningApplications: "System Actions"
+    // Raycast's extension's name.
+    case .searchFiles: "File Search"
     case .pickDate: "Date Picker"
     default: "Ripcord"
     }
@@ -163,6 +167,7 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .generateDummyText: "command:generate-dummy-text"
     case .pickDate: "command:pick-date"
     case .runningApplications: "command:running-applications"
+    case .searchFiles: "command:search-files"
     case .resetWindowPosition: "command:reset-window-position"
     case .checkForUpdates: "command:check-for-updates"
     case .quit: "command:quit"
@@ -252,6 +257,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case open(URL)
     case copy(String)
     case reveal(URL)
+    /// Opens Search Files with this typed after its name or alias at the root.
+    case searchFiles(String)
     /// Finder's Get Info window for the file, as its Show Info service opens it.
     case showInfo(URL)
     /// Pastes this text into the app in front, as Calculator's Paste Answer does.
@@ -788,6 +795,37 @@ public enum Search {
     return rows.isEmpty ? [] : [SearchSection(title: "Running", results: rows)]
   }
 
+  /// Search Files' list: the files Spotlight found, in its order (lately used first); with nothing
+  /// typed, the ones used lately. Each shows where it is, from the home folder as `~`.
+  public static func fileSections(
+    for query: String, files: [URL], home: String = NSHomeDirectory()
+  ) -> [SearchSection] {
+    var seen = Set<String>()
+    let rows = files.filter { seen.insert($0.path).inserted }.map { url -> SearchResult in
+      let folder = url.deletingLastPathComponent().path
+      let shown = folder.hasPrefix(home) ? "~" + folder.dropFirst(home.count) : folder
+      // Raycast's File Search actions, in its order.
+      let menu = [
+        MenuAction(
+          title: "Open", symbol: "arrow.up.forward.app", shortcut: "↵", action: .open(url)),
+        MenuAction(title: "Show in Finder", symbol: "folder", shortcut: "⌘↵", action: .reveal(url)),
+        MenuAction(
+          title: "Show Info in Finder", symbol: "info.circle", shortcut: "⌘I",
+          action: .showInfo(url)),
+        MenuAction(
+          title: "Copy Name", symbol: "doc.on.doc", shortcut: "⌥⌘C",
+          action: .copy(url.lastPathComponent), startsSection: true),
+        MenuAction(
+          title: "Copy Path", symbol: "doc.on.doc", shortcut: "⇧⌘C", action: .copy(url.path)),
+      ]
+      return SearchResult(
+        id: "file:\(url.path)", title: url.lastPathComponent, subtitle: shown, keyword: nil,
+        kind: .file, action: .open(url), menu: menu)
+    }
+    let title = query.trimmingCharacters(in: .whitespaces).isEmpty ? "Recent Files" : "Files"
+    return rows.isEmpty ? [] : [SearchSection(title: title, results: rows)]
+  }
+
   /// The favorites that can be listed, once each, in the user's order: one for an app that's
   /// gone, or a key written twice by hand, isn't shown and doesn't take a place.
   static func shownFavorites(_ favorites: [String], among listed: Set<String>) -> [String] {
@@ -919,6 +957,16 @@ public enum Search {
         ]
       } ?? []
 
+    // "search files report", or its alias and the name, as a Quicklink takes its query.
+    let filesFor = typedArguments(after: .searchFiles, in: trimmed, items: items)
+      .first { !$0.isEmpty }
+      .map {
+        SearchResult(
+          id: "search-files-for", title: "Search Files for “\($0)”",
+          subtitle: BuiltinCommand.searchFiles.group, keyword: nil, kind: .command,
+          action: .searchFiles($0))
+      }
+
     let lidAwakeFor = typedDuration(after: .lidAwake, in: trimmed, items: items).map {
       SearchResult(
         id: "lid-awake-for", title: "Lid Awake for \(Coffee.format($0))",
@@ -987,7 +1035,7 @@ public enum Search {
           keyword: nil, kind: .command, action: .setVolume($0))
       }
     let timed: [SearchResult] =
-      [caffeinateFor, lidAwakeFor, volume].compactMap { $0 } + sleepIn + cleanFor
+      [filesFor, caffeinateFor, lidAwakeFor, volume].compactMap { $0 } + sleepIn + cleanFor
     return [calculation].compactMap { $0 } + expanded + timed
       + ranked
   }

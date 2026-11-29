@@ -205,6 +205,7 @@ enum Tabler {
     "viewfinder": "outline/maximize",
     "photo.artframe": "outline/wallpaper",
     "xmark": "outline/x",
+    "doc.text.magnifyingglass": "outline/file-search",
   ]
 
   /// The icon at `size` points as a template image, so it takes the text's color; nil when

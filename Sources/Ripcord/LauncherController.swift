@@ -117,6 +117,7 @@ enum LauncherMode {
   case bookmarks
   case bookmarkForm, emoji, scriptOutput, notes, quicklinks, quicklinkForm, scriptCommands
   case runningApps
+  case files
   case datePicker
   /// `ripcord pick`: lines handed in, one to choose.
   case pick
@@ -145,6 +146,7 @@ enum LauncherMode {
     case .quicklinkForm: .createQuicklink
     case .scriptCommands: .searchScriptCommands
     case .runningApps: .runningApplications
+    case .files: .searchFiles
     case .datePicker: .pickDate
     case .emoji: .searchEmoji
     case .scriptOutput: nil
@@ -367,6 +369,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
   }
   /// The Script Commands in `scriptFolders`, read again each time the panel shows.
   private var scripts: [ScriptCommand] = []
+  /// Search Files' Spotlight query, kept while its list is open.
+  private let fileSearch = FileSearch()
   /// Which toast is showing, so an older one doesn't clear a newer.
   private var scriptRun = 0
   /// The fullOutput run the output view waits for, so an earlier one's result never shows there.
@@ -750,6 +754,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
     model.backdrop?.stop()
     stashDraft()
     model.toast = nil
+    // Spotlight stops looking; the list asks again when it's back.
+    fileSearch.stop()
     // What's typed goes, passwords too; a dropdown's choice stays for next time, as Raycast's.
     for key in model.argumentValues.keys { forgetTyped(key) }
     model.argumentFocusRequest = nil
@@ -824,6 +830,14 @@ final class LauncherController: NSObject, NSWindowDelegate {
         for: query, history: clipboard.history, type: model.clipType)
     }
     if model.mode == .httpStatusCodes { return Search.httpStatusSections(for: query) }
+    if model.mode == .files {
+      // Spotlight answers later; its results show when they come, the last ones until then.
+      fileSearch.search(query) { [weak self] in
+        guard let self, model.mode == .files else { return }
+        refreshRows(selecting: model.selected?.id)
+      }
+      return Search.fileSections(for: query, files: fileSearch.results)
+    }
     if model.mode == .runningApps {
       // As the root search names them; an app it never scanned by its own name and file name.
       let indexed = Dictionary(apps.map { ($0.settingsKey, $0) }) { first, _ in first }
@@ -1981,6 +1995,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
     if action == .run(.searchSnippets) { return open(.snippets) }
     if action == .run(.httpStatusCodes) { return open(.httpStatusCodes) }
     if action == .run(.runningApplications) { return open(.runningApps) }
+    if action == .run(.searchFiles) { return open(.files) }
+    // "f report" at the root: Search Files, looking for what was typed after its alias.
+    if case .searchFiles(let text) = action {
+      open(.files)
+      return update(text)
+    }
     if action == .run(.pickDate) {
       // Today again each time, as the calendar starts there.
       if !(panel.isVisible && model.mode == .datePicker) { model.dates = DateSelection() }
@@ -2477,6 +2497,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       onCleanKeyboard(seconds)
     case .run(.resetWindowPosition), .run(.clipboardHistory), .run(.searchSnippets),
       .run(.searchRepositories), .run(.httpStatusCodes), .run(.runningApplications),
+      .run(.searchFiles), .searchFiles,
       .run(.pickDate),
       .run(.sleepTimer), .run(.colorHistory),
       .run(.colorNames), .run(.convertColor), .run(.favoriteColors), .run(.colorWheel),
