@@ -804,6 +804,9 @@ extension SystemAction {
   var badge: IconTile.Badge? {
     switch self {
     case .sleepDisplays: IconTile.Badge(symbol: "moon")
+    // The review kept the speaker and asked for these badges, as Raycast draws them.
+    case .volumeUp: IconTile.Badge(symbol: "plus")
+    case .volumeDown: IconTile.Badge(symbol: "minus")
     case .unhideAllApps: IconTile.Badge(symbol: "eye.fill")
     case .quitAllApps, .quitOtherApps: .red("xmark")
     case .restartFrontmostApp: .red("arrow.clockwise")
