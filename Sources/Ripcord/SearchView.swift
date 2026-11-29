@@ -123,7 +123,7 @@ struct SearchView: View {
       } else if [
         .repositories, .removeRepos, .httpStatusCodes, .colors, .colorNames, .convertColor,
         .favoriteColors,
-        .bookmarks, .notes, .pick, .quicklinks, .scriptCommands, .runningApps,
+        .bookmarks, .notes, .pick, .quicklinks, .scriptCommands, .runningApps, .files,
       ].contains(
         model.mode)
       {
@@ -315,6 +315,10 @@ private struct EmptyState: View {
       "No status code matches “\(query)”."
     case .runningApps:
       "No running app matches “\(query)”."
+    case .files where query.trimmingCharacters(in: .whitespaces).isEmpty:
+      "Files you open show up here."
+    case .files:
+      "No file in your home folder is named like “\(query)”."
     case .colors where query.trimmingCharacters(in: .whitespaces).isEmpty:
       "Colors you pick with Pick Color show up here."
     case .colors:
@@ -473,6 +477,8 @@ private struct ResultIcon: View {
       tile("plus.forwardslash.minus", .orange)
     case .copyDummyText:
       IconTile(art: BuiltinCommand.generateDummyText.art)
+    case .searchFiles:
+      IconTile(art: BuiltinCommand.searchFiles.art)
     case .pick:
       tile("list.bullet", .gray)
     case .open(let url) where result.kind == .quicklink:
@@ -701,6 +707,7 @@ extension BuiltinCommand {
     case .generateDummyText: "textformat"
     case .pickDate: "calendar"
     case .runningApplications: "square.grid.2x2.fill"
+    case .searchFiles: "doc.text.magnifyingglass"
     case .createNote: "doc.badge.plus"
     case .addBookmark: "bookmark.fill"
     case .resetWindowPosition: "macwindow"
@@ -732,6 +739,7 @@ extension BuiltinCommand {
     case .generateDummyText: .purple
     case .pickDate: .red
     case .runningApplications: .blue
+    case .searchFiles: .gray
     case .httpStatusCodes: .teal
     case .settings, .resetWindowPosition, .checkForUpdates: .gray
     }
@@ -2674,6 +2682,7 @@ extension LauncherMode {
     case .quicklinks: "Search Quicklinks…"
     case .scriptCommands: "Search Script Commands…"
     case .runningApps: "Search running apps…"
+    case .files: "Search Files…"
     case .datePicker: "Pick Date"
     case .scriptOutput: "Script Output"
     case .pick: "Pick a Line…"

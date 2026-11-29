@@ -155,6 +155,10 @@
   or a letter opens its list to filter.
   Return runs the script once the required ones are filled, after asking first when it sets
   `needsConfirmation`. A refreshing `inline` isn't run yet
+- Search Files: find files in your home folder by name through Spotlight, the ones used lately
+  first, or with nothing typed those used in the last two weeks; Return opens one, ⌘↵ shows it in
+  Finder and ⌘K copies its name or path. Its alias takes a name after a space at the root, as a
+  Quicklink's keyword does: with the alias `f`, `f report` searches for "report"
 - HTTP Status Codes: look a code up by number or name, grouped by hundred; Return opens its MDN
   page, ⌘↵ copies the code and ⌘K its name too. As Raycast's "Are you a cat or a dog person?", its
   settings can show http.cat's or http.dog's picture of the selected code beside the list
