@@ -434,7 +434,7 @@ private struct ResultIcon: View {
     case _ where result.kind == .bookmark:
       tile("bookmark.fill", .yellow)
     case _ where result.kind == .note:
-      tile("note.text", .orange)
+      IconTile(art: BuiltinCommand.ripcordNotes.art)
     case _ where result.kind == .color:
       // The color itself, from the row's ID ("color:#RRGGBB").
       let hex = UInt32(result.id.dropFirst("color:#".count).prefix(6), radix: 16) ?? 0
@@ -472,23 +472,24 @@ private struct ResultIcon: View {
     case .copy:
       tile("plus.forwardslash.minus", .orange)
     case .copyDummyText:
-      tile("textformat", .purple)
+      IconTile(art: BuiltinCommand.generateDummyText.art)
     case .pick:
       tile("list.bullet", .gray)
     case .open(let url) where result.kind == .quicklink:
-      LinkIcon(url: url) { tile("link", .blue) }
+      LinkIcon(url: url) { tile("link", .purple) }
     case .open:
-      tile("link", .blue)
+      tile("link", .purple)
     case .run(let command):
-      tile(command.symbol, command.color)
+      IconTile(art: command.art, badge: command.badge)
     case .caffeinate:
       tile(BuiltinCommand.caffeinate.symbol, BuiltinCommand.caffeinate.color)
-    case .sleepTimer(_, let displayOnly):
-      tile(displayOnly ? "display" : BuiltinCommand.sleepTimer.symbol, .indigo)
+    case .sleepTimer:
+      // Raycast's Sleep Timer shows its one icon on every row.
+      IconTile(art: BuiltinCommand.sleepTimer.art)
     case .lidAwake, .stopLidAwake:
       tile(BuiltinCommand.lidAwake.symbol, BuiltinCommand.lidAwake.color)
     case .system(let action, _):
-      tile(action.symbol, .gray)
+      IconTile(art: action.art, badge: action.badge)
     case .window(let layout):
       tile(layout.symbol, .indigo)
     case .reveal, .revealBookmarksFile:
@@ -523,19 +524,18 @@ private struct ResultIcon: View {
         tile("terminal", .gray)
       }
     case .openDraft(let form), .discardDraft(let form):
-      tile(
-        (form == .snippet ? BuiltinCommand.createSnippet : .addBookmark).symbol,
-        (form == .snippet ? BuiltinCommand.createSnippet : .addBookmark).color)
+      let command = form == .snippet ? BuiltinCommand.createSnippet : .addBookmark
+      IconTile(art: command.art, badge: command.badge)
     case .emoji, .emojiSkinToneMenu, .togglePinnedEmoji, .resetEmojiRanking:
       tile(BuiltinCommand.searchEmoji.symbol, BuiltinCommand.searchEmoji.color)
     case .cleanKeyboard:
-      tile(BuiltinCommand.cleanKeyboard.symbol, BuiltinCommand.cleanKeyboard.color)
+      IconTile(art: BuiltinCommand.cleanKeyboard.art)
     case .openNote, .deleteNote, .copyNoteAsMenu, .duplicateNote, .deleteAllNotes:
-      tile("note.text", .orange)
+      IconTile(art: BuiltinCommand.ripcordNotes.art)
     case .submenu:
       tile("doc.on.doc", .gray)
     case .saveAsSnippet:
-      tile(BuiltinCommand.createSnippet.symbol, BuiltinCommand.createSnippet.color)
+      IconTile(art: BuiltinCommand.createSnippet.art, badge: BuiltinCommand.createSnippet.badge)
     case .configure, .configureMenu, .setHotkey, .setAlias, .deleteHotkey, .deleteAlias,
       .disableCommand, .controlApp, .resetRanking:
       tile("gearshape", .gray)
@@ -641,7 +641,7 @@ extension SystemAction {
     case .openTrash: "trash"
     case .emptyTrash: "trash.fill"
     case .ejectAllDisks: "eject.fill"
-    case .showDesktop: "menubar.dock.rectangle"
+    case .showDesktop: "photo.artframe"
     case .toggleAppearance: "circle.lefthalf.filled"
     case .toggleHiddenFiles: "eye.trianglebadge.exclamationmark"
     }
@@ -679,7 +679,7 @@ extension BuiltinCommand {
     case .colorWheel: "circle.lefthalf.filled"
     case .cleanKeyboard: "keyboard"
     case .searchBookmarks: "bookmark.fill"
-    case .createQuicklink: "plus"
+    case .createQuicklink: "link"
     case .searchQuicklinks: "link"
     case .exportQuicklinks: "square.and.arrow.up"
     case .importQuicklinks: "square.and.arrow.down"
@@ -690,7 +690,7 @@ extension BuiltinCommand {
     case .pickDate: "calendar"
     case .runningApplications: "square.grid.2x2.fill"
     case .createNote: "doc.badge.plus"
-    case .addBookmark: "bookmark.circle.fill"
+    case .addBookmark: "bookmark.fill"
     case .resetWindowPosition: "macwindow"
     case .checkForUpdates: "arrow.clockwise"
     case .quit: "power"
@@ -712,7 +712,8 @@ extension BuiltinCommand {
     case .pickColor, .colorHistory, .colorNames, .convertColor, .favoriteColors, .colorWheel: .pink
     case .cleanKeyboard: .cyan
     case .searchBookmarks, .addBookmark: .yellow
-    case .createQuicklink, .searchQuicklinks, .importQuicklinks, .exportQuicklinks: .blue
+    // Raycast's Quicklinks purple, apart from Snippets' blue.
+    case .createQuicklink, .searchQuicklinks, .importQuicklinks, .exportQuicklinks: .purple
     case .searchEmoji: .orange
     case .searchScriptCommands: .gray
     case .ripcordNotes, .createNote, .searchNotes: .orange
@@ -721,6 +722,63 @@ extension BuiltinCommand {
     case .runningApplications: .blue
     case .httpStatusCodes: .teal
     case .settings, .resetWindowPosition, .checkForUpdates: .gray
+    }
+  }
+}
+
+extension BuiltinCommand {
+  /// Its icon: the picture the icon review gave it, or its symbol on its tile.
+  var art: IconTile.Art {
+    switch self {
+    case .clipboardHistory: .picture("clipboard-history")
+    case .searchSnippets, .createSnippet, .exportSnippets, .importSnippets: .picture("snippets")
+    case .searchRepositories, .cloneRepo, .removeRepo: .picture("git-repos")
+    case .httpStatusCodes: .picture("http-status-codes")
+    case .sleepTimer, .stopSleepTimer, .sleepTimer15, .sleepTimer30, .sleepTimer45, .sleepTimer60,
+      .sleepTimer90:
+      .picture("sleep-timer")
+    case .pickColor, .colorHistory, .colorNames, .convertColor, .favoriteColors, .colorWheel:
+      .picture("color-picker")
+    case .cleanKeyboard: .picture("clean-keyboard")
+    case .ripcordNotes, .searchNotes, .createNote: .picture("notes")
+    case .generateDummyText: .picture("lorem-ipsum")
+    case .runningApplications: .picture("applications")
+    case .resetWindowPosition: .picture("window")
+    // Ripcord's own, as Raycast shows its logo on its settings.
+    case .settings: .image(NSApp.applicationIconImage)
+    default: .glyph(symbol, color)
+    }
+  }
+
+  /// What sets it apart from the others drawn alike: create, export, import, search or remove.
+  var badge: IconTile.Badge? {
+    switch self {
+    case .createSnippet, .createQuicklink, .createNote, .addBookmark: IconTile.Badge(symbol: "plus")
+    case .exportSnippets, .exportQuicklinks: IconTile.Badge(symbol: "arrow.up")
+    case .importSnippets, .importQuicklinks, .cloneRepo: IconTile.Badge(symbol: "arrow.down")
+    case .searchNotes, .searchScriptCommands: IconTile.Badge(symbol: "magnifyingglass")
+    case .removeRepo: .red("minus")
+    default: nil
+    }
+  }
+}
+
+extension SystemAction {
+  var art: IconTile.Art {
+    switch self {
+    case .unhideAllApps, .quitAllApps, .quitOtherApps, .restartFrontmostApp: .picture("window")
+    case .toggleHiddenFiles: .picture("hidden-files")
+    default: .glyph(symbol, .gray)
+    }
+  }
+
+  var badge: IconTile.Badge? {
+    switch self {
+    case .sleepDisplays: IconTile.Badge(symbol: "moon")
+    case .unhideAllApps: IconTile.Badge(symbol: "eye.fill")
+    case .quitAllApps, .quitOtherApps: .red("xmark")
+    case .restartFrontmostApp: .red("arrow.clockwise")
+    default: nil
     }
   }
 }
