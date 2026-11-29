@@ -464,6 +464,15 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
 
   var id: Self { self }
 
+  /// The app whose commands this page holds.
+  var app: CommandApp? {
+    switch self {
+    case .cleanShot: .cleanShot
+    case .arc: .arc
+    default: nil
+    }
+  }
+
   var symbol: String {
     switch self {
     case .general: "slider.horizontal.3"
@@ -1441,18 +1450,14 @@ private struct SidebarMaterial: NSViewRepresentable {
   func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
-/// A page's symbol on its colored tile, as the sidebar and page headers draw it.
+/// A page's symbol on its colored tile, as the sidebar and page headers draw it; a page of one
+/// app's commands shows that app's icon, as the panel does on the commands.
 private struct PageIcon: View {
   let page: SettingsPage
   let size: CGFloat
 
-  /// Arc's own icon for its page, as the panel shows on its commands.
-  private static let arcIcon = NSWorkspace.shared
-    .urlForApplication(withBundleIdentifier: ArcCommand.bundleID)
-    .map { NSWorkspace.shared.icon(forFile: $0.path) }
-
   var body: some View {
-    if page == .arc, let icon = Self.arcIcon {
+    if let icon = page.app.flatMap(AppIcon.of) {
       Image(nsImage: icon).resizable().frame(width: size, height: size)
     } else {
       Glyph(page.symbol, pointSize: size * 0.55)
