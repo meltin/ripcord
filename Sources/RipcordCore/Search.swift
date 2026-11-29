@@ -8,7 +8,7 @@ public enum BuiltinCommand: CaseIterable, Sendable {
   case caffeinateWhile, caffeinateStatus
   case sleepTimer, stopSleepTimer
   case sleepTimer15, sleepTimer30, sleepTimer45, sleepTimer60, sleepTimer90
-  case lidAwake
+  case lidAwake, turnOffLidAwake
   case pickColor, colorHistory, colorNames, convertColor, favoriteColors, colorWheel
   case cleanKeyboard
   case searchBookmarks, addBookmark
@@ -17,6 +17,8 @@ public enum BuiltinCommand: CaseIterable, Sendable {
   case searchScriptCommands
   case ripcordNotes, createNote, searchNotes
   case generateDummyText
+  case pickDate
+  case runningApplications
   case resetWindowPosition, checkForUpdates, quit
 
   /// Raycast's Start 15, 30, 45, 60 and 90 Minute Sleep Timer: how long each waits.
@@ -56,6 +58,7 @@ public enum BuiltinCommand: CaseIterable, Sendable {
       "Start \(sleepTimerMinutes ?? 0) Minute Sleep Timer"
     case .stopSleepTimer: "Stop Sleep Timer"
     case .lidAwake: "Lid Awake"
+    case .turnOffLidAwake: "Turn Off Lid Awake"
     case .pickColor: "Pick Color"
     case .colorHistory: "Color History"
     case .colorNames: "Color Names"
@@ -75,6 +78,8 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .createNote: "Create Note"
     case .searchNotes: "Search Notes"
     case .generateDummyText: "Generate Dummy Text"
+    case .pickDate: "Pick Date"
+    case .runningApplications: "Running Applications"
     case .resetWindowPosition: "Reset Ripcord Window Position"
     case .checkForUpdates: "Check for Updates"
     case .quit: "Quit Ripcord"
@@ -91,6 +96,7 @@ public enum BuiltinCommand: CaseIterable, Sendable {
       .sleepTimer90:
       "Sleep Timer"
     case .lidAwake: "Keep the Mac awake with the lid closed"
+    case .turnOffLidAwake: "Lid Awake"
     case .pickColor, .colorHistory, .colorNames, .convertColor, .favoriteColors, .colorWheel:
       "Color Picker"
     case .cleanKeyboard: "Clean Keyboard"
@@ -104,6 +110,8 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     // So "lorem" or "jp" finds the command too; Raycast's extension is "Japanese Lorem Ipsum
     // Generator", shortened here.
     case .generateDummyText: "Lorem Ipsum Generator JP"
+    case .runningApplications: "System Actions"
+    case .pickDate: "Date Picker"
     default: "Ripcord"
     }
   }
@@ -123,6 +131,7 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .settings: "command:settings"
     case .caffeinate: "command:caffeinate"
     case .lidAwake: "command:lid-awake"
+    case .turnOffLidAwake: "command:turn-off-lid-awake"
     case .decaffeinate: "command:decaffeinate"
     case .toggleCaffeinate: "command:toggle-caffeinate"
     case .caffeinateFor: "command:caffeinate-for"
@@ -152,6 +161,8 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .createNote: "command:create-note"
     case .searchNotes: "command:search-notes"
     case .generateDummyText: "command:generate-dummy-text"
+    case .pickDate: "command:pick-date"
+    case .runningApplications: "command:running-applications"
     case .resetWindowPosition: "command:reset-window-position"
     case .checkForUpdates: "command:check-for-updates"
     case .quit: "command:quit"
@@ -269,6 +280,10 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case deleteAlias(String)
     /// Turns the app, command or Quicklink with this key off, as the On box in Settings does.
     case disableCommand(String)
+    /// Hides, quits, force quits or restarts the running app with this settings key.
+    case controlApp(String, AppControl)
+    /// Reset Ranking: the item with this key leaves Suggestions until it's opened again.
+    case resetRanking(String)
     /// Keeps the Mac awake for this many seconds; nil until Decaffeinate.
     case caffeinate(TimeInterval?)
     /// Sleeps the Mac, or only turns its display off, after this many seconds.
@@ -345,6 +360,11 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case copyDummyText
     /// `ripcord pick`'s line at this index, handed back to the command.
     case pick(Int)
+  }
+
+  /// What a running app's ⌘K does to it, as Raycast's.
+  public enum AppControl: Equatable, Sendable {
+    case hide, quit, forceQuit, restart
   }
 
   public enum SnippetAction: Equatable, Sendable {
@@ -447,6 +467,7 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
               action: .copy($0))
           }
         ].compactMap { $0 } + [settingsKey.map(MenuAction.configure)].compactMap { $0 }
+        + runningAppActions
     case .open(let url) where url.isFileURL:
       return [
         primary,
@@ -505,6 +526,25 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     }
   }
 
+  /// Raycast's, in its order and with its keys, on a running app's row only.
+  private var runningAppActions: [MenuAction] {
+    guard isRunning, let key = settingsKey else { return [] }
+    return [
+      MenuAction(
+        title: "Hide Application", symbol: "eye.slash", shortcut: "⇧⌘H",
+        action: .controlApp(key, .hide), startsSection: true),
+      MenuAction(
+        title: "Quit Application", symbol: "xmark.app.fill", shortcut: "⌃⇧Q",
+        action: .controlApp(key, .quit)),
+      MenuAction(
+        title: "Force Quit Application", symbol: "xmark.app.fill", shortcut: "⌃⌥⇧Q",
+        action: .controlApp(key, .forceQuit)),
+      MenuAction(
+        title: "Restart Application", symbol: "restart", shortcut: "⌘R",
+        action: .controlApp(key, .restart)),
+    ]
+  }
+
   public let id: String
   public let title: String
   public let subtitle: String
@@ -523,6 +563,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
   public var menu: [MenuAction]? = nil
   /// An app's key in the settings, for Configure Command…; commands carry theirs in `action`.
   public var settingsKey: String? = nil
+  /// An app that was running when the rows were made, for its Hide, Quit and Restart.
+  public var isRunning = false
 
   /// What its alias and hotkey are kept under: an app's or a command's settings key, or a
   /// Quicklink's row ID; nil for rows that take neither.
@@ -535,6 +577,15 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case .window(let layout): return layout.settingsKey
     default: return kind == .quicklink ? id : nil
     }
+  }
+
+  /// What Suggestions counts opening this row as: its item, or the Quicklink a query was typed
+  /// for ("g swift", or a fallback), whose row is the one Suggestions lists.
+  public var rankingKey: String? {
+    for prefix in ["quicklink-query:", "fallback:"] where id.hasPrefix(prefix) {
+      return Quicklink(name: String(id.dropFirst(prefix.count)), url: "").rowID
+    }
+    return itemKey
   }
 
   /// A Clipboard History entry's ⌘K, as Raycast's: its pastes and copy first, Open in Browser for
@@ -646,10 +697,10 @@ public struct SearchSection: Identifiable, Equatable, Sendable {
 public enum Search {
   /// The start screen for an empty query; otherwise one "Results" section.
   public static func sections(
-    for query: String, apps: [AppEntry], running: [AppEntry], quicklinks: [Quicklink],
+    for query: String, apps: [AppEntry], quicklinks: [Quicklink],
     items: [String: ItemSettings] = [:], favorites: [String] = [],
     drafts: SavedDrafts = SavedDrafts(), scripts: [ScriptCommand] = [],
-    lidAwake: LidAwakeStatus? = nil
+    lidAwake: LidAwakeStatus? = nil, runningKeys: Set<String> = [], ranking: Ranking = Ranking()
   ) -> [SearchSection] {
     let links = quicklinks.filter(\.isEnabled)
     let trimmed = query.trimmingCharacters(in: .whitespaces)
@@ -658,7 +709,7 @@ public enum Search {
       // its title.
       let found = results(
         for: query, apps: apps, quicklinks: links, items: items, favorites: favorites,
-        scripts: scripts)
+        scripts: scripts, runningKeys: runningKeys, ranking: ranking)
       guard found.isEmpty else { return [SearchSection(title: "Results", results: found)] }
       // Like Raycast's fallback commands: hand the whole query to each Quicklink.
       let fallbacks = links.compactMap { link in
@@ -673,39 +724,62 @@ public enum Search {
     }
     // Favorites first, as Raycast's; what's there isn't listed again below.
     let byKey = Dictionary(
-      candidates(apps: apps, quicklinks: links, items: items, scripts: scripts).compactMap {
+      candidates(
+        apps: apps, quicklinks: links, items: items, scripts: scripts, runningKeys: runningKeys
+      ).compactMap {
         candidate in
         candidate.result.itemKey.map { ($0, candidate.result) }
       }, uniquingKeysWith: { first, _ in first })
     let shown = shownFavorites(favorites, among: Set(byKey.keys))
     let favored = shown.compactMap { byKey[$0] }
-    // Only what Favorites shows leaves the lists below: a favorite that can't be listed there
-    // (an app run from outside the folders scanned) stays where it can be seen and removed.
-    let shownRunning = running.filter {
-      (items[$0.settingsKey]?.isEnabled ?? true) && !shown.contains($0.settingsKey)
+    // Raycast's five, from what's listed (on) and not a favorite already.
+    let suggested = ranking.top(5, among: Set(byKey.keys).subtracting(shown))
+    let decorate = { (result: SearchResult) in
+      withFavoriteActions(result, favorites: shown, ranking: ranking)
     }
-    let decorate = { (result: SearchResult) in withFavoriteActions(result, favorites: shown) }
-    // An app run from outside the folders scanned has no On box in Settings to turn it back on.
-    let scanned = Set(apps.map(\.settingsKey))
     // Ripcord's own commands live in the footer's root menu; typing still finds them.
     // On, Lid Awake stays at the top with the way to turn it off.
     return [lidAwakeSection(lidAwake), draftSection(drafts)].compactMap { $0 }
       + [
         SearchSection(title: "Favorites", results: favored.map(decorate)),
-        // Capped so Quicklinks stay in view.
         SearchSection(
-          title: "Running",
-          results: shownRunning.prefix(5).map {
-            withFavoriteActions(
-              result(for: $0, alias: items[$0.settingsKey]?.alias), favorites: shown,
-              disables: scanned.contains($0.settingsKey))
-          }),
+          title: "Suggestions", results: suggested.compactMap { byKey[$0] }.map(decorate)),
         SearchSection(
           title: "Quicklinks",
           results: links.compactMap(result(for:)).filter {
-            !shown.contains($0.itemKey ?? "")
+            !shown.contains($0.itemKey ?? "") && !suggested.contains($0.itemKey ?? "")
           }.map(decorate)),
       ].filter { !$0.results.isEmpty }
+  }
+
+  /// Running Applications' list: the apps running now, by name, matched as the root search
+  /// matches apps. An app the index never scanned can't be a favorite or turned off: Settings
+  /// doesn't list it to undo either.
+  public static func runningSections(
+    for query: String, running: [AppEntry], scanned: Set<String>,
+    items: [String: ItemSettings] = [:], favorites: [String] = []
+  ) -> [SearchSection] {
+    let trimmed = query.trimmingCharacters(in: .whitespaces)
+    // One row per app, though a second copy or a helper can share its key.
+    var seen = Set<String>()
+    let unique = running.filter { seen.insert($0.settingsKey).inserted }
+    let rows = unique.enumerated().compactMap { index, app -> (Int, Int, SearchResult)? in
+      let alias = items[app.settingsKey]?.alias
+      let names = app.names + [alias].compactMap { $0 }
+      let score = trimmed.isEmpty ? 0 : names.compactMap { Fuzzy.score(trimmed, in: $0) }.max()
+      guard let score else { return nil }
+      let row = result(for: app, alias: alias, isRunning: true)
+      guard scanned.contains(app.settingsKey) else { return (score, index, row) }
+      // Without Move Favorite: Favorites' order isn't shown here to move through.
+      var decorated = withFavoriteActions(row, favorites: favorites)
+      decorated.menu = decorated.actions.filter {
+        if case .moveFavorite = $0.action { false } else { true }
+      }
+      return (score, index, decorated)
+    }
+    .sorted { ($0.0, -$0.1) > ($1.0, -$1.1) }
+    .map(\.2)
+    return rows.isEmpty ? [] : [SearchSection(title: "Running", results: rows)]
   }
 
   /// The favorites that can be listed, once each, in the user's order: one for an app that's
@@ -730,9 +804,10 @@ public enum Search {
 
   /// The row's ⌘K actions with Add to Favorites, or a favorite's Remove and Move, as Raycast's
   /// list them; rows that can't be one stay as they are.
-  /// `disables` adds Raycast's Disable Command, last; not for an item Settings can't turn back on.
+  /// Raycast's Disable Command goes last, and Reset Ranking after Configure Command…, on an item
+  /// Suggestions ranks.
   static func withFavoriteActions(
-    _ result: SearchResult, favorites: [String], disables: Bool = true
+    _ result: SearchResult, favorites: [String], ranking: Ranking = Ranking()
   ) -> SearchResult {
     guard let key = result.itemKey else { return result }
     let favorite: [MenuAction] =
@@ -771,9 +846,20 @@ public enum Search {
       actions.indices.dropFirst().first { actions[$0].startsSection }
       ?? actions.count - (configure == nil ? 0 : 1)
     // Last and red, as Raycast's. Not on a script, which Settings lists only by its folder.
-    let disable = disables && result.kind != .script ? [MenuAction.disable(key)] : []
+    let disable = result.kind != .script ? [MenuAction.disable(key)] : []
+    var menu = Array(actions[..<cut]) + favorite + Array(actions[cut...])
+    if ranking.uses[key] != nil {
+      let configured = menu.firstIndex {
+        if case .configureMenu = $0.action { true } else { false }
+      }
+      menu.insert(
+        MenuAction(
+          title: "Reset Ranking", symbol: "arrow.uturn.backward", shortcut: "",
+          action: .resetRanking(key)),
+        at: configured.map { $0 + 1 } ?? menu.count)
+    }
     var decorated = result
-    decorated.menu = Array(actions[..<cut]) + favorite + Array(actions[cut...]) + disable
+    decorated.menu = menu + disable
     return decorated
   }
 
@@ -782,7 +868,7 @@ public enum Search {
   public static func results(
     for query: String, apps: [AppEntry], quicklinks: [Quicklink],
     items: [String: ItemSettings] = [:], favorites: [String] = [],
-    scripts: [ScriptCommand] = []
+    scripts: [ScriptCommand] = [], runningKeys: Set<String> = [], ranking: Ranking = Ranking()
   ) -> [SearchResult] {
     let trimmed = query.trimmingCharacters(in: .whitespaces)
     guard !trimmed.isEmpty else { return [] }
@@ -834,7 +920,8 @@ public enum Search {
         action: .lidAwake($0))
     }
 
-    let everything = candidates(apps: apps, quicklinks: links, items: items, scripts: scripts)
+    let everything = candidates(
+      apps: apps, quicklinks: links, items: items, scripts: scripts, runningKeys: runningKeys)
     let shown = shownFavorites(favorites, among: Set(everything.compactMap(\.result.itemKey)))
     let ranked =
       everything
@@ -858,7 +945,7 @@ public enum Search {
       }
       .prefix(30)
       // Only the rows shown: an app's actions read its bundle.
-      .map { withFavoriteActions($0.result, favorites: shown) }
+      .map { withFavoriteActions($0.result, favorites: shown, ranking: ranking) }
 
     // "clean keyboard 30s", or the usual times while none is typed yet.
     // The usual times only once the command put its title and a space in the field: the title or
@@ -905,12 +992,14 @@ public enum Search {
   /// commands, System Actions, window layouts, and CleanShot X's commands when it's there.
   static func candidates(
     apps: [AppEntry], quicklinks links: [Quicklink], items: [String: ItemSettings],
-    scripts: [ScriptCommand] = []
+    scripts: [ScriptCommand] = [], runningKeys: Set<String> = []
   ) -> [Candidate] {
     let appCandidates: [Candidate] = apps.compactMap { app in
       let settings = items[app.settingsKey] ?? ItemSettings()
       guard settings.isEnabled else { return nil }
-      return (app.names, settings.alias, result(for: app, alias: settings.alias))
+      let row = result(
+        for: app, alias: settings.alias, isRunning: runningKeys.contains(app.settingsKey))
+      return (app.names, settings.alias, row)
     }
     let linkCandidates: [Candidate] = links.compactMap { link in
       result(for: link).map { ([link.name], link.keyword, $0) }
@@ -1251,10 +1340,14 @@ public enum Search {
     ]
   }
 
-  private static func result(for app: AppEntry, alias: String?) -> SearchResult {
-    SearchResult(
+  private static func result(for app: AppEntry, alias: String?, isRunning: Bool = false)
+    -> SearchResult
+  {
+    var row = SearchResult(
       id: app.url.path, title: app.names[0], subtitle: "", keyword: alias, kind: .application,
       action: .open(app.url), settingsKey: app.settingsKey)
+    row.isRunning = isRunning
+    return row
   }
 
   private static func result(for link: Quicklink) -> SearchResult? {

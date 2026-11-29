@@ -116,6 +116,8 @@ enum LauncherMode {
   case convertColor, favoriteColors, colorWheel, removeRepos
   case bookmarks
   case bookmarkForm, emoji, scriptOutput, notes, quicklinks, quicklinkForm, scriptCommands
+  case runningApps
+  case datePicker
   /// `ripcord pick`: lines handed in, one to choose.
   case pick
 
@@ -142,6 +144,8 @@ enum LauncherMode {
     case .quicklinks: .searchQuicklinks
     case .quicklinkForm: .createQuicklink
     case .scriptCommands: .searchScriptCommands
+    case .runningApps: .runningApplications
+    case .datePicker: .pickDate
     case .emoji: .searchEmoji
     case .scriptOutput: nil
     case .notes: .searchNotes
@@ -168,6 +172,8 @@ final class LauncherModel {
   var pasteTarget: String?
   /// `ripcord pick --placeholder`, shown in the search field.
   var pickPlaceholder: String?
+  /// Pick Date's calendar: the days picked and the month shown.
+  var dates = DateSelection()
   var query = ""
   var sections: [SearchSection] = []
   var selection = 0
@@ -292,6 +298,10 @@ enum SearchCommand {
   case runMenuItem(Int)
   case selectMenuItem(Int)
   case editAlias(String)
+  /// A click on Pick Date's day, with ⌘ or ⇧ held.
+  case pickDay(Date, command: Bool, shift: Bool)
+  /// Pick Date's header arrows: the month before or after.
+  case showMonth(Int)
 }
 
 /// A panel that takes keys without activating Ripcord, so the previous app stays frontmost.
@@ -481,6 +491,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
     directory: URL.applicationSupportDirectory.appending(path: "Ripcord/Clipboard"))
   private var colors = ColorHistory(
     fileURL: URL.applicationSupportDirectory.appending(path: "Ripcord/colors.json"))
+  /// What's opened from the root search, for its Suggestions.
+  private var rankingStore = RankingStore(
+    fileURL: URL.applicationSupportDirectory.appending(path: "Ripcord/ranking.json"))
   /// Forms left unfinished, listed under Drafts in the root search.
   private var draftStore = DraftStore(
     fileURL: URL.applicationSupportDirectory.appending(path: "Ripcord/drafts.json"))
@@ -499,6 +512,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
       model.emojiColumns = emojiSettings.columns
       if model.mode == .emoji { refreshRows(selecting: model.selected?.id) }
     }
+  }
+  /// Pick Date's format, Return and separators, from the settings.
+  var datePickerSettings = DatePickerSettings() {
+    didSet { if model.mode == .datePicker { refreshRows() } }
   }
   /// Read each time Search Bookmarks opens, so edits made by hand show up.
   private var bookmarks = BookmarkFile(text: "")
@@ -536,6 +553,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       guard let self else { return false }
       guard model.confirmation == nil else { return answerQuestion(event) }
       return typeIntoMenu(event) || typeIntoArgumentDropdown(event) || spaceAfterAlias(event)
+        || spaceMarksDay(event)
     }
     panel.escapeHandler = { [weak self] in
       // Only the form: the search field turns Esc into .cancel itself.
@@ -801,7 +819,30 @@ final class LauncherController: NSObject, NSWindowDelegate {
         for: query, history: clipboard.history, type: model.clipType)
     }
     if model.mode == .httpStatusCodes { return Search.httpStatusSections(for: query) }
+    if model.mode == .runningApps {
+      // As the root search names them; an app it never scanned by its own name and file name.
+      let indexed = Dictionary(apps.map { ($0.settingsKey, $0) }) { first, _ in first }
+      // Apps in the Dock, and menu bar apps the root search lists, as CodexBar: not the system's
+      // helpers, nor Ripcord, which can't restart or quit itself from here.
+      let running = NSWorkspace.shared.runningApplications
+        .filter { $0 != .current }
+        .compactMap { app -> AppEntry? in
+          guard let url = app.bundleURL else { return nil }
+          if let entry = indexed[app.bundleIdentifier ?? url.path] { return entry }
+          guard app.activationPolicy == .regular else { return nil }
+          let file = url.deletingPathExtension().lastPathComponent
+          let names = app.localizedName.map { $0 == file ? [file] : [$0, file] } ?? [file]
+          return AppEntry(url: url, names: names, bundleID: app.bundleIdentifier)
+        }
+        .sorted { $0.names[0].localizedStandardCompare($1.names[0]) == .orderedAscending }
+      return Search.runningSections(
+        for: query, running: running, scanned: Set(apps.map(\.settingsKey)), items: items,
+        favorites: favorites)
+    }
     if model.mode == .pick { return Search.pickSections(for: query, items: pickItems) }
+    if model.mode == .datePicker {
+      return Search.datePickerSections(model.dates, settings: datePickerSettings)
+    }
     if model.mode == .bookmarks { return Search.bookmarkSections(for: query, file: bookmarks) }
     if model.mode == .quicklinks {
       return Search.quicklinkSections(for: query, quicklinks: quicklinks)
@@ -846,18 +887,15 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
     // No rows behind the form, so ⌘K and row shortcuts have nothing to act on.
     if model.mode.isForm || model.mode == .scriptOutput { return [] }
-    let running = NSWorkspace.shared.runningApplications
-      .filter { $0.activationPolicy == .regular }
-      .compactMap { app in
-        app.bundleURL.map {
-          AppEntry(
-            url: $0, names: [app.localizedName ?? $0.lastPathComponent],
-            bundleID: app.bundleIdentifier)
-        }
-      }
+    // Menu bar apps too, as Raycast offers them Quit; not Ripcord, which Restart would wait inside.
+    let runningKeys = Set(
+      NSWorkspace.shared.runningApplications.filter { $0 != .current }.compactMap {
+        $0.bundleIdentifier ?? $0.bundleURL?.path
+      })
     return Search.sections(
-      for: query, apps: apps, running: running, quicklinks: quicklinks, items: items,
-      favorites: favorites, drafts: draftStore.drafts, scripts: scripts, lidAwake: lidAwakeStatus)
+      for: query, apps: apps, quicklinks: quicklinks, items: items,
+      favorites: favorites, drafts: draftStore.drafts, scripts: scripts, lidAwake: lidAwakeStatus,
+      runningKeys: runningKeys, ranking: rankingStore.ranking)
   }
 
   private func handle(_ command: SearchCommand) {
@@ -926,6 +964,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
       }
     }
     if model.mode.isForm, case .submit = command { return saveForm() }
+    if model.mode == .datePicker, let moved = dateMove(command) {
+      moved(&model.dates)
+      // A click on a day while ⌘K is open: its actions were for the days picked before.
+      model.menu = nil
+      return refreshRows()
+    }
     let count = model.results.count
     if model.mode == .emoji, let moved = gridSelection(after: command) {
       model.selection = moved
@@ -935,6 +979,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     case .up: model.selection = max(model.selection - 1, 0)
     case .down: model.selection = min(model.selection + 1, max(count - 1, 0))
     case .left, .right: break  // Only the emoji grid moves sideways, above.
+    case .pickDay, .showMonth: break  // Pick Date's, above.
     case .filterCategory(let category):
       model.emojiCategory = category
       update(model.query)
@@ -946,6 +991,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
         flags.contains($0.0)
       }.map(\.1).joined()
       let action = held.isEmpty ? nil : selected.actions.first { $0.shortcut == held + "↵" }
+      if action == nil { rank(selected) }
       perform(action?.action ?? selected.action)
     case .cancel:
       if let list = model.returnsTo, model.mode.isForm {
@@ -981,7 +1027,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
       chooseArgument(choice)
     case .closeArgumentMenu:
       model.argumentMenu = nil
-    case .activate(let id): model.results.first { $0.id == id }.map { perform($0.action) }
+    case .activate(let id):
+      guard let row = model.results.first(where: { $0.id == id }) else { return }
+      rank(row)
+      perform(row.action)
     case .toggleMenu(let root): toggleMenu(root: root)
     case .filterClipType(let type):
       model.clipType = type
@@ -1092,18 +1141,18 @@ final class LauncherController: NSObject, NSWindowDelegate {
       run = Coffee.duration(hours: value(0), minutes: value(1), seconds: value(2)).map {
         seconds in { [weak self] in self?.onCaffeinate(seconds) }
       }
-      if run == nil { HUD.show("Type whole hours, minutes or seconds.", failed: true) }
+      if run == nil { HUD.show("Type whole hours, minutes or seconds.", .failed) }
     case .caffeinateUntil:
       if value(0).isEmpty { return askForArgument(0, of: command) }
       run = Coffee.until(value(0), now: .now).map { seconds in
         { [weak self] in self?.onCaffeinate(seconds) }
       }
-      if run == nil { HUD.show("Type a time, as 5pm or 17:30.", failed: true) }
+      if run == nil { HUD.show("Type a time, as 5pm or 17:30.", .failed) }
     default:
       // Left alone, the app you were in, found as it runs.
       let app = value(0).isEmpty ? frontmostApp() : value(0)
       run = app.map { app in { [weak self] in self?.onCaffeinateWhile(app) } }
-      if run == nil { HUD.show("Pick a running app to stay awake for.", failed: true) }
+      if run == nil { HUD.show("Pick a running app to stay awake for.", .failed) }
     }
     guard let run else { return }
     // Its menu's choice too: next time starts from the app you're in again.
@@ -1123,12 +1172,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
       if url.trimmingCharacters(in: .whitespaces).isEmpty {
         return askForArgument(0, of: .cloneRepo)
       }
-      return HUD.show("That isn't a repository URL git can clone.", failed: true)
+      return HUD.show("That isn't a repository URL git can clone.", .failed)
     }
     let folders = RepositoryIndex.roots(repositorySettings.folders)
     let chosen = values.count > 1 && !values[1].isEmpty ? values[1] : folders.first?.path
     guard let chosen else {
-      return HUD.show("Add a folder under Settings › Git Repositories first.", failed: true)
+      return HUD.show("Add a folder under Settings › Git Repositories first.", .failed)
     }
     model.argumentValues[key] = nil
     hide()
@@ -1149,10 +1198,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
         return (process.terminationStatus, String(decoding: errors, as: UTF8.self))
       }.value
       if status == 0 {
-        HUD.show("Cloned \(name)")
+        HUD.show("Cloned \(name)", .done)
         scanRepositories()
       } else {
-        HUD.show(CloneRepo.failure(errors), failed: true)
+        HUD.show(CloneRepo.failure(errors), .failed)
       }
     }
   }
@@ -1176,7 +1225,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       // Closed or left meanwhile: no card whose Return trashes it should turn up later.
       guard panel.isVisible, model.mode == .removeRepos else { return }
       guard let problem else { return ask() }
-      HUD.show("Cannot remove repository: \(problem)", failed: true)
+      HUD.show("Cannot remove repository: \(problem)", .failed)
     }
   }
 
@@ -1325,7 +1374,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
       : ScriptCommand.lastLine(of: result.output)
     guard let line else { return }
     // Compact shows it in the panel while it's still open there; otherwise over the screen.
-    guard script.mode == .compact, panel.isVisible else { return HUD.show(line, failed: failed) }
+    guard script.mode == .compact, panel.isVisible else {
+      return HUD.show(line, failed ? .failed : .none)
+    }
     // Counted as it shows, so only a newer toast keeps this one's timer from clearing it.
     scriptRun += 1
     let run = scriptRun
@@ -1581,6 +1632,19 @@ final class LauncherController: NSObject, NSWindowDelegate {
     return true
   }
 
+  /// Space in Pick Date marks the cursor's day instead of typing; after an open ⌘K menu, which
+  /// takes it as typing, and Japanese input, which converts with it.
+  private func spaceMarksDay(_ event: NSEvent) -> Bool {
+    guard event.keyCode == UInt16(kVK_Space),
+      event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]),
+      model.mode == .datePicker, model.menu == nil, model.configureEditor == nil,
+      (panel.firstResponder as? NSTextView)?.hasMarkedText() != true
+    else { return false }
+    model.dates.mark()
+    refreshRows()
+    return true
+  }
+
   /// Letters typed while a menu is open go to its "Search for actions…", and Delete takes the
   /// last one back; arrows, Return and Esc still reach the field, and shortcuts still fire.
   private func typeIntoMenu(_ event: NSEvent) -> Bool {
@@ -1629,11 +1693,42 @@ final class LauncherController: NSObject, NSWindowDelegate {
     return true
   }
 
-  /// Selects the row of the item with `key` after a favorite moved it: its row ID can differ
-  /// between Running and Favorites, as a running app's path does.
+  /// A row opened from the root search, by Return or a click, as Raycast ranks its Suggestions.
+  private func rank(_ row: SearchResult) {
+    guard model.mode == .root, let key = row.rankingKey else { return }
+    editRanking { $0.record(key) }
+  }
+
+  private func editRanking(_ change: (inout Ranking) -> Void) {
+    var ranking = rankingStore.ranking
+    change(&ranking)
+    do { try rankingStore.save(ranking) } catch { onError(error.localizedDescription) }
+  }
+
+  /// Selects the row of the item with `key` after a favorite moved it, by its key rather than
+  /// its row ID.
   private func select(itemKey key: String) {
     if let index = model.results.firstIndex(where: { $0.itemKey == key }) {
       model.selection = index
+    }
+  }
+
+  /// Pick Date's change for an arrow, with ⇧ stretching the range, a click on a day or the
+  /// header's arrows; nil for the rest.
+  private func dateMove(_ command: SearchCommand) -> ((inout DateSelection) -> Void)? {
+    let shift = NSApp.currentEvent?.modifierFlags.contains(.shift) ?? false
+    let step: (Int) -> (inout DateSelection) -> Void = { days in
+      shift ? { $0.extend(by: days) } : { $0.move(by: days) }
+    }
+    switch command {
+    case .left: return step(-1)
+    case .right: return step(1)
+    case .up: return step(-7)
+    case .down: return step(7)
+    case .pickDay(let day, let command, let shift):
+      return { $0.click(day, command: command, shift: shift) }
+    case .showMonth(let months): return { $0.showMonth(by: months) }
+    default: return nil
     }
   }
 
@@ -1749,6 +1844,31 @@ final class LauncherController: NSObject, NSWindowDelegate {
     return true
   }
 
+  /// A running app's Hide, Quit, Force Quit or Restart, with Raycast's messages. Looked up now:
+  /// the row was made when the panel opened, and the app may have quit since.
+  private func control(_ key: String, _ control: SearchResult.AppControl) {
+    guard
+      let app = NSWorkspace.shared.runningApplications.first(where: {
+        $0 != .current && ($0.bundleIdentifier ?? $0.bundleURL?.path) == key
+      })
+    else { return NSSound.beep() }
+    let name = app.localizedName ?? "the app"
+    switch control {
+    case .hide:
+      if !app.hide() { NSSound.beep() }
+    case .quit:
+      app.terminate() ? HUD.show("Quit \(name)", .done) : NSSound.beep()
+    case .forceQuit:
+      app.forceTerminate() ? HUD.show("Force quit \(name)", .done) : NSSound.beep()
+    case .restart:
+      if let message = SystemActions.relaunch(app) {
+        HUD.show(message, .failed)
+      } else {
+        HUD.show("Restarted \(name)", .done)
+      }
+    }
+  }
+
   /// What the open filter menu's items pick, by their tag.
   private var filterChoices: [() -> Void] = []
 
@@ -1814,11 +1934,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
       model.confirmation = nil
       do {
         try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-        HUD.show("Moved \(url.lastPathComponent) to the Trash")
+        HUD.show("Moved \(url.lastPathComponent) to the Trash", .done)
         repositories = repositories.filter { $0.url != url }
         return refreshRows(selecting: nil)
       } catch {
-        return HUD.show("Couldn't move \(url.lastPathComponent) to the Trash.", failed: true)
+        return HUD.show("Couldn't move \(url.lastPathComponent) to the Trash.", .failed)
       }
     }
     // Read before hide(), which clears what's typed in the fields.
@@ -1834,6 +1954,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
     if action == .run(.searchSnippets) { return open(.snippets) }
     if action == .run(.httpStatusCodes) { return open(.httpStatusCodes) }
+    if action == .run(.runningApplications) { return open(.runningApps) }
+    if action == .run(.pickDate) {
+      // Today again each time, as the calendar starts there.
+      if !(panel.isVisible && model.mode == .datePicker) { model.dates = DateSelection() }
+      return open(.datePicker)
+    }
     if action == .run(.colorHistory) { return open(.colors) }
     if action == .run(.colorNames) { return open(.colorNames) }
     if action == .run(.convertColor) { return open(.convertColor) }
@@ -1853,7 +1979,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       hide()
       NSPasteboard.general.clearContents()
       NSPasteboard.general.setString(text, forType: .string)
-      return HUD.show("Copied color to clipboard")
+      return HUD.show("Copied color to clipboard", .done)
     }
     if action == .run(.searchBookmarks) {
       if loadBookmarks() { open(.bookmarks) }
@@ -1984,6 +2110,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
       }
       return select(itemKey: key)
     }
+    if case .resetRanking(let key) = action {
+      model.menu = nil
+      editRanking { $0.reset(key) }
+      return refreshRows()
+    }
     if case .moveFavorite(let key, let other) = action {
       model.menu = nil
       if !editSettings({
@@ -2087,7 +2218,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       let wasFavorite = colors.colors.first { $0.hex == hex }?.isFavorite == true
       do { try colors.toggleFavorite(hex: hex) } catch { onError(error.localizedDescription) }
       refreshRows(selecting: model.mode == .favoriteColors ? nil : "color:\(hex)")
-      return HUD.show(wasFavorite ? "Removed from favorites" : "Added to favorites")
+      return HUD.show(wasFavorite ? "Removed from favorites" : "Added to favorites", .done)
     }
     if case .submenu(let title, let items) = action {
       model.menu = OpenMenu(title: title, items: items, isRoot: false)
@@ -2197,7 +2328,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
     if case .setVolume(let percent) = action {
       hide()
-      if let message = SystemActions.setVolume(percent: percent) { HUD.show(message, failed: true) }
+      if let message = SystemActions.setVolume(percent: percent) { HUD.show(message, .failed) }
       return
     }
     if case .system(let system, let confirmed) = action {
@@ -2247,6 +2378,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
       NSWorkspace.shared.activateFileViewerSelecting([url])
     case .revealBookmarksFile:
       NSWorkspace.shared.activateFileViewerSelecting([Self.bookmarksURL])
+    case .controlApp(let key, let control):
+      self.control(key, control)
     case .showInfo(let url):
       // Finder's own Show Info service: no Apple Events, so no Automation prompt.
       let board = NSPasteboard(name: .init("io.github.meltin.ripcord.show-info"))
@@ -2301,14 +2434,16 @@ final class LauncherController: NSObject, NSWindowDelegate {
       onToggleLidAwake()
     case .lidAwake(let seconds):
       onLidAwake(seconds)
-    case .stopLidAwake:
+    case .stopLidAwake, .run(.turnOffLidAwake):
       onStopLidAwake()
     case .run(.pickColor):
       pickColor()
     case .cleanKeyboard(let seconds):
       onCleanKeyboard(seconds)
     case .run(.resetWindowPosition), .run(.clipboardHistory), .run(.searchSnippets),
-      .run(.searchRepositories), .run(.httpStatusCodes), .run(.sleepTimer), .run(.colorHistory),
+      .run(.searchRepositories), .run(.httpStatusCodes), .run(.runningApplications),
+      .run(.pickDate),
+      .run(.sleepTimer), .run(.colorHistory),
       .run(.colorNames), .run(.convertColor), .run(.favoriteColors), .run(.colorWheel),
       .run(.cloneRepo), .run(.removeRepo), .removeRepository, .trashRepository,
       .run(.cleanKeyboard), .run(.searchBookmarks), .run(.addBookmark), .deleteBookmark,
@@ -2319,7 +2454,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       .run(.searchEmoji), .emoji, .emojiSkinToneMenu, .setEmojiSkinTone, .toggleFavorite,
       .openDraft, .discardDraft, .runScript, .run(.searchNotes), .deleteNote, .copyNoteAsMenu,
       .duplicateNote, .deleteAllNotes,
-      .moveFavorite,
+      .moveFavorite, .resetRanking,
       .deleteColor, .toggleFavoriteColor, .deleteAllColors, .submenu, .saveAsSnippet,
       .run(.createSnippet), .clip, .snippet, .system, .window:
       break  // Handled above, without hiding the panel.
@@ -2709,7 +2844,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
         self.perform(.copy(text))
         // As Raycast's says it, the nearest named color after it when asked.
         let name = self.showColorName ? ColorNames.nearest(to: color, count: 1).first?.name : nil
-        HUD.show("Copied color \(text)\(name.map { " (\($0))" } ?? "") to clipboard")
+        HUD.show("Copied color \(text)\(name.map { " (\($0))" } ?? "") to clipboard", .done)
       }
     }
   }
