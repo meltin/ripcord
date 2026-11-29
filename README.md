@@ -171,7 +171,9 @@
   Incognito Window (with a page typed in its field, or a Google search for anything else), named
   as Raycast's Arc extension names them and listed when Arc is installed. Open New Window and
   Open New Incognito Window ask once to control Arc; Open New Blank Window presses Arc's File menu
-  item through Accessibility
+  item through Accessibility. Search History lists Arc's history, newest first, filtered as you type, read
+  from its History file without writing to it (a copy while Arc holds it); Return opens a page in
+  Arc and ⌘K copies its URL, title or a Markdown link
 - Window Management: put the frontmost window in a half, quarter or third, maximize or center
   it, move it to the next or previous display, or restore where it was; give each a hotkey such
   as ⌃⌥← on its settings page
