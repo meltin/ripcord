@@ -1259,8 +1259,9 @@ private struct Sidebar: View {
             }
           }
           .padding(.horizontal, 10)
-          .padding(.bottom, 12)
         }
+        // A margin rather than padding, so a page scrolled into view stops short of the edge.
+        .contentMargins(.bottom, 12, for: .scrollContent)
         // A short window cuts the list off; ↑ and ↓ keep the page they reach in view.
         .onChange(of: page) { proxy.scrollTo(page) }
         .onChange(of: selection) { proxy.scrollTo(selection) }
