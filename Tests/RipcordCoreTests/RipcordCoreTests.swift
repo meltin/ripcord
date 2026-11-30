@@ -38,6 +38,16 @@ import Testing
     #expect(try match("saf", "Safari") > match("saf", "Safari Technology Preview"))
     #expect(Fuzzy.match("xyz", in: "Safari") == nil)
   }
+
+  @Test(arguments: [
+    ("cla", "Claude Code URL Handler", [0, 1, 2]), ("vsc", "Visual Studio Code", [0, 7, 14]),
+    ("sys set", "System Settings", [0, 1, 2, 7, 8, 9]), ("ft", "FaceTime", [0, 4]),
+    // Characters, not UTF-16 units.
+    ("ré", "Aperçu Résumé", [7, 8]), ("xyz", "Safari", []),
+  ])
+  func positionsAreWhereTheBestAlignmentMatched(query: String, text: String, expected: [Int]) {
+    #expect(Fuzzy.positions(Fuzzy.needle(query), in: text) == expected)
+  }
 }
 
 @Suite struct CalculatorTests {
@@ -124,6 +134,33 @@ import Testing
       names: ["システム設定", "System Settings"]),
   ]
   let links = [Quicklink(name: "Google", url: "https://google.com/?q={query}", keyword: "g")]
+
+  @Test func colorsOnlyATitleThatMatched() throws {
+    let claude = ["Claude", "Claude Code URL Handler"].map {
+      AppEntry(url: URL(fileURLWithPath: "/Applications/\($0).app"), names: [$0])
+    }
+    let found = Search.results(for: "cla", apps: claude, quicklinks: [])
+    #expect(found.filter { $0.kind == .application }.map(\.matched) == [[0, 1, 2], [0, 1, 2]])
+    // Found by its other name, not the one shown.
+    #expect(
+      Search.results(for: "sys", apps: apps, quicklinks: []).first { $0.title == "システム設定" }?
+        .matched == [])
+    // An alias typed whole outranks the title's scattered "s" and "f".
+    let items = [apps[0].settingsKey: ItemSettings(alias: "sf")]
+    let safari = try #require(
+      Search.results(for: "sf", apps: apps, quicklinks: [], items: items).first)
+    #expect(safari.title == "Safari" && safari.matched == [])
+    // An alias that only starts like the title leaves the title colored.
+    let first = Search.results(for: "s", apps: apps, quicklinks: [], items: items)
+    #expect(first.first { $0.title == "Safari" }?.matched == [0])
+    // A command found only by its group's name.
+    let cleanShot = AppEntry(
+      url: URL(fileURLWithPath: "/Applications/CleanShot X.app"), names: ["CleanShot X"],
+      bundleID: CleanShotCommand.bundleID)
+    let clean = Search.results(for: "clean", apps: [cleanShot], quicklinks: [])
+    #expect(clean.first { $0.action == .cleanShot(.captureArea) }?.matched == [])
+    #expect(clean.first?.matched == [0, 1, 2, 3, 4])
+  }
 
   @Test func emptyQueryShowsStartSections() {
     var ranking = Ranking()
