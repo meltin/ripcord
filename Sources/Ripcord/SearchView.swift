@@ -2091,7 +2091,9 @@ private struct Footer: View {
         HoverButton {
           onCommand(.toggleMenu(root: true))
         } label: {
+          // Tabler's menu-deep, mirrored to line up on the left as Raycast's lines do.
           Glyph("equal", pointSize: 15)
+            .scaleEffect(x: -1)
             .frame(width: 32, height: 32)
         }
         .glassEffect(.regular.interactive(), in: Circle())
