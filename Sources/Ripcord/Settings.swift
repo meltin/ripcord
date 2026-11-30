@@ -658,6 +658,9 @@ private enum SettingText {
     detail: "Off, a keyword expands only as a word of its own, not at the end of a longer one.")
   static let disabledApps = SettingsSearch.Item(
     title: "Disabled Applications", detail: "Apps where keywords are never expanded.")
+  /// General's group for how the panel looks, as Raycast's Appearance.
+  static let appearance = SettingsSearch.Item(
+    title: "Appearance", detail: "How the panel looks: the shader behind it.")
   static let backdrop = SettingsSearch.Item(
     title: "Backdrop",
     detail:
@@ -829,8 +832,8 @@ extension SettingsPage {
       case .general:
         [SettingText.launchAtLogin] + (updates ? [SettingText.checkForUpdates] : [])
           + [
-            SettingText.hotkey, SettingText.inputSource, SettingText.backdrop,
-            SettingText.configFile,
+            SettingText.hotkey, SettingText.inputSource, SettingText.appearance,
+            SettingText.backdrop, SettingText.configFile,
           ]
       case .colorPicker: [SettingText.colorFormat, SettingText.showColorName]
       case .httpStatusCodes: [SettingText.httpStatusPicture]
@@ -1592,8 +1595,6 @@ private struct GeneralPage: View {
         HotkeyRecorder(target: .launcher, model: model, clearable: false)
       }
       Divider()
-      BackdropRow(model: model)
-      Divider()
       SettingRow(
         title: SettingText.inputSource.title, description: SettingText.inputSource.detail
       ) {
@@ -1606,6 +1607,10 @@ private struct GeneralPage: View {
         // Read on each visit, so a source enabled meanwhile shows up.
         .onAppear { inputSources = InputSource.selectable() }
       }
+    }
+    CardHeading(title: SettingText.appearance.title)
+    Card {
+      BackdropRow(model: model)
     }
     Card {
       SettingRow(
@@ -2693,6 +2698,21 @@ struct WelcomeView: View {
     .frame(width: 660)
     .fixedSize(horizontal: false, vertical: true)
     .onChange(of: model.config) { model.saveIfChanged() }
+  }
+}
+
+/// A group's name over its card, as Raycast's settings name theirs (Appearance).
+private struct CardHeading: View {
+  let title: String
+
+  var body: some View {
+    Text(title)
+      .font(.system(size: Metrics.settingsRowFontSize, weight: .medium))
+      // Over the rows' text, and closer to its card than to the one above.
+      .padding(.horizontal, 18)
+      .padding(.top, 6)
+      .padding(.bottom, -8)
+      .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
