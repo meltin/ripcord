@@ -133,7 +133,7 @@ final class SettingsModel {
         modifiers: GlobalHotKey.carbonModifiers(event.modifierFlags))
     else {
       return
-        "Use ⌘, ⌥ or ⌃ (⇧ optional) with a letter, a digit, a symbol, an arrow, Return or Space, or press one modifier twice."
+        "Use ⌘, ⌥ or ⌃ (⇧ optional) with a letter, a digit, a symbol, an arrow, Return or Space; ⇧Space; or press one modifier twice."
     }
     return setHotkey(hotkey, for: target)
   }
