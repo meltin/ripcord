@@ -820,12 +820,14 @@ public enum Search {
     // One row per app, though a second copy or a helper can share its key.
     var seen = Set<String>()
     let unique = running.filter { seen.insert($0.settingsKey).inserted }
+    let shared = sharedNames(unique)
+    let home = NSHomeDirectory()
     let rows = unique.enumerated().compactMap { index, app -> (Int, Int, SearchResult)? in
       let alias = items[app.settingsKey]?.alias
       let names = app.names + [alias].compactMap { $0 }
       let score = trimmed.isEmpty ? 0 : names.compactMap { Fuzzy.score(trimmed, in: $0) }.max()
       guard let score else { return nil }
-      let row = result(for: app, alias: alias, isRunning: true)
+      let row = result(for: app, alias: alias, shared: shared, home: home, isRunning: true)
       guard scanned.contains(app.settingsKey) else { return (score, index, row) }
       // Without Move Favorite: Favorites' order isn't shown here to move through.
       var decorated = withFavoriteActions(row, favorites: favorites)
@@ -1149,12 +1151,15 @@ public enum Search {
     apps: [AppEntry], quicklinks links: [Quicklink], items: [String: ItemSettings],
     scripts: [ScriptCommand] = [], runningKeys: Set<String> = []
   ) -> [Candidate] {
-    let appCandidates: [Candidate] = apps.compactMap { app in
-      let settings = items[app.settingsKey] ?? ItemSettings()
-      guard settings.isEnabled else { return nil }
+    let listed = apps.filter { (items[$0.settingsKey] ?? ItemSettings()).isEnabled }
+    let shared = sharedNames(listed)
+    let home = NSHomeDirectory()
+    let appCandidates: [Candidate] = listed.map { app in
+      let alias = items[app.settingsKey]?.alias
       let row = result(
-        for: app, alias: settings.alias, isRunning: runningKeys.contains(app.settingsKey))
-      return (app.names, settings.alias, row)
+        for: app, alias: alias, shared: shared, home: home,
+        isRunning: runningKeys.contains(app.settingsKey))
+      return (app.names, alias, row)
     }
     let linkCandidates: [Candidate] = links.compactMap { link in
       result(for: link).map { ([link.name], link.keyword, $0) }
@@ -1507,12 +1512,56 @@ public enum Search {
     ]
   }
 
-  private static func result(for app: AppEntry, alias: String?, isRunning: Bool = false)
-    -> SearchResult
+  /// The names, lowercased, that more than one of `apps` shows. Worked out once per list, not
+  /// per row.
+  static func sharedNames(_ apps: [AppEntry]) -> Set<String> {
+    let counts = Dictionary(apps.map { ($0.names[0].lowercased(), 1) }, uniquingKeysWith: +)
+    return Set(counts.filter { $0.value > 1 }.keys)
+  }
+
+  /// Where apps are kept, and the folders there that hold many apps rather than one maker's.
+  private static let appRoots = [
+    "/Applications/", "/System/Applications/", NSHomeDirectory() + "/Applications/",
+  ]
+  private static let sharedAppFolders: Set<Substring> = [
+    "/Applications", "/System/Applications", "/Applications/Utilities",
+    "/System/Applications/Utilities", Substring(NSHomeDirectory() + "/Applications"),
+  ]
+
+  /// What tells an app apart, as Raycast's: its path when another listed app shares its name
+  /// (macOS 27's two "Siri"s), else the folder of its own it's kept in under Applications
+  /// ("floatype" for /Applications/floatype/Settings.app, which reads as macOS's otherwise).
+  /// `path` as found: Floatype's Settings is a symlink into /Library/Input Methods.
+  static func subtitle(forAppAt path: String, named name: String, shared: Set<String>, home: String)
+    -> String
   {
+    guard !shared.contains(name.lowercased()) else { return tildePath(path, home: home) }
+    // Plain string work, cheapest check first: this runs for every app on every keystroke.
+    guard let slash = path.lastIndex(of: "/") else { return "" }
+    let folder = path[..<slash]
+    // Not an app inside another's bundle, as a running Simulator is in Xcode's.
+    guard !sharedAppFolders.contains(folder), let root = appRoots.first(where: path.hasPrefix),
+      !folder.contains(".app/"), !folder.hasSuffix(".app")
+    else { return "" }
+    // The folder right under Applications (or Utilities), not the innermost: Creative Cloud
+    // reads "Adobe Creative Cloud", not "ACC".
+    var parts = folder.dropFirst(root.count).split(separator: "/")
+    if parts.first == "Utilities" { parts.removeFirst() }
+    // Nothing when it only repeats the app's name ("Adobe Photoshop 2026").
+    guard let maker = parts.first, maker.lowercased() != name.lowercased() else { return "" }
+    return String(maker)
+  }
+
+  /// `shared` from `sharedNames` of the list it's in.
+  private static func result(
+    for app: AppEntry, alias: String?, shared: Set<String>, home: String, isRunning: Bool
+  ) -> SearchResult {
+    // Once: a URL works its path out anew each time.
+    let path = app.url.path
     var row = SearchResult(
-      id: app.url.path, title: app.names[0], subtitle: "", keyword: alias, kind: .application,
-      action: .open(app.url), settingsKey: app.settingsKey)
+      id: path, title: app.names[0],
+      subtitle: subtitle(forAppAt: path, named: app.names[0], shared: shared, home: home),
+      keyword: alias, kind: .application, action: .open(app.url), settingsKey: app.settingsKey)
     row.isRunning = isRunning
     return row
   }
