@@ -261,11 +261,17 @@ struct SearchView: View {
                 .padding(.bottom, 7)
             }
             ForEach(section.results) { result in
-              ResultRow(
-                result: result, isSelected: result.id == selectedID,
-                hotkey: result.itemKey.flatMap { model.hotkeys[$0] },
-                showsKind: model.mode == .root
-              )
+              Group {
+                if result.kind == .calculator {
+                  CalculatorCard(result: result, isSelected: result.id == selectedID)
+                } else {
+                  ResultRow(
+                    result: result, isSelected: result.id == selectedID,
+                    hotkey: result.itemKey.flatMap { model.hotkeys[$0] },
+                    showsKind: model.mode == .root
+                  )
+                }
+              }
               .id(result.id)
               .onTapGesture { onCommand(.activate(result.id)) }
             }
@@ -438,6 +444,63 @@ private struct ResultRow: View {
       RoundedRectangle(cornerRadius: 10).fill(isSelected ? Color.primary.opacity(0.12) : .clear)
     )
     .contentShape(Rectangle())
+  }
+}
+
+/// A calculation as Raycast shows it: the expression and the answer large, an arrow between
+/// them, what the calculation is under the one and the answer in words under the other.
+private struct CalculatorCard: View {
+  let result: SearchResult
+  let isSelected: Bool
+
+  var body: some View {
+    HStack(spacing: 0) {
+      side(expression, tag: Calculator.operation(result.subtitle))
+      VStack(spacing: 10) {
+        Rectangle().fill(.quaternary).frame(width: 1)
+        Glyph("arrow.right", pointSize: 15)
+        Rectangle().fill(.quaternary).frame(width: 1)
+      }
+      side(Text(result.title), tag: Double(result.title).map(Calculator.words))
+    }
+    .frame(height: 124)
+    .background(
+      RoundedRectangle(cornerRadius: 12)
+        .fill(Color.primary.opacity(isSelected ? 0.12 : 0.06))
+    )
+    .contentShape(Rectangle())
+  }
+
+  /// The expression as typed, its operators dimmed as Raycast's.
+  private var expression: Text {
+    result.subtitle.reduce(Text("")) { text, character in
+      let part = Text(String(character))
+      return text + ("+-*/%^×÷()".contains(character) ? part.foregroundStyle(.secondary) : part)
+    }
+  }
+
+  /// The value centered 50pt down the card and its tag 102pt, as Raycast places them.
+  private func side(_ value: Text, tag: String?) -> some View {
+    VStack(spacing: 0) {
+      value
+        .font(.system(size: 26, weight: .semibold))
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
+        .frame(height: 32)
+        .padding(.top, 34)
+      if let tag {
+        Text(tag)
+          .font(.system(size: Metrics.rowKindFontSize))
+          .lineLimit(1)
+          .padding(.horizontal, 8)
+          .frame(height: 20)
+          .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+          .padding(.top, 26)
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(.horizontal, 16)
+    .frame(maxWidth: .infinity)
   }
 }
 

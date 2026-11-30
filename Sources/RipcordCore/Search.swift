@@ -728,7 +728,13 @@ public enum Search {
       let found = results(
         for: query, apps: apps, quicklinks: links, items: items, favorites: favorites,
         scripts: scripts, runningKeys: runningKeys, ranking: ranking)
-      guard found.isEmpty else { return [SearchSection(title: "Results", results: found)] }
+      // A calculation gets a card of its own under Calculator, the fallbacks after it, as
+      // Raycast's; anything else found goes between.
+      let calculation = found.first { $0.kind == .calculator }
+      let others = found.filter { $0.kind != .calculator }
+      guard found.isEmpty || calculation != nil else {
+        return [SearchSection(title: "Results", results: found)]
+      }
       // Like Raycast's fallback commands: hand the whole query to each Quicklink, then to Search
       // Files and Search Snippets, so a query always has somewhere to go.
       let linkFallbacks = links.compactMap { link in
@@ -751,8 +757,11 @@ public enum Search {
               subtitle: command.group, keyword: nil, kind: .command, action: action)
             : nil
         }
-      return fallbacks.isEmpty
-        ? [] : [SearchSection(title: "Use “\(trimmed)” with…", results: fallbacks)]
+      return [
+        SearchSection(title: "Calculator", results: calculation.map { [$0] } ?? []),
+        SearchSection(title: "Results", results: others),
+        SearchSection(title: "Use “\(trimmed)” with…", results: fallbacks),
+      ].filter { !$0.results.isEmpty }
     }
     // Favorites first, as Raycast's; what's there isn't listed again below.
     let everything = candidates(

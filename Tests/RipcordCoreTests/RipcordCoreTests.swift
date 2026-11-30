@@ -225,6 +225,25 @@ import Testing
     #expect(Search.results(for: "settings", apps: apps, quicklinks: []).first?.title == "システム設定")
   }
 
+  @Test(arguments: [
+    ("180+20", "Sum"), ("10-2*3", "Difference"), ("2*3+4", "Sum"), ("6*7", "Product"),
+    ("9/3", "Quotient"), ("7%4", "Remainder"), ("2^10", "Power"), ("(1+2)*3", "Product"),
+    ("2*3^2", "Product"),
+  ])
+  func namesTheCalculation(input: String, name: String) {
+    #expect(Calculator.operation(input) == name)
+  }
+
+  @Test func writesTheAnswerInWords() {
+    #expect(Calculator.words(200) == "Two Hundred")
+  }
+
+  @Test func calculationGetsItsOwnSectionAndTheFallbacks() {
+    let sections = Search.sections(for: "180+20", apps: apps, quicklinks: links)
+    #expect(sections.map(\.title) == ["Calculator", "Use “180+20” with…"])
+    #expect(sections[0].results.map(\.title) == ["200"])
+  }
+
   @Test func calculatorComesFirst() throws {
     let results = Search.results(for: "2+2", apps: apps, quicklinks: links)
     #expect(results.first?.action == .copy("4"))
