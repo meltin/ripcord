@@ -3,6 +3,7 @@ import RipcordControl
 import RipcordCore
 import ServiceManagement
 import UniformTypeIdentifiers
+import os
 
 @main
 @MainActor
@@ -192,9 +193,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   @objc private func toggleLauncher() {
-    if !launcher.isVisible { applyConfig() }
+    let start = ContinuousClock.now
+    let opening = !launcher.isVisible
+    if opening { applyConfig() }
     launcher.toggle()
+    // The work before the panel is ordered in (#220); drawing it comes after. Read with:
+    // log stream --level debug --predicate 'subsystem == "io.github.meltin.ripcord"'
+    if opening {
+      Self.log.debug("panel opened in \(ContinuousClock.now - start, privacy: .public)")
+    }
   }
+
+  private static let log = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "io.github.meltin.ripcord", category: "launcher")
 
   /// Through the settings window's model, so an open window shows the change and can't write
   /// back a list from before it. Read first, so edits made to the file meanwhile are kept.

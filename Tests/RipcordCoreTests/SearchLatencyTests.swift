@@ -86,10 +86,14 @@ import Testing
     // A third of dupin's 3 ms in a release build, as Ripcord runs; a debug build, as `swift test`
     // builds by default, does the same work several times slower.
     #if DEBUG
-      let limit = 6.0
+      let local = 6.0
     #else
-      let limit = 1.0
+      let local = 1.0
     #endif
+    // CI's shared runner is slower and noisier than a Mac at rest, so it sets its own limit.
+    let limit =
+      ProcessInfo.processInfo.environment["RIPCORD_SEARCH_P95_LIMIT_MS"].flatMap(Double.init)
+      ?? local
     #expect(p95 <= limit, "p95 \(p95) ms over \(times.count) keystrokes")
   }
 
