@@ -283,7 +283,7 @@ struct SearchView: View {
       }
       // A margin rather than padding, so a row scrolled to stops above the footer, not under it.
       .contentMargins(.bottom, LauncherController.footerHeight, for: .scrollContent)
-      .scrollIndicators(.never)
+      .thinScroller()
       .onChange(of: model.selection) { reveal(proxy) }
       // The rebuilt list may not keep its scroll, and the selection didn't change to say so.
       .onChange(of: model.settingsVersion) { reveal(proxy) }
@@ -1563,7 +1563,7 @@ private struct IconPicker: View {
           }
           .padding(Metrics.cardPadding)
         }
-        .scrollIndicators(.never)
+        .thinScroller()
         .onChange(of: highlighted) {
           if matches.indices.contains(highlighted) { proxy.scrollTo(matches[highlighted].symbol) }
         }
@@ -1909,7 +1909,7 @@ private struct EmojiGrid: View {
         .padding(.horizontal, 12)
         .padding(.bottom, LauncherController.footerHeight + 8)
       }
-      .scrollIndicators(.never)
+      .thinScroller()
       .onChange(of: model.selection) {
         if let id = model.selected?.id { proxy.scrollTo(id) }
       }
@@ -2052,7 +2052,7 @@ private struct Information<Rows: View>: View {
       // Clear of the floating footer.
       .padding(.bottom, LauncherController.footerHeight)
     }
-    .scrollIndicators(.never)
+    .thinScroller()
   }
 }
 
