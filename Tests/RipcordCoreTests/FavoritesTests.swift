@@ -18,12 +18,14 @@ import Testing
   @Test func listsFavoritesFirstInTheirOrderAndNotAgain() {
     let snippets = BuiltinCommand.searchSnippets.settingsKey
     let sections = root([snippets, app.settingsKey])
-    #expect(sections.map(\.title) == ["Favorites", "Quicklinks"])
+    #expect(sections.map(\.title) == ["Favorites", "Quicklinks", "Commands"])
     #expect(sections[0].results.map(\.title) == ["Search Snippets", "Rex"])
+    // Listed once: not again under Commands.
+    #expect(!sections[2].results.contains { $0.title == "Search Snippets" })
     // Nothing favorited: no section.
-    #expect(root([]).map(\.title) == ["Suggestions", "Quicklinks"])
+    #expect(root([]).map(\.title) == ["Suggestions", "Quicklinks", "Commands"])
     // A key that's gone (an app uninstalled) is skipped.
-    #expect(root(["app:/Gone.app"]).map(\.title) == ["Suggestions", "Quicklinks"])
+    #expect(root(["app:/Gone.app"]).map(\.title) == ["Suggestions", "Quicklinks", "Commands"])
   }
 
   @Test func offersRaycastsFavoriteActions() throws {

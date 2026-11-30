@@ -755,13 +755,12 @@ public enum Search {
         ? [] : [SearchSection(title: "Use “\(trimmed)” with…", results: fallbacks)]
     }
     // Favorites first, as Raycast's; what's there isn't listed again below.
+    let everything = candidates(
+      apps: apps, quicklinks: links, items: items, scripts: scripts, runningKeys: runningKeys
+    ).map(\.result)
     let byKey = Dictionary(
-      candidates(
-        apps: apps, quicklinks: links, items: items, scripts: scripts, runningKeys: runningKeys
-      ).compactMap {
-        candidate in
-        candidate.result.itemKey.map { ($0, candidate.result) }
-      }, uniquingKeysWith: { first, _ in first })
+      everything.compactMap { result in result.itemKey.map { ($0, result) } },
+      uniquingKeysWith: { first, _ in first })
     let shown = shownFavorites(favorites, among: Set(byKey.keys))
     let favored = shown.compactMap { byKey[$0] }
     // Raycast's five, from what's listed (on) and not a favorite already.
@@ -769,7 +768,22 @@ public enum Search {
     let decorate = { (result: SearchResult) in
       withFavoriteActions(result, favorites: shown, ranking: ranking)
     }
-    // Ripcord's own commands live in the footer's root menu; typing still finds them.
+    // Then everything else, as Raycast lists every command and app under its Suggestions: the
+    // commands by what they belong to, then the apps, each once.
+    var seen = Set(shown).union(suggested)
+    let rest = everything.filter { result in
+      guard let key = result.itemKey, result.kind != .quicklink else { return false }
+      return seen.insert(key).inserted
+    }
+    let commands = rest.filter { $0.kind != .application }.sorted {
+      let group = $0.subtitle.localizedStandardCompare($1.subtitle)
+      return group == .orderedSame
+        ? $0.title.localizedStandardCompare($1.title) == .orderedAscending
+        : group == .orderedAscending
+    }
+    let applications = rest.filter { $0.kind == .application }.sorted {
+      $0.title.localizedStandardCompare($1.title) == .orderedAscending
+    }
     // On, Lid Awake stays at the top with the way to turn it off.
     return [lidAwakeSection(lidAwake), draftSection(drafts)].compactMap { $0 }
       + [
@@ -781,6 +795,8 @@ public enum Search {
           results: links.compactMap(result(for:)).filter {
             !shown.contains($0.itemKey ?? "") && !suggested.contains($0.itemKey ?? "")
           }.map(decorate)),
+        SearchSection(title: "Commands", results: commands.map(decorate)),
+        SearchSection(title: "Applications", results: applications.map(decorate)),
       ].filter { !$0.results.isEmpty }
   }
 

@@ -152,7 +152,7 @@ import Testing
 
   @Test func disabledQuicklinksDisappearEverywhere() {
     let start = Search.sections(for: "", apps: [], quicklinks: links)
-    #expect(start.flatMap(\.results).map(\.title) == ["GitHub"])
+    #expect(start.flatMap(\.results).filter { $0.kind == .quicklink }.map(\.title) == ["GitHub"])
     let expanded = Search.results(for: "g cats", apps: [], quicklinks: links)
     #expect(!expanded.contains { $0.subtitle == "Google" })
     let fallback = Search.sections(for: "zzqq", apps: [], quicklinks: links)
