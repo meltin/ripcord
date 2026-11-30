@@ -422,13 +422,23 @@ private struct ResultRow: View {
   /// Off in Clipboard History, whose narrow list has no room for it.
   var showsKind = true
 
+  /// The title with the letters the query matched in the accent color, as dupin colors them.
+  private var title: AttributedString {
+    var text = AttributedString(result.title)
+    for offset in result.matched {
+      let start = text.characters.index(text.startIndex, offsetBy: offset)
+      text[start..<text.characters.index(after: start)].foregroundColor = .accentColor
+    }
+    return text
+  }
+
   var body: some View {
     HStack(spacing: 12) {
       ResultIcon(result: result)
         .scaleEffect(Metrics.rowIconSize / 24)
         .frame(width: Metrics.rowIconSize, height: Metrics.rowIconSize)
       // Ahead of a long path on the right, which shrinks first.
-      Text(result.title).font(.system(size: Metrics.rowTitleFontSize))
+      Text(title).font(.system(size: Metrics.rowTitleFontSize))
         .lineLimit(1).layoutPriority(1)
       // A repository's path goes on the right, as Raycast lines them up.
       if !result.subtitle.isEmpty, result.kind != .repository {

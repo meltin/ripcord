@@ -582,6 +582,9 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
   public var settingsKey: String? = nil
   /// An app that was running when the rows were made, for its Hide, Quit and Restart.
   public var isRunning = false
+  /// The title's characters the query matched, by index into `Array(title)`, colored in the row;
+  /// empty unless the root search found the row by its title.
+  public var matched: [Int] = []
 
   /// What its alias and hotkey are kept under: an app's or a command's settings key, or a
   /// Quicklink's row ID; nil for rows that take neither.
@@ -1063,14 +1066,21 @@ public enum Search {
     let needle = Fuzzy.needle(trimmed)
     let ranked =
       everything
-      .compactMap { candidate -> (own: Int, score: Int, result: SearchResult)? in
+      .compactMap { candidate -> (own: Int, score: Int, result: SearchResult, byTitle: Bool)? in
+        // The first name is the title, kept apart to color a row its title found best.
+        let title = Fuzzy.match(needle, in: candidate.names[0])
+        let named = candidate.names.dropFirst().reduce(title) { best, name in
+          Fuzzy.match(needle, in: name).map { max(best ?? $0, $0) } ?? best
+        }
         // The alias ranks as one more name: typed whole it's the top class, its start the
         // second. Trimmed, as it's stored as typed.
-        let names =
-          candidate.names
-          + [candidate.alias?.trimmingCharacters(in: .whitespaces)]
-          .compactMap { $0 }
-        let own = names.compactMap { Fuzzy.match(needle, in: $0) }.max()
+        let alias = candidate.alias.flatMap {
+          Fuzzy.match(needle, in: $0.trimmingCharacters(in: .whitespaces))
+        }
+        let own = alias.map { max(named ?? $0, $0) } ?? named
+        // Not colored when the alias was typed whole and the title wasn't ("sf" for Safari).
+        let aliasTyped = (alias ?? .min) >= Fuzzy.exactClass
+        let byTitle = title.map { $0 == named && ($0 >= Fuzzy.exactClass || !aliasTyped) } ?? false
         // As Raycast, a command is found by the name of what it belongs to too ("clean" lists
         // CleanShot X's), below anything matched by its own name.
         let group =
@@ -1081,12 +1091,18 @@ public enum Search {
         let boost = candidate.result.rankingKey.map {
           ranking.boost(of: $0, for: trimmed, now: now)
         }
-        return (own == nil ? 0 : 1, score + (boost ?? 0), candidate.result)
+        return (own == nil ? 0 : 1, score + (boost ?? 0), candidate.result, byTitle)
       }
       .sorted { ($0.own, $0.score, $1.result.title) > ($1.own, $1.score, $0.result.title) }
       .prefix(30)
-      // Only the rows shown: an app's actions read its bundle.
-      .map { withFavoriteActions($0.result, favorites: shown, ranking: ranking) }
+      // Only the rows shown: an app's actions read its bundle, and tracing a match back costs.
+      .map { row in
+        var result = withFavoriteActions(row.result, favorites: shown, ranking: ranking)
+        if row.byTitle {
+          result.matched = Fuzzy.positions(needle, in: result.title)
+        }
+        return result
+      }
 
     // "clean keyboard 30s", or the usual times while none is typed yet.
     // The usual times only once the command put its title and a space in the field: the title or

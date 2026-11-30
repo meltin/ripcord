@@ -101,6 +101,50 @@ public enum Fuzzy {
     return score - length * n
   }
 
+  /// Where `match`'s best alignment puts `needle`'s characters in `text`, as indices into
+  /// `Array(text)`: what a shown row colors. Apart from `match`, which every name runs on every
+  /// keystroke without needing them; empty when `needle` doesn't match.
+  static func positions(_ needle: [Character], in text: String) -> [Int] {
+    let (_, lower, starts) = prepared(text)
+    guard !needle.isEmpty, isSubsequence(needle, of: lower) else { return [] }
+    let n = lower.count
+    let none = Int.min / 2
+    var best = [Int](repeating: none, count: n)
+    var next = best
+    // from[i * n + j]: where the query's character before i matched, with character i at j.
+    var from = [Int](repeating: -1, count: needle.count * n)
+    for (i, q) in needle.enumerated() {
+      var gapped = (score: none, at: -1)
+      for j in 0..<n {
+        // Ties go to the later character, as dupin's.
+        if j >= 2, best[j - 2] > none, best[j - 2] + gap * (j - 1) >= gapped.score {
+          gapped = (best[j - 2] + gap * (j - 1), j - 2)
+        }
+        next[j] = none
+        guard lower[j] == q else { continue }
+        let bonus = matched + (starts[j] ? wordStart : 0)
+        if i == 0 {
+          next[j] = bonus + (j == 0 ? prefix : -gapStart - min(j, 12))
+          continue
+        }
+        let far = gapped.score > none ? gapped.score - gapStart - gap * j : none
+        let near = j >= 1 && best[j - 1] > none ? best[j - 1] + consecutive : none
+        guard max(far, near) > none else { continue }
+        // A run wins ties, as dupin's.
+        (next[j], from[i * n + j]) = near >= far ? (near + bonus, j - 1) : (far + bonus, gapped.at)
+      }
+      swap(&best, &next)
+    }
+    // The best end, the earliest on ties, as dupin's: `max(by:)` keeps the first of equals.
+    guard var j = best.indices.max(by: { best[$0] < best[$1] }) else { return [] }
+    var positions = [Int](repeating: 0, count: needle.count)
+    for i in needle.indices.reversed() {
+      positions[i] = j
+      j = from[i * n + j]
+    }
+    return positions
+  }
+
   private static func isSubsequence(_ needle: [Character], of haystack: [Character]) -> Bool {
     var rest = haystack[...]
     return needle.allSatisfy { character in
