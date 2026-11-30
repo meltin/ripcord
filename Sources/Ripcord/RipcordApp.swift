@@ -525,12 +525,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   private func applyLaunchAtLogin(_ enabled: Bool) {
+    // Asking the system takes about 20 ms and applyConfig runs on every open, so only when the
+    // setting changes (#220).
+    guard enabled != appliedLaunchAtLogin else { return }
     let service = SMAppService.mainApp
+    let status = service.status
     // requiresApproval means it is registered and waiting for the user in System Settings.
-    let registered = service.status == .enabled || service.status == .requiresApproval
-    guard enabled != registered else { return }
+    let registered = status == .enabled || status == .requiresApproval
+    guard enabled != registered else {
+      appliedLaunchAtLogin = enabled
+      return
+    }
     do {
       try enabled ? service.register() : service.unregister()
+      // Only once it took, so a failure is tried again on the next open.
+      appliedLaunchAtLogin = enabled
     } catch {
       showError("Couldn't change Launch at Login: \(error.localizedDescription)")
     }
@@ -565,6 +574,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   private let caffeinator = Caffeinator()
   private var hasAppliedConfig = false
+  /// Launch at Login as last applied; nil until the first config.
+  private var appliedLaunchAtLogin: Bool?
   private let sleepTimer = SleepTimer()
   private let lidAwake = LidAwake()
   private let stopLidAwakeItem = NSMenuItem(
