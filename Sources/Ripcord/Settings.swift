@@ -338,6 +338,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
           return nil
         }
         window.performClose(nil)
+        // Esc cancels, as in the panel: the next open starts over on General, at the top. Other
+        // ways of closing keep the page.
+        window.contentView = NSHostingView(rootView: SettingsView(model: model))
         return nil
       }
     }
