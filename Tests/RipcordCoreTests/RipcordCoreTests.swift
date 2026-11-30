@@ -18,6 +18,15 @@ import Testing
     let midWord = try #require(Fuzzy.score("code", in: "Xcode"))
     #expect(wordStart > midWord)
   }
+
+  @Test func tellsWhichWordTheQueryStarts() {
+    #expect(Fuzzy.match("SYSTEM settings", in: "System Settings")?.start == .whole)
+    #expect(Fuzzy.match("sys", in: "System Settings")?.start == .first)
+    #expect(Fuzzy.match("set", in: "System Settings")?.start == .laterWord)
+    #expect(Fuzzy.match("code", in: "VisualStudioCode")?.start == .laterWord)
+    // A subsequence, but no word starts with it.
+    #expect(Fuzzy.match("term", in: "Determine").map { $0.start == nil } == true)
+  }
 }
 
 @Suite struct CalculatorTests {

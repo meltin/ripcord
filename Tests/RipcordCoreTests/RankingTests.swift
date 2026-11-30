@@ -65,6 +65,77 @@ import Testing
       ])
   }
 
+  func app(_ name: String) -> AppEntry {
+    AppEntry(url: URL(fileURLWithPath: "/Applications/\(name).app"), names: [name], bundleID: nil)
+  }
+
+  /// `ranking` with each key opened `count` times, all at one moment so equal counts tie.
+  func used(_ counts: [String: Int]) -> Ranking {
+    let at = Date.now
+    var ranking = Ranking()
+    for (key, count) in counts { for _ in 0..<count { ranking.record(key, at: at) } }
+    return ranking
+  }
+
+  @Test func typedAliasComesFirstOverAMuchUsedName() {
+    let named = app("Rx")
+    let aliased = app("Remote Explorer")
+    let titles = Search.results(
+      for: "rx", apps: [named, aliased], quicklinks: [],
+      items: [aliased.settingsKey: ItemSettings(alias: "rx")],
+      ranking: used([named.settingsKey: 20])
+    ).map(\.title)
+    #expect(titles.prefix(2) == ["Remote Explorer", "Rx"])
+  }
+
+  @Test func theMoreUsedOfTwoNamesTheQueryStartsComesFirst() {
+    let slack = app("Slack")
+    let slalom = app("Slalom")
+    // The same score, so unused the shorter is first.
+    let unused = Search.results(for: "sla", apps: [slack, slalom], quicklinks: []).map(\.title)
+    #expect(unused.prefix(2) == ["Slack", "Slalom"])
+    let titles = Search.results(
+      for: "sla", apps: [slack, slalom], quicklinks: [], ranking: used([slalom.settingsKey: 3])
+    ).map(\.title)
+    #expect(titles.prefix(2) == ["Slalom", "Slack"])
+  }
+
+  @Test func aNameTheQueryStartsStaysAboveAMuchUsedLooseMatch() {
+    // "term" sits mid-word in "Determine", which no word start begins.
+    let loose = app("Determine")
+    let titles = Search.results(
+      for: "term", apps: [loose, app("Terminal")], quicklinks: [],
+      ranking: used([loose.settingsKey: 50])
+    ).map(\.title)
+    #expect(titles.prefix(2) == ["Terminal", "Determine"])
+  }
+
+  @Test func aNameTheQueryStartsStaysAboveAMuchUsedLaterWord() {
+    let later = app("Go Set")
+    let titles = Search.results(
+      for: "set", apps: [later, app("Settings")], quicklinks: [],
+      ranking: used([later.settingsKey: 50])
+    ).map(\.title)
+    let first = titles.firstIndex(of: "Settings")
+    let word = titles.firstIndex(of: "Go Set")
+    #expect(first.flatMap { f in word.map { f < $0 } } == true)
+  }
+
+  @Test func aMatchOnlyByItsGroupStaysBelowOwnNameMatches() {
+    let cleanShot = AppEntry(
+      url: URL(fileURLWithPath: "/Applications/CleanShot X.app"), names: ["CleanShot X"],
+      bundleID: CleanShotCommand.bundleID)
+    // "clean" spread through "Cold Beta Pan", scoring below CleanShot X's halved score, but by
+    // its own name.
+    let titles = Search.results(
+      for: "clean", apps: [cleanShot, app("Cold Beta Pan")], quicklinks: [],
+      ranking: used([CleanShotCommand.captureArea.settingsKey: 50])
+    ).map(\.title)
+    let loose = titles.firstIndex(of: "Cold Beta Pan")
+    let area = titles.firstIndex(of: CleanShotCommand.captureArea.title)
+    #expect(loose.flatMap { l in area.map { l < $0 } } == true)
+  }
+
   @Test func storeKeepsTheRankingAcrossLaunches() throws {
     let url = FileManager.default.temporaryDirectory.appending(path: "ranking-\(UUID()).json")
     defer { try? FileManager.default.removeItem(at: url) }

@@ -1,7 +1,8 @@
 import Foundation
 
 /// How often and how recently each app, command, Quicklink and script was opened from the panel,
-/// by its item key, for the empty search's Suggestions, as Raycast's.
+/// by its item key, for the empty search's Suggestions and the order of typed matches, as
+/// Raycast's.
 public struct Ranking: Codable, Equatable, Sendable {
   public struct Use: Codable, Equatable, Sendable {
     public var count: Int
@@ -19,15 +20,19 @@ public struct Ranking: Codable, Equatable, Sendable {
   /// Reset Ranking: the item leaves Suggestions until it's opened again.
   public mutating func reset(_ key: String) { uses[key] = nil }
 
-  /// The `limit` keys used most, the uses counting half as much for each week since the last,
-  /// so what was used a lot long ago gives way.
+  /// How much `key` was used: its uses halved for each week since the last, 0 if never, so what
+  /// was used a lot long ago gives way.
   /// shortcut: one decay from the last use, not per use; keep a log of uses if this ranks badly.
+  public func score(of key: String, now: Date = .now) -> Double {
+    guard let use = uses[key] else { return 0 }
+    let weeks = max(now.timeIntervalSince(use.last), 0) / (7 * 86400)
+    return Double(use.count) * pow(0.5, weeks)
+  }
+
+  /// The `limit` keys used most, by `score(of:now:)`.
   public func top(_ limit: Int, among keys: Set<String>, now: Date = .now) -> [String] {
     uses.filter { keys.contains($0.key) }
-      .map { key, use in
-        let weeks = max(now.timeIntervalSince(use.last), 0) / (7 * 86400)
-        return (key: key, score: Double(use.count) * pow(0.5, weeks), last: use.last)
-      }
+      .map { key, use in (key: key, score: score(of: key, now: now), last: use.last) }
       .sorted { ($0.score, $0.last, $1.key) > ($1.score, $1.last, $0.key) }
       .prefix(limit).map(\.key)
   }
