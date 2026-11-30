@@ -378,6 +378,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
   private var scripts: [ScriptCommand] = []
   /// Search Files' Spotlight query, kept while its list is open.
   private let fileSearch = FileSearch()
+  private let runningApps = RunningApps()
   /// Arc's Search History, read when the list opens.
   private var arcHistory: [ArcHistory.Entry] = []
   /// Which toast is showing, so an older one doesn't clear a newer.
@@ -929,10 +930,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // No rows behind the form, so ⌘K and row shortcuts have nothing to act on.
     if model.mode.isForm || model.mode == .scriptOutput { return [] }
     // Menu bar apps too, as Raycast offers them Quit; not Ripcord, which Restart would wait inside.
-    let runningKeys = Set(
-      NSWorkspace.shared.runningApplications.filter { $0 != .current }.compactMap {
-        $0.bundleIdentifier ?? $0.bundleURL?.path
-      })
+    let runningKeys = Set(runningApps.byPID.values.compactMap(\.key))
     return Search.sections(
       for: query, apps: apps, quicklinks: quicklinks, items: items,
       favorites: favorites, drafts: draftStore.drafts, scripts: scripts, lidAwake: lidAwakeStatus,
@@ -1306,10 +1304,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// time, and Caffeinate While's menu of the apps running now, the one you were in first.
   private func refreshCoffeeArguments() {
     let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-    let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
-      .compactMap { app in
-        app.bundleIdentifier.map { (title: app.localizedName ?? $0, value: $0) }
-      }
+    let apps = runningApps.byPID.values.filter(\.isRegular)
+      .compactMap { app in app.bundleID.map { (title: app.name ?? $0, value: $0) } }
       .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
       .sorted { $0.value == front && $1.value != front }
     for (command, arguments) in Coffee.arguments(runningApps: apps) {
