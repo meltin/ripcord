@@ -97,10 +97,9 @@ final class ThinScrollView: NSScrollView {
     let track = bounds.height - margin * 2
     let height = max(24, track * bounds.height / content)
     let progress = min(max((shownOrigin.y + contentInsets.top) / scrollable, 0), 1)
-    // From the top, in the scroll view's unflipped coordinates.
+    // From the top: NSScrollView's coordinates are flipped.
     let top = margin + (track - height) * progress
-    thumb.frame = NSRect(
-      x: bounds.width - 8, y: bounds.height - top - height, width: 4, height: height)
+    thumb.frame = NSRect(x: bounds.width - 8, y: top, width: 4, height: height)
     // Over the clip view, which tiling may put above it.
     if subviews.last !== thumb { addSubview(thumb) }
     fade(to: 1, over: 0.15)

@@ -159,6 +159,7 @@ extension [SearchSection] {
             a.id == b.id && a.title == b.title && a.subtitle == b.subtitle
               && a.keyword == b.keyword && a.kind == b.kind && a.symbol == b.symbol
               && a.tags == b.tags && a.matched == b.matched && a.thumbnail == b.thumbnail
+              && a.itemKey == b.itemKey
           }
       }
   }
@@ -353,6 +354,16 @@ private final class ResultCell: NSView {
   /// Icons drawn for Light are drawn again for Dark.
   override func viewDidChangeEffectiveAppearance() {
     super.viewDidChangeEffectiveAppearance()
+    redrawIcon()
+  }
+
+  /// A cell is filled before it's in the panel, so its icon is drawn again at the screen's scale.
+  override func viewDidChangeBackingProperties() {
+    super.viewDidChangeBackingProperties()
+    redrawIcon()
+  }
+
+  private func redrawIcon() {
     if let result, let image = RowIcon.image(for: result, in: self) { icon.image = image }
   }
 
@@ -368,20 +379,26 @@ private final class ResultCell: NSView {
     if let keycaps, !keycaps.isHidden { left.append((keycaps, keycaps.fittingSize.width)) }
     var right: [(view: NSView, width: CGFloat)] = (tags + [trailing, draft]).filter { !$0.isHidden }
       .map { ($0, $0.naturalWidth) }
-    let shrinks: [NSView] = [title, subtitle] + (pathShown ? [trailing] : [])
-    let fixed = (left + right).filter { item in !shrinks.contains { $0 === item.view } }
+    let fixed = (left + right).filter { $0.view === iconSlot || $0.view === keycaps }
       .reduce(0) { $0 + $1.width }
     // Every gap, and the Spacer's 12 with the gap after it.
     let gaps = CGFloat(left.count + right.count) * spacing + 12
     // Inside the row's own padding and the list's.
     var room = max(bounds.width - 32 - gaps - fixed, 0)
-    // In order, so the title takes its width first.
-    for index in left.indices where shrinks.contains(where: { $0 === left[index].view }) {
-      left[index].width = min(left[index].width, room)
-      room -= left[index].width
-    }
-    for index in right.indices where shrinks.contains(where: { $0 === right[index].view }) {
-      right[index].width = min(right[index].width, room)
+    // The title first, as its layoutPriority gave it in SwiftUI; then the pills and the kind; the
+    // subtitle and a repository's path last, so they shrink first. In a narrow list the others
+    // truncate too rather than run over the title.
+    let order: [NSView] =
+      [title, keyword] + tags + [draft]
+      + (pathShown ? [subtitle, trailing] : [trailing, subtitle])
+    for view in order {
+      if let index = left.firstIndex(where: { $0.view === view }) {
+        left[index].width = min(left[index].width, room)
+        room -= left[index].width
+      } else if let index = right.firstIndex(where: { $0.view === view }) {
+        right[index].width = min(right[index].width, room)
+        room -= right[index].width
+      }
     }
 
     var x: CGFloat = 16
