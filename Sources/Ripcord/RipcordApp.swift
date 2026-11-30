@@ -528,14 +528,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // Asking the system takes about 20 ms and applyConfig runs on every open, so only when the
     // setting changes (#220).
     guard enabled != appliedLaunchAtLogin else { return }
-    appliedLaunchAtLogin = enabled
     let service = SMAppService.mainApp
     let status = service.status
     // requiresApproval means it is registered and waiting for the user in System Settings.
     let registered = status == .enabled || status == .requiresApproval
-    guard enabled != registered else { return }
+    guard enabled != registered else {
+      appliedLaunchAtLogin = enabled
+      return
+    }
     do {
       try enabled ? service.register() : service.unregister()
+      // Only once it took, so a failure is tried again on the next open.
+      appliedLaunchAtLogin = enabled
     } catch {
       showError("Couldn't change Launch at Login: \(error.localizedDescription)")
     }

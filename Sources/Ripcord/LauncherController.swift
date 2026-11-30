@@ -866,8 +866,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       let indexed = Dictionary(apps.map { ($0.settingsKey, $0) }) { first, _ in first }
       // Apps in the Dock, and menu bar apps the root search lists, as CodexBar: not the system's
       // helpers, nor Ripcord, which can't restart or quit itself from here.
-      let running = NSWorkspace.shared.runningApplications
-        .filter { $0 != .current }
+      let running = runningApps.apps
         .compactMap { app -> AppEntry? in
           guard let url = app.bundleURL else { return nil }
           if let entry = indexed[app.bundleIdentifier ?? url.path] { return entry }
@@ -930,7 +929,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // No rows behind the form, so ⌘K and row shortcuts have nothing to act on.
     if model.mode.isForm || model.mode == .scriptOutput { return [] }
     // Menu bar apps too, as Raycast offers them Quit; not Ripcord, which Restart would wait inside.
-    let runningKeys = Set(runningApps.byPID.values.compactMap(\.key))
+    let runningKeys = Set(runningApps.apps.compactMap { $0.bundleIdentifier ?? $0.bundleURL?.path })
     return Search.sections(
       for: query, apps: apps, quicklinks: quicklinks, items: items,
       favorites: favorites, drafts: draftStore.drafts, scripts: scripts, lidAwake: lidAwakeStatus,
@@ -1304,8 +1303,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// time, and Caffeinate While's menu of the apps running now, the one you were in first.
   private func refreshCoffeeArguments() {
     let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-    let apps = runningApps.byPID.values.filter(\.isRegular)
-      .compactMap { app in app.bundleID.map { (title: app.name ?? $0, value: $0) } }
+    let apps = runningApps.apps.filter { $0.activationPolicy == .regular }
+      .compactMap { app in
+        app.bundleIdentifier.map { (title: app.localizedName ?? $0, value: $0) }
+      }
       .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
       .sorted { $0.value == front && $1.value != front }
     for (command, arguments) in Coffee.arguments(runningApps: apps) {
