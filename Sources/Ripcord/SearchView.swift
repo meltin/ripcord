@@ -274,8 +274,9 @@ struct SearchView: View {
         // Built afresh when the settings change; see LauncherModel.settingsVersion.
         .id(model.settingsVersion)
         .padding(.horizontal, 8)
-        .padding(.bottom, LauncherController.footerHeight)
       }
+      // A margin rather than padding, so a row scrolled to stops above the footer, not under it.
+      .contentMargins(.bottom, LauncherController.footerHeight, for: .scrollContent)
       .scrollIndicators(.never)
       .onChange(of: model.selection) { reveal(proxy) }
       // The rebuilt list may not keep its scroll, and the selection didn't change to say so.
