@@ -281,6 +281,7 @@ struct SearchView: View {
       .onChange(of: model.settingsVersion) { reveal(proxy) }
       // New results under a selection that stayed on the first row.
       .onChange(of: model.sections.first?.results.first?.id) { reveal(proxy) }
+      .onChange(of: model.startOverRequest) { proxy.scrollTo(Self.listTop, anchor: .top) }
     }
   }
 }
