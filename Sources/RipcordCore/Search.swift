@@ -551,10 +551,10 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
         title: "Hide Application", symbol: "eye.slash", shortcut: "⇧⌘H",
         action: .controlApp(key, .hide), startsSection: true),
       MenuAction(
-        title: "Quit Application", symbol: "xmark.app.fill", shortcut: "⌃⇧Q",
+        title: "Quit Application", symbol: "xmark.circle", shortcut: "⌃⇧Q",
         action: .controlApp(key, .quit)),
       MenuAction(
-        title: "Force Quit Application", symbol: "xmark.app.fill", shortcut: "⌃⌥⇧Q",
+        title: "Force Quit Application", symbol: "xmark.circle", shortcut: "⌃⌥⇧Q",
         action: .controlApp(key, .forceQuit)),
       MenuAction(
         title: "Restart Application", symbol: "restart", shortcut: "⌘R",

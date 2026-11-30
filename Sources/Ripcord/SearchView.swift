@@ -710,7 +710,7 @@ extension BuiltinCommand {
     case .searchScriptCommands: "terminal"
     case .ripcordNotes, .searchNotes: "note.text"
     case .generateDummyText: "textformat"
-    case .pickDate: "calendar"
+    case .pickDate: "calendar.fill"
     case .runningApplications: "square.grid.2x2.fill"
     case .searchFiles: "doc.text.magnifyingglass"
     case .createNote: "doc.badge.plus"
@@ -2316,7 +2316,6 @@ private struct MenuCard: View {
             }
           }
           .font(.system(size: Metrics.cardFontSize))
-          .foregroundStyle(item.isDestructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
           .padding(.horizontal, Metrics.cardRowPadding)
           .frame(height: Metrics.cardRowHeight)
           .background(
@@ -2883,6 +2882,6 @@ enum AppIcon {
 }
 
 extension MenuAction {
-  /// Deletes or quits, so its row is red, as Raycast draws those.
-  var isDestructive: Bool { ["trash", "trash.fill", "xmark.app.fill"].contains(symbol) }
+  /// Deletes, so its row is red, as Raycast draws those; Raycast leaves Quit black.
+  var isDestructive: Bool { ["trash", "trash.fill"].contains(symbol) }
 }
