@@ -504,6 +504,8 @@ private struct ResultIcon: View {
       IconTile(art: BuiltinCommand.generateDummyText.art)
     case .searchFiles:
       IconTile(art: BuiltinCommand.searchFiles.art)
+    case .searchSnippets:
+      IconTile(art: BuiltinCommand.searchSnippets.art)
     case .pick:
       tile("list.bullet", .gray)
     case .open(let url) where result.kind == .quicklink:
