@@ -1,5 +1,5 @@
 #!/bin/sh
-# Makes a release's files in build/release: Ripcord-<version>.zip and appcast.xml, both to attach
+# Makes a release's files in build/release: Ripcord.zip and appcast.xml, both to attach
 # to the GitHub release v<version>. Needs the certificate from scripts/create-signing-certificate.sh
 # and Sparkle's EdDSA key (generate_keys) in the keychain. Publishing is left to you; see
 # CONTRIBUTING.md.
@@ -18,7 +18,9 @@ fi
 out=build/release
 rm -rf "$out"
 mkdir -p "$out"
-zip="$out/Ripcord-$version.zip"
+# No version in the name, so releases/latest/download/Ripcord.zip is always the newest, for
+# install.sh; the appcast reaches each version's through its tag.
+zip="$out/Ripcord.zip"
 ditto -c -k --keepParent "$app" "$zip"
 # What's in the zip must still verify, or Sparkle refuses to install it.
 check="$(mktemp -d)"
