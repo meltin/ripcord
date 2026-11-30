@@ -1504,36 +1504,17 @@ public enum Search {
   }
 
   /// Where apps are kept, and the folders there that hold many apps rather than one maker's.
-  private static let appRoots = [
-    "/Applications/", "/System/Applications/", NSHomeDirectory() + "/Applications/",
-  ]
-  private static let sharedAppFolders: Set<Substring> = [
-    "/Applications", "/System/Applications", "/Applications/Utilities",
-    "/System/Applications/Utilities", Substring(NSHomeDirectory() + "/Applications"),
-  ]
-
-  /// What tells an app apart, as Raycast's: its path when another listed app shares its name
-  /// (macOS 27's two "Siri"s), else the folder of its own it's kept in under Applications
-  /// ("floatype" for /Applications/floatype/Settings.app, which reads as macOS's otherwise).
-  /// `path` as found: Floatype's Settings is a symlink into /Library/Input Methods.
+  /// Where an app is, beside its name, as dupin shows it: its folder, home as ~
+  /// (/Applications, ~/Applications, /Applications/floatype); its whole path when another listed
+  /// app shares its name (macOS 27's two "Siri"s), as Raycast tells them apart. `path` as found:
+  /// Floatype's Settings is a symlink into /Library/Input Methods.
   static func subtitle(forAppAt path: String, named name: String, shared: Set<String>, home: String)
     -> String
   {
     guard !shared.contains(name.lowercased()) else { return tildePath(path, home: home) }
-    // Plain string work, cheapest check first: this runs for every app on every keystroke.
+    // Plain string work: this runs for every app on every keystroke.
     guard let slash = path.lastIndex(of: "/") else { return "" }
-    let folder = path[..<slash]
-    // Not an app inside another's bundle, as a running Simulator is in Xcode's.
-    guard !sharedAppFolders.contains(folder), let root = appRoots.first(where: path.hasPrefix),
-      !folder.contains(".app/"), !folder.hasSuffix(".app")
-    else { return "" }
-    // The folder right under Applications (or Utilities), not the innermost: Creative Cloud
-    // reads "Adobe Creative Cloud", not "ACC".
-    var parts = folder.dropFirst(root.count).split(separator: "/")
-    if parts.first == "Utilities" { parts.removeFirst() }
-    // Nothing when it only repeats the app's name ("Adobe Photoshop 2026").
-    guard let maker = parts.first, maker.lowercased() != name.lowercased() else { return "" }
-    return String(maker)
+    return tildePath(String(path[..<slash]), home: home)
   }
 
   /// `shared` from `sharedNames` of the list it's in.
