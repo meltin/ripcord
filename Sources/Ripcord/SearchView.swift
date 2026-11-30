@@ -2162,8 +2162,8 @@ private struct Footer: View {
   }
 }
 
-/// An alert over a dimmed panel: the command's icon beside the question, then Cancel and a red
-/// Delete of equal width, each showing its key.
+/// An alert over a dimmed panel, laid out as Raycast's: the command's icon over the question, then
+/// Cancel and a red Delete of equal width. Esc and Return answer it without keycaps showing.
 private struct ConfirmationCard: View {
   let confirmation: Confirmation
   let onCommand: (SearchCommand) -> Void
@@ -2182,47 +2182,73 @@ private struct ConfirmationCard: View {
       Color.black.opacity(0.2)
         .contentShape(Rectangle())
         .onTapGesture { onCommand(.cancel) }
-      VStack(alignment: .leading, spacing: 22) {
-        HStack(alignment: .top, spacing: 14) {
-          Glyph(icon.symbol, pointSize: 18)
+      VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 0) {
+          Glyph(icon.symbol, pointSize: 28)
             .foregroundStyle(.white)
-            .frame(width: 42, height: 42)
-            .background(icon.color.gradient, in: RoundedRectangle(cornerRadius: 11))
-          VStack(alignment: .leading, spacing: 5) {
-            Text(confirmation.title)
-              .font(.system(size: Metrics.confirmationTitleFontSize, weight: .semibold))
-            Text(confirmation.message)
-              .font(.system(size: Metrics.confirmationMessageFontSize))
-              .foregroundStyle(.secondary)
-              .fixedSize(horizontal: false, vertical: true)
-          }
+            .frame(width: 64, height: 64)
+            .background(icon.color.gradient, in: RoundedRectangle(cornerRadius: 16))
+          // Larger than Raycast's 13pt, which looks small under a 64pt icon.
+          Text(confirmation.title)
+            .font(.system(size: Metrics.confirmationTitleFontSize, weight: .semibold))
+            .padding(.top, 14)
+          Text(confirmation.message)
+            .font(.system(size: Metrics.confirmationMessageFontSize))
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 5)
         }
-        HStack(spacing: 10) {
-          button("Cancel", key: "esc", command: .cancel, tint: .primary, fill: 0.07)
-          button(confirmation.confirmTitle, key: "↵", command: .submit, tint: .red, fill: 0.14)
+        // The text sits further in than the buttons, as Raycast's.
+        .padding(.horizontal, 6)
+        // A label too long for half the card (Quit All Apps Except Frontmost) stacks the buttons,
+        // the red one on top, as macOS stacks an alert's.
+        let layout =
+          fitsSideBySide
+          ? AnyLayout(HStackLayout(spacing: 6)) : AnyLayout(VStackLayout(spacing: 6))
+        layout {
+          if !fitsSideBySide { confirmButton }
+          button("Cancel", command: .cancel, tint: .primary, fill: 0.07)
+          if fitsSideBySide { confirmButton }
         }
       }
-      .padding(22)
-      .frame(width: 360)
-      .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20))
+      .padding(.horizontal, Self.inset)
+      .padding(.top, 22)
+      .padding(.bottom, Self.inset)
+      .frame(width: Self.width)
+      .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26))
       .shadow(color: .black.opacity(0.18), radius: 18, y: 6)
     }
   }
 
-  private func button(
-    _ title: String, key: String, command: SearchCommand, tint: Color, fill: Double
-  ) -> some View {
+  private static let width: CGFloat = 260
+  private static let inset: CGFloat = 16
+
+  private var confirmButton: some View {
+    button(confirmation.confirmTitle, command: .submit, tint: .red, fill: 0.14)
+  }
+
+  /// Whether both labels fit in half the card's width, with room either side.
+  private var fitsSideBySide: Bool {
+    let font = NSFont.systemFont(ofSize: Metrics.confirmationButtonFontSize)
+    let widest =
+      ["Cancel", confirmation.confirmTitle].map {
+        ($0 as NSString).size(withAttributes: [.font: font]).width
+      }.max() ?? 0
+    return widest + 24 <= (Self.width - 2 * Self.inset - 6) / 2
+  }
+
+  private func button(_ title: String, command: SearchCommand, tint: Color, fill: Double)
+    -> some View
+  {
     Button {
       onCommand(command)
     } label: {
-      HStack(spacing: 6) {
-        Text(title).foregroundStyle(tint)
-        Keycap(key)
-      }
-      .font(.system(size: Metrics.confirmationButtonFontSize, weight: .medium))
-      .frame(maxWidth: .infinity, minHeight: 36)
-      .background(tint.opacity(fill), in: RoundedRectangle(cornerRadius: 10))
-      .contentShape(RoundedRectangle(cornerRadius: 10))
+      Text(title)
+        .foregroundStyle(tint)
+        .font(.system(size: Metrics.confirmationButtonFontSize))
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, minHeight: 32)
+        .background(tint.opacity(fill), in: Capsule())
+        .contentShape(Capsule())
     }
     .buttonStyle(.plain)
   }

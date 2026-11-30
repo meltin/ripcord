@@ -87,7 +87,7 @@ enum Metrics {
   /// A confirmation's title, as before Empty Trash.
   static let confirmationTitleFontSize: CGFloat = 15
   /// A confirmation's message.
-  static let confirmationMessageFontSize: CGFloat = 13
+  static let confirmationMessageFontSize: CGFloat = 12
   /// A confirmation's buttons.
   static let confirmationButtonFontSize: CGFloat = 13
   /// Set Hotkey…'s caption and its problem line.
