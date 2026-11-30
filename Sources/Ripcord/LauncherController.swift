@@ -183,6 +183,9 @@ final class LauncherModel {
   var query = ""
   var sections: [SearchSection] = []
   var selection = 0
+  /// Bumped as the panel starts over, so the list goes back to its top even when the first row
+  /// was already selected and a wheel had scrolled it down.
+  var startOverRequest = 0
   var menu: OpenMenu?
   /// A question asked over the panel before something that can't be undone.
   var confirmation: Confirmation?
@@ -685,6 +688,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       model.emojiCategory = nil
       model.mode = mode
       update("")
+      model.startOverRequest += 1
     }
     isPlacing = true
     panel.setFrameTopLeftPoint(savedTopLeft() ?? defaultTopLeft())

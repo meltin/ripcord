@@ -232,10 +232,24 @@ struct SearchView: View {
     return min(ceil(width) + 4, 320)
   }
 
+  private static let listTop = "list-top"
+
+  /// Scrolls the selected row into view; the first row scrolls to the very top, so the header
+  /// over it shows too, as Raycast's Favorites does.
+  private func reveal(_ proxy: ScrollViewProxy) {
+    guard let selectedID else { return }
+    if selectedID == model.sections.first?.results.first?.id {
+      proxy.scrollTo(Self.listTop, anchor: .top)
+    } else {
+      proxy.scrollTo(selectedID)
+    }
+  }
+
   private var resultList: some View {
     ScrollViewReader { proxy in
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
+          Color.clear.frame(height: 0).id(Self.listTop)
           ForEach(model.sections) { section in
             if !section.title.isEmpty {
               Text(section.title)
@@ -262,13 +276,12 @@ struct SearchView: View {
         .padding(.bottom, LauncherController.footerHeight)
       }
       .scrollIndicators(.never)
-      .onChange(of: model.selection) {
-        if let selectedID { proxy.scrollTo(selectedID) }
-      }
+      .onChange(of: model.selection) { reveal(proxy) }
       // The rebuilt list may not keep its scroll, and the selection didn't change to say so.
-      .onChange(of: model.settingsVersion) {
-        if let selectedID { proxy.scrollTo(selectedID) }
-      }
+      .onChange(of: model.settingsVersion) { reveal(proxy) }
+      // New results under a selection that stayed on the first row.
+      .onChange(of: model.sections.first?.results.first?.id) { reveal(proxy) }
+      .onChange(of: model.startOverRequest) { proxy.scrollTo(Self.listTop, anchor: .top) }
     }
   }
 }
