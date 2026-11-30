@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Pinned, so the image moving its default Xcode can't change a result unnoticed. The app
+      # needs the macOS 26 SDK (Xcode 26 or later).
+      - run: sudo xcode-select -s /Applications/Xcode_26.6.app
+
+      - run: swift build
+
+      # The debug build's latency limit already flakes on a busy Mac; the release step below
+      # measures what users run. scoresAsBefore, in the same suite, still runs here.
+      - run: swift test --skip answersAKeystrokeQuickly
+
+      # Per-keystroke search p95 in a release build. 1 ms holds on a Mac at rest (0.68 ms); a
+      # shared runner is slower and noisier, so CI holds it to dupin's 3 ms and prints the p95.
+      - name: Search latency (release)
+        env:
+          RIPCORD_SEARCH_P95_LIMIT_MS: "3"
+        run: swift test -c release -Xswiftc -enable-testing --filter SearchLatencyTests
+
+      - run: swift format lint --strict -r Sources Tests
