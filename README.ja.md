@@ -14,12 +14,12 @@
   <tr>
     <td><img src="./docs/icons/applications.svg" width="24" height="24" alt=""></td>
     <td><b>Applications</b></td>
-    <td>アプリを日本語名でも英語名でも開く。エイリアスとホットキーも付けられる。</td>
+    <td>アプリを日本語名でも英語名でも開く。エイリアスとホットキーも付けられ、よく開くものほど上に出る。</td>
   </tr>
   <tr>
     <td><img src="./docs/icons/search-files.svg" width="24" height="24" alt=""></td>
     <td><b>Search Files</b></td>
-    <td>ホームフォルダのファイルを名前で探す。<code>f report</code> のようにエイリアスのあとに名前を打っても探せる。</td>
+    <td>空の検索欄で Space を押すとファイルを名前で、<code>in</code> と Space で中の文字で探せる。</td>
   </tr>
   <tr>
     <td><img src="./docs/icons/quicklinks.svg" width="24" height="24" alt=""></td>
