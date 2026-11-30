@@ -347,7 +347,7 @@ final class LauncherPanel: NSPanel {
 final class LauncherController: NSObject, NSWindowDelegate {
   static let size = NSSize(width: 750, height: 474)
   static let fieldHeight: CGFloat = 56
-  static let rowHeight: CGFloat = 40
+  static let rowHeight: CGFloat = 38
   static let footerHeight: CGFloat = 48
   private static let positionKey = "panelTopLeft"
 
