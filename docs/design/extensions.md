@@ -207,3 +207,8 @@ does. Until then both exist and the built-in wins.
 - How are first-party extensions installed: bundled with the app and on by default, or installed on
   first run?
 - Is per-extension sandboxing worth doing before anyone else publishes extensions?
+- Which commands may `privileged:<command>` name? A rule is needed before a third-party repository
+  can ask for one, or a sudoers rule becomes an open door.
+- Where do Emoji & Symbols, Pick Date and Script Commands go? This draft puts them in neither list.
+- The spawn times above were measured with Python's `subprocess`, not through Ripcord's
+  `ScriptRunner`; measure there before setting timeouts.
