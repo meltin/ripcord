@@ -9,6 +9,8 @@ struct SearchView: View {
 
   private var selectedID: String? { model.selected?.id }
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// Read once: a new image would load the file again as each open draws the bar (#220).
+  private static let logo = Bundle.main.image(forResource: "MenuBarIcon")
 
   var body: some View {
     VStack(spacing: 0) {
@@ -35,7 +37,7 @@ struct SearchView: View {
               .frame(width: 28, height: 28)
           }
           .accessibilityLabel("Back")
-        } else if let logo = Bundle.main.image(forResource: "MenuBarIcon") {
+        } else if let logo = Self.logo {
           Image(nsImage: logo).renderingMode(.template).foregroundStyle(.secondary)
             .transition(.opacity)
         }

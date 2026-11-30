@@ -721,7 +721,8 @@ public enum Search {
     for query: String, apps: [AppEntry], quicklinks: [Quicklink],
     items: [String: ItemSettings] = [:], favorites: [String] = [],
     drafts: SavedDrafts = SavedDrafts(), scripts: [ScriptCommand] = [],
-    lidAwake: LidAwakeStatus? = nil, runningKeys: Set<String> = [], ranking: Ranking = Ranking()
+    lidAwake: LidAwakeStatus? = nil, runningKeys: Set<String> = [], ranking: Ranking = Ranking(),
+    now: Date = .now
   ) -> [SearchSection] {
     let links = quicklinks.filter(\.isEnabled)
     let trimmed = query.trimmingCharacters(in: .whitespaces)
@@ -776,7 +777,7 @@ public enum Search {
     let shown = shownFavorites(favorites, among: Set(byKey.keys))
     let favored = shown.compactMap { byKey[$0] }
     // Raycast's five, from what's listed (on) and not a favorite already.
-    let suggested = ranking.top(5, among: Set(byKey.keys).subtracting(shown))
+    let suggested = ranking.top(5, among: Set(byKey.keys).subtracting(shown), now: now)
     let decorate = { (result: SearchResult) in
       withFavoriteActions(result, favorites: shown, ranking: ranking)
     }
@@ -797,7 +798,7 @@ public enum Search {
       $0.title.localizedStandardCompare($1.title) == .orderedAscending
     }
     // On, Lid Awake stays at the top with the way to turn it off.
-    return [lidAwakeSection(lidAwake), draftSection(drafts)].compactMap { $0 }
+    return [lidAwakeSection(lidAwake, now: now), draftSection(drafts)].compactMap { $0 }
       + [
         SearchSection(title: "Favorites", results: favored.map(decorate)),
         SearchSection(
