@@ -73,4 +73,33 @@ struct SnippetExpansionTests {
     #expect(text.contains("\"enabled\":false") && text.contains("\"withinWords\":true"))
     #expect(try JSONDecoder().decode(SnippetExpansion.self, from: data).isEnabled == false)
   }
+
+  @Test func readsTheFineTuningSettingsAndFallsBackOnUnknownValues() throws {
+    let defaults = SnippetExpansion()
+    #expect(defaults.injectionDelay == .none && defaults.responseTime == .default)
+    #expect(!defaults.completionSound && defaults.overridesSystemSnippets)
+    let data = Data(
+      #"{"injectionDelay":"extraLong","responseTime":"later","completionSound":true,"overrideSystemSnippets":false}"#
+        .utf8)
+    let expansion = try JSONDecoder().decode(SnippetExpansion.self, from: data)
+    #expect(expansion.injectionDelay == .extraLong && expansion.responseTime == .default)
+    #expect(expansion.completionSound && !expansion.overridesSystemSnippets)
+  }
+
+  @Test func timingsKeepTodaysDefaultAndGrowWithTheSetting() {
+    #expect(SnippetExpansion.InjectionDelay.none.seconds == 0)
+    let delays = SnippetExpansion.InjectionDelay.allCases.map(\.seconds)
+    #expect(delays == delays.sorted() && Set(delays).count == delays.count)
+    #expect(SnippetExpansion.ResponseTime.default.timing == (0, 0.5))
+    let restores = SnippetExpansion.ResponseTime.allCases.map(\.timing.restoreAfter)
+    #expect(restores == restores.sorted() && Set(restores).count == restores.count)
+  }
+
+  @Test func skipsKeywordsMacOSAlsoReplacesUnlessOverriding() {
+    let keywords = [";addr", "omw"]
+    #expect(
+      SnippetExpansion(overridesSystemSnippets: false).keywords(keywords, systemShortcuts: ["omw"])
+        == [";addr"])
+    #expect(SnippetExpansion().keywords(keywords, systemShortcuts: ["omw"]) == keywords)
+  }
 }

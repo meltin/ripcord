@@ -27,7 +27,8 @@ the settings window opens. The settings window writes every change back to it.
   "snippetExpansion": {
     "enabled": true, "mode": "immediately", "withinWords": false,
     "disabledApps": ["com.1password.1password", "com.apple.keychainaccess"],
-    "showDeleteWarning": true
+    "showDeleteWarning": true, "injectionDelay": "none", "responseTime": "default",
+    "completionSound": false, "overrideSystemSnippets": true
   },
   "dummyTextLanguage": "ja",
   "datePicker": { "format": "yyyy/MM/dd(E)", "primaryAction": "paste", "separator": ", ",
@@ -87,6 +88,12 @@ bundle ID) and Ripcord's commands; a Quicklink keeps its own `hotkey` and `disab
 
 `snippetExpansion` sets keyword expansion, as Settings › Snippets does: `mode` is `immediately`,
 `afterDelimiterKeeping` or `afterDelimiterDiscarding`, and `disabledApps` lists bundle IDs.
+`injectionDelay` is `none`, `short`, `regular`, `long` or `extraLong` (0, 0.1, 0.25, 0.5 and 1
+second), and a key typed in that time leaves the keyword as typed. `responseTime` is `instant`,
+`quick`, `default`, `delayed` or `extended`: how long the expansion stays on the clipboard (0.25 to
+2 seconds; `default` is 0.5), and for the last two a pause of 0.05 or 0.15 seconds before pasting. `completionSound` plays a sound after each expansion.
+`overrideSystemSnippets` off leaves keywords that are also macOS text replacements to macOS; on,
+Ripcord expands them too (the default, as before), which in the After Delimiter modes can insert twice.
 
 `cycleHalves` (on by default) makes a half used again on the same window go ½ → ⅔ → ⅓ and back
 to ½, as Raycast's Cycling setting; Settings › Window Management turns it off. `windowGap` and

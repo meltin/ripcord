@@ -130,7 +130,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     settings.model.onSetEmojiSkinTone = { [weak self] in self?.launcher.setEmojiSkinTone($0) }
     launcher.onBackdropError = { [weak self] in self?.settings.model.backdropError = $0 }
     startControl()
-    snippetExpander.onExpand = { [weak self] in self?.launcher.pasteExpansion($0, trailing: $1) }
+    snippetExpander.onExpand = { [weak self] in
+      self?.launcher.pasteExpansion($0, trailing: $1, timing: $2)
+    }
+    snippetExpander.expandsInPanel = { [weak self] in self?.launcher.expandsSnippets ?? false }
     launcher.onNotes = { [weak self] in self?.notes.handle($0) }
     notes.onBrowse = { [weak self] in self?.launcher.perform(.run(.searchNotes)) }
     notes.onSettings = { [weak self] in self?.settings.show(configuring: "command:ripcord-notes") }

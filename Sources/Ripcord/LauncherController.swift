@@ -3223,10 +3223,22 @@ final class LauncherController: NSObject, NSWindowDelegate {
     if !written { NSSound.beep() }
   }
 
+  /// Whether a snippet keyword typed in the panel expands: not in Search Snippets or the
+  /// snippet form, where a keyword is typed to find or set one, nor while an alias or hotkey is
+  /// being set or a menu takes the typing.
+  var expandsSnippets: Bool {
+    model.mode != .snippets && model.mode != .snippetForm && model.configureEditor == nil
+      && model.menu == nil && model.argumentMenu == nil
+  }
+
   /// A snippet whose keyword was typed in another app, pasted there in the keyword's place;
   /// `trailing` is the delimiter kept after it.
-  func pasteExpansion(_ text: String, trailing: String) {
-    clipboard.pasteSnippet(text, trailing: trailing)
+  func pasteExpansion(
+    _ text: String, trailing: String, timing: SnippetExpansion.ResponseTime
+  ) {
+    clipboard.pasteSnippet(
+      text, trailing: trailing, after: timing.timing.beforePaste,
+      restoringAfter: timing.timing.restoreAfter)
   }
 
   /// `ripcord pick`'s lines, and the command waiting for one of them.

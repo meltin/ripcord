@@ -178,6 +178,8 @@ macOS が用意していない手段で回避するより、そのままにし�
 
 - Notes: Ripcord Notes と、Raycast Notes のようにアプリを前に出さないほかのフローティングウインドウを両方開いていると、もう一方をクリックしてもキー入力が Ripcord Notes に残ることがあります（[#73](https://github.com/meltin/ripcord/issues/73)）。普通のアプリをクリックすれば移ります。
 - Quicklinks: ホットキーで `{query}` に入る選択テキストは、アクセシビリティで選択範囲を伝えるアプリからだけ取れます。ほかのアプリでは空のままにします。⌘C でコピーするとクリップボードの中身を置き換えてしまうためです。
+- Snippets: 日本語入力のかなモードで打ったキーワードは展開しません。キーは入力メソッドが変換する前に Ripcord に届き、確定した文字はアクセシビリティで読み返すしかなく、伝えないアプリもあります。推測で Backspace を送ると、変換中の文字を消してしまうおそれがあるためです（[#79](https://github.com/meltin/ripcord/issues/79)）。
+- Snippets: Override System Snippets は macOS 自身のテキスト置換を止められず、ぶつかるキーワードを飛ばさなくなるだけです。After Delimiter のモードでは両方が入ることがあります。
 - System Actions: Raycast にある Dismiss Notifications はありません。macOS には通知センターをアプリから消す方法がなく、アクセシビリティでボタンを押すしかありませんが、macOS が変わると壊れるためです（[#30](https://github.com/meltin/ripcord/issues/30)）。
 
 ## ライセンス
