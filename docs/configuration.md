@@ -89,7 +89,7 @@ bundle ID) and Ripcord's commands; a Quicklink keeps its own `hotkey` and `disab
 `snippetExpansion` sets keyword expansion, as Settings › Snippets does: `mode` is `immediately`,
 `afterDelimiterKeeping` or `afterDelimiterDiscarding`, and `disabledApps` lists bundle IDs.
 `injectionDelay` is `none`, `short`, `regular`, `long` or `extraLong` (0, 0.1, 0.25, 0.5 and 1
-second), and a key typed in that time leaves the keyword as typed. `responseTime` is `instant`,
+second), and a key typed in that time leaves the keyword as typed; it applies in `immediately` mode only, where no delimiter says the word has ended. `responseTime` is `instant`,
 `quick`, `default`, `delayed` or `extended`: how long the expansion stays on the clipboard (0.25 to
 2 seconds; `default` is 0.5), and for the last two a pause of 0.05 or 0.15 seconds before pasting. `completionSound` plays a sound after each expansion.
 `overrideSystemSnippets` off leaves keywords that are also macOS text replacements to macOS; on,

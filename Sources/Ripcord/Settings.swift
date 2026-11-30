@@ -664,7 +664,7 @@ private enum SettingText {
   static let injectionDelay = SettingsSearch.Item(
     title: "Injection Delay",
     detail:
-      "Wait before expanding, so a word that contains a keyword can be typed, and slow apps keep up."
+      "In Immediately mode, wait before expanding, so a word that contains a keyword can be typed, and slow apps keep up."
   )
   static let responseTime = SettingsSearch.Item(
     title: "Response Time",

@@ -252,6 +252,7 @@ final class ClipboardMonitor {
     guard write(expansion.text + trailing, transient: true, concealed: concealed) else {
       return NSSound.beep()
     }
+    let written = pasteboard.changeCount
     pendingRestore = saved
     restoreRequest += 1
     let request = restoreRequest
@@ -273,6 +274,8 @@ final class ClipboardMonitor {
         // A later paste puts it back instead.
         guard request == restoreRequest else { return }
         pendingRestore = nil
+        // Copied over meanwhile, which Response Time's longer waits make likelier: keep that.
+        guard pasteboard.changeCount == written else { return }
         restore(saved)
       }
     }

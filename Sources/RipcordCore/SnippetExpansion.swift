@@ -142,9 +142,10 @@ public struct SnippetExpansion: Codable, Equatable, Sendable {
       ?? InjectionDelay.none
     responseTime =
       (try? container.decodeIfPresent(ResponseTime.self, forKey: .responseTime)) ?? .default
-    completionSound = try container.decodeIfPresent(Bool.self, forKey: .completionSound) ?? false
+    completionSound =
+      (try? container.decodeIfPresent(Bool.self, forKey: .completionSound)) ?? false
     overridesSystemSnippets =
-      try container.decodeIfPresent(Bool.self, forKey: .overridesSystemSnippets) ?? true
+      (try? container.decodeIfPresent(Bool.self, forKey: .overridesSystemSnippets)) ?? true
   }
 }
 
@@ -183,13 +184,19 @@ public struct KeywordMatcher: Sendable {
         keyword: keyword, deleting: keyword.count + 1,
         trailing: mode == .afterDelimiterKeeping ? String(character) : "")
     }
-    typed.append(character)
-    if typed.count > Self.limit { typed.removeFirst(typed.count - Self.limit) }
+    keep(character)
     guard mode == .immediately, let keyword = matching(keywords, withinWords: withinWords) else {
       return nil
     }
     reset()
     return Match(keyword: keyword, deleting: keyword.count, trailing: "")
+  }
+
+  /// Takes a character as typed, without matching: what a match put off by Injection Delay
+  /// leaves, so typing on past the keyword still sees it.
+  public mutating func keep(_ character: Character) {
+    typed.append(character)
+    if typed.count > Self.limit { typed.removeFirst(typed.count - Self.limit) }
   }
 
   public mutating func deleteBackward() {

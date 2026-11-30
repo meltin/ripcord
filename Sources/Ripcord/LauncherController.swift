@@ -3225,10 +3225,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
 
   /// Whether a snippet keyword typed in the panel expands: not in Search Snippets or the
   /// snippet form, where a keyword is typed to find or set one, nor while an alias or hotkey is
-  /// being set or a menu takes the typing.
+  /// being set, a menu or dropdown takes the typing, or a confirmation is up.
   var expandsSnippets: Bool {
     model.mode != .snippets && model.mode != .snippetForm && model.configureEditor == nil
-      && model.menu == nil && model.argumentMenu == nil
+      && model.menu == nil && model.argumentMenu == nil && model.confirmation == nil
+      && model.argumentDropdown == nil
   }
 
   /// A snippet whose keyword was typed in another app, pasted there in the keyword's place;

@@ -102,4 +102,21 @@ struct SnippetExpansionTests {
         == [";addr"])
     #expect(SnippetExpansion().keywords(keywords, systemShortcuts: ["omw"]) == keywords)
   }
+
+  @Test func aMatchPutOffKeepsWhatWasTypedForALongerKeyword() {
+    let keywords = [";addr", ";address"]
+    var matcher = KeywordMatcher()
+    func type(_ text: String) -> String? {
+      text.compactMap {
+        matcher.type($0, keywords: keywords, mode: .immediately, withinWords: false)?.keyword
+      }.last
+    }
+    #expect(type(";add") == nil)
+    let before = matcher
+    #expect(type("r") == ";addr")
+    // Injection Delay: kept as typed, then typing goes on.
+    matcher = before
+    matcher.keep("r")
+    #expect(type("ess") == ";address")
+  }
 }

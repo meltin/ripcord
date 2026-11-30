@@ -21,7 +21,7 @@ final class SnippetExpander {
   private var matcher = KeywordMatcher()
   private var monitors: [Any] = []
   private var appObserver: NSObjectProtocol?
-  private var windowObserver: NSObjectProtocol?
+  private var windowObservers: [NSObjectProtocol] = []
   /// macOS's text replacement shortcuts, read again whenever another app comes forward.
   private var systemShortcuts: Set<String> = []
   /// A match waiting out Injection Delay; any key or click cancels it.
@@ -32,7 +32,7 @@ final class SnippetExpander {
   func apply(_ config: Config) {
     settings = config.snippetExpansion
     snippets = config.snippets.filter { $0.keyword?.isEmpty == false }
-    systemShortcuts = Self.readSystemShortcuts()
+    readSystemShortcuts()
     cancel()
     let wanted = settings.isEnabled && !snippets.isEmpty
     if wanted, monitors.isEmpty {
@@ -67,13 +67,16 @@ final class SnippetExpander {
       MainActor.assumeIsolated {
         self?.cancel()
         // Text replacements edited in System Settings count once the user moves on from it.
-        self?.systemShortcuts = Self.readSystemShortcuts()
+        self?.readSystemShortcuts()
       }
     }
-    windowObserver = NotificationCenter.default.addObserver(
-      forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated { self?.cancel() }
+    // A window of Ripcord's coming or going, as the panel hidden by its hotkey, which no key or
+    // click the monitors see marks.
+    windowObservers = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map {
+      NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) {
+        [weak self] _ in
+        MainActor.assumeIsolated { self?.cancel() }
+      }
     }
   }
 
@@ -81,9 +84,9 @@ final class SnippetExpander {
     monitors.forEach(NSEvent.removeMonitor)
     monitors = []
     appObserver.map(NSWorkspace.shared.notificationCenter.removeObserver)
-    windowObserver.map(NotificationCenter.default.removeObserver)
+    windowObservers.forEach(NotificationCenter.default.removeObserver)
     appObserver = nil
-    windowObserver = nil
+    windowObservers = []
     cancel()
   }
 
@@ -125,19 +128,29 @@ final class SnippetExpander {
     let keywords = settings.keywords(
       snippets.compactMap(\.keyword), systemShortcuts: systemShortcuts)
     for character in characters {
+      let before = matcher
       guard
         let match = matcher.type(
           character, keywords: keywords, mode: settings.mode,
           withinWords: settings.expandsWithinWords),
         let snippet = snippets.first(where: { $0.keyword == match.keyword })
       else { continue }
-      let delay = settings.injectionDelay.seconds
+      // Only as a keyword is typed: in the After Delimiter modes the delimiter already said the
+      // word ended, and the next word's first key would cancel it.
+      let delay = settings.mode == .immediately ? settings.injectionDelay.seconds : 0
       guard delay > 0 else { return expand(snippet, taking: match) }
+      // Kept as typed until it expands, so typing on into a longer word or keyword still sees it.
+      matcher = before
+      matcher.keep(character)
+      let window = inRipcord ? event.window : nil
       pending = Task { [weak self] in
         try? await Task.sleep(for: .seconds(delay))
-        guard !Task.isCancelled else { return }
-        self?.pending = nil
-        self?.expand(snippet, taking: match)
+        guard !Task.isCancelled, let self else { return }
+        pending = nil
+        // Still where the keyword was typed: focus can move without a key or click.
+        guard isStillTyping(in: app, window: window) else { return matcher.reset() }
+        matcher.reset()
+        expand(snippet, taking: match)
       }
       return
     }
@@ -161,9 +174,21 @@ final class SnippetExpander {
     if settings.completionSound { NSSound(named: "Tink")?.play() }
   }
 
-  /// The shortcuts in System Settings › Keyboard › Text Replacements.
-  private static func readSystemShortcuts() -> Set<String> {
-    Set(NSSpellChecker.shared.userReplacementsDictionary.keys)
+  /// Whether what `handle` checked still holds when a delayed match expands.
+  private func isStillTyping(in app: String, window: NSWindow?) -> Bool {
+    guard !IsSecureEventInputEnabled(), Self.isTypingASCII else { return false }
+    guard let window else {
+      return NSWorkspace.shared.frontmostApplication?.bundleIdentifier == app
+    }
+    return window.isKeyWindow && (window is NotesPanel || expandsInPanel())
+  }
+
+  /// The shortcuts in System Settings › Keyboard › Text Replacements, read only while they're
+  /// skipped: the spell checker's first use connects to its service.
+  private func readSystemShortcuts() {
+    systemShortcuts =
+      settings.overridesSystemSnippets
+      ? [] : Set(NSSpellChecker.shared.userReplacementsDictionary.keys)
   }
 
   /// Whether keys type what they say: an English layout, or an input method in its ASCII mode,
