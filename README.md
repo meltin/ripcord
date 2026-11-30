@@ -15,12 +15,12 @@ them made to work as Raycast's do:
   <tr>
     <td><img src="./docs/icons/applications.svg" width="24" height="24" alt=""></td>
     <td><b>Applications</b></td>
-    <td>Open apps by their localized or file name, with aliases and hotkeys.</td>
+    <td>Open apps by their localized or file name, with aliases and hotkeys; what you open often comes first.</td>
   </tr>
   <tr>
     <td><img src="./docs/icons/search-files.svg" width="24" height="24" alt=""></td>
     <td><b>Search Files</b></td>
-    <td>Find files in your home folder by name, as in <code>f report</code>.</td>
+    <td>Find files by name with Space on the empty panel, or by the words inside them with <code>in</code> and Space.</td>
   </tr>
   <tr>
     <td><img src="./docs/icons/quicklinks.svg" width="24" height="24" alt=""></td>
