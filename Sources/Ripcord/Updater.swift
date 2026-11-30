@@ -30,11 +30,9 @@ final class Updater: NSObject {
 
   func checkForUpdates() {
     guard let controller else {
-      let alert = NSAlert()
-      alert.messageText = "Nix keeps this copy of Ripcord up to date."
-      alert.informativeText = "Update it the way you installed it, with Nix."
-      NSApp.activate()
-      alert.runModal()
+      ModalAlert.run(
+        title: "Nix keeps this copy of Ripcord up to date.",
+        message: "Update it the way you installed it, with Nix.")
       return
     }
     // An accessory app's windows come forward only once it's active.

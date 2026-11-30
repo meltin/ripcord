@@ -646,16 +646,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   private func showMessage(_ message: String) {
-    let alert = NSAlert()
-    alert.messageText = message
-    alert.runModal()
+    ModalAlert.run(title: message)
   }
 
   private func showError(_ message: String) {
-    NSApp.activate()
-    let alert = NSAlert()
-    alert.messageText = "Ripcord"
-    alert.informativeText = message
-    alert.runModal()
+    ModalAlert.run(title: "Ripcord", message: message)
   }
 }
