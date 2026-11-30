@@ -511,6 +511,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// What's opened from the root search, for its Suggestions.
   private var rankingStore = RankingStore(
     fileURL: URL.applicationSupportDirectory.appending(path: "Ripcord/ranking.json"))
+  /// The root search with nothing typed, kept while nothing it lists from changes.
+  private var rootSearch = Search.RootCache()
   /// Forms left unfinished, listed under Drafts in the root search.
   private var draftStore = DraftStore(
     fileURL: URL.applicationSupportDirectory.appending(path: "Ripcord/drafts.json"))
@@ -781,6 +783,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // A recording left running would keep every hotkey unregistered.
     closeEditor(backToMenu: false)
     panel.orderOut(nil)
+    // Out of sight, ahead of the next open, which would otherwise ask each app again.
+    runningApps.reload()
     openedForQuestion = false
     model.menu = nil
     model.confirmation = nil
@@ -933,11 +937,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // No rows behind the form, so ⌘K and row shortcuts have nothing to act on.
     if model.mode.isForm || model.mode == .scriptOutput { return [] }
     // Menu bar apps too, as Raycast offers them Quit; not Ripcord, which Restart would wait inside.
-    let runningKeys = Set(runningApps.apps.compactMap { $0.bundleIdentifier ?? $0.bundleURL?.path })
-    return Search.sections(
+    return rootSearch.sections(
       for: query, apps: apps, quicklinks: quicklinks, items: items,
       favorites: favorites, drafts: draftStore.drafts, scripts: scripts, lidAwake: lidAwakeStatus,
-      runningKeys: runningKeys, ranking: rankingStore.ranking)
+      runningKeys: runningApps.keys, ranking: rankingStore.ranking)
   }
 
   private func handle(_ command: SearchCommand) {
@@ -1307,12 +1310,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// time, and Caffeinate While's menu of the apps running now, the one you were in first.
   private func refreshCoffeeArguments() {
     let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-    let apps = runningApps.apps.filter { $0.activationPolicy == .regular }
-      .compactMap { app in
-        app.bundleIdentifier.map { (title: app.localizedName ?? $0, value: $0) }
-      }
-      .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-      .sorted { $0.value == front && $1.value != front }
+    let apps = runningApps.regular.sorted { $0.value == front && $1.value != front }
     for (command, arguments) in Coffee.arguments(runningApps: apps) {
       model.scriptArguments[command.settingsKey] = arguments
     }
