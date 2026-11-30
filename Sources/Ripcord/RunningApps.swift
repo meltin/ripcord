@@ -13,6 +13,8 @@ final class RunningApps {
   /// The apps in the Dock, (name, bundle ID), by name: Caffeinate While's menu.
   private(set) var regular: [(title: String, value: String)] = []
   private var observation: NSKeyValueObservation?
+  private var notifications: [NSObjectProtocol] = []
+  private var reloadQueued = false
 
   init() {
     // KVO, unlike the launch and quit notifications, covers background apps and ones still
@@ -21,13 +23,31 @@ final class RunningApps {
       [weak self] _, _ in
       DispatchQueue.main.async { self?.reload() }
     }
+    // An app's name, bundle ID and Dock policy can arrive or change after the list does: once it
+    // finishes launching, or as it first opens a window and comes forward.
+    let center = NSWorkspace.shared.notificationCenter
+    notifications = [
+      NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didActivateApplicationNotification,
+    ].map { name in
+      center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { self?.reloadSoon() }
+      }
+    }
     reload()
   }
 
-  /// Also as the panel hides, for an app that changed its activation policy since it launched.
-  /// shortcut: a policy changed while the panel is hidden shows from the hide after the next
-  /// open; observe each app's activationPolicy if Caffeinate While's menu must follow it sooner.
-  func reload() {
+  /// After whatever the caller is doing, as hiding the panel before an app opens, which mustn't
+  /// wait on it; one reload for several asks.
+  func reloadSoon() {
+    guard !reloadQueued else { return }
+    reloadQueued = true
+    DispatchQueue.main.async { [weak self] in
+      self?.reloadQueued = false
+      self?.reload()
+    }
+  }
+
+  private func reload() {
     apps = NSWorkspace.shared.runningApplications.filter { $0 != .current }
     keys = Set(apps.compactMap { $0.bundleIdentifier ?? $0.bundleURL?.path })
     regular = apps.filter { $0.activationPolicy == .regular }

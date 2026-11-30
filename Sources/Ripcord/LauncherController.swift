@@ -784,7 +784,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     closeEditor(backToMenu: false)
     panel.orderOut(nil)
     // Out of sight, ahead of the next open, which would otherwise ask each app again.
-    runningApps.reload()
+    runningApps.reloadSoon()
     openedForQuestion = false
     model.menu = nil
     model.confirmation = nil
