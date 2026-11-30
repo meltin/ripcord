@@ -255,9 +255,10 @@ struct SearchView: View {
               Text(section.title)
                 .font(.system(size: Metrics.sectionFontSize, weight: .medium))
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 12)
-                .padding(.top, 10)
-                .padding(.bottom, 4)
+                // Over the rows' icons, as far from the row above and the row below as Raycast's.
+                .padding(.horizontal, 8)
+                .padding(.top, 12)
+                .padding(.bottom, 7)
             }
             ForEach(section.results) { result in
               ResultRow(
@@ -389,6 +390,8 @@ private struct ResultRow: View {
   var body: some View {
     HStack(spacing: 12) {
       ResultIcon(result: result)
+        .scaleEffect(Metrics.rowIconSize / 24)
+        .frame(width: Metrics.rowIconSize, height: Metrics.rowIconSize)
       // Ahead of a long path on the right, which shrinks first.
       Text(result.title).font(.system(size: Metrics.rowTitleFontSize))
         .lineLimit(1).layoutPriority(1)
@@ -427,7 +430,7 @@ private struct ResultRow: View {
             result.kind == .draft ? AnyShapeStyle(Color.green) : AnyShapeStyle(.secondary))
       }
     }
-    .padding(.horizontal, 12)
+    .padding(.horizontal, 8)
     .frame(height: LauncherController.rowHeight)
     .background(
       // 0.12 darkens the background as much as Raycast's selected row does.

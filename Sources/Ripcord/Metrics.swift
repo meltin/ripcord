@@ -39,13 +39,15 @@ enum Metrics {
   static let cardRowRadius: CGFloat = 8
 
   // Text in the panel, by what it is. Two roles at the same size stay two names, so one can
-  // change without the other.
+  // change without the other. Rows and section headers as Raycast's at Interface Size small.
   /// A row's title.
-  static let rowTitleFontSize: CGFloat = 14
+  static let rowTitleFontSize: CGFloat = 13.5
   /// A row's subtitle after its title.
-  static let rowSubtitleFontSize: CGFloat = 14
+  static let rowSubtitleFontSize: CGFloat = 13.5
   /// A row's kind on the right (Command, Application).
-  static let rowKindFontSize: CGFloat = 13
+  static let rowKindFontSize: CGFloat = 13.5
+  /// A row's icon, drawn at 24 and scaled.
+  static let rowIconSize: CGFloat = 22
   /// A repository's path on the right of its row.
   static let rowPathFontSize: CGFloat = 13
   /// A snippet's keyword in its row.
@@ -53,7 +55,7 @@ enum Metrics {
   /// A snippet's tags in its row.
   static let rowTagFontSize: CGFloat = 12
   /// A list's section header, and the emoji grid's.
-  static let sectionFontSize: CGFloat = 12
+  static let sectionFontSize: CGFloat = 11
   /// An emoji a Script Command uses as its icon.
   static let iconEmojiFontSize: CGFloat = 17
   /// An emoji in the emoji grid.
