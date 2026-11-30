@@ -29,7 +29,10 @@ final class RunningApps {
     notifications = [
       NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didActivateApplicationNotification,
     ].map { name in
-      center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+      center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+        // Not for Ripcord itself, which comes forward with every panel open.
+        let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        guard app != .current else { return }
         MainActor.assumeIsolated { self?.reloadSoon() }
       }
     }
