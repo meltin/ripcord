@@ -981,6 +981,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
         return
       case .submit:
         guard menu.shown.indices.contains(menu.selection) else { return NSSound.beep() }
+        rank(fromMenu: menu.shown[menu.selection].action)
         return perform(menu.shown[menu.selection].action)
       case .cancel:
         // Esc clears what's typed first, then closes, as Raycast's does.
@@ -1024,7 +1025,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
         flags.contains($0.0)
       }.map(\.1).joined()
       let action = held.isEmpty ? nil : selected.actions.first { $0.shortcut == held + "↵" }
-      if action == nil { rank(selected) }
+      // ⌥↵ and ⇧↵ run the row another way: a use too.
+      rank(selected)
       perform(action?.action ?? selected.action)
     case .cancel:
       if let list = model.returnsTo, model.mode.isForm {
@@ -1073,6 +1075,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       update(model.query)
     case .runMenuItem(let index):
       if let items = model.menu?.shown, items.indices.contains(index) {
+        rank(fromMenu: items[index].action)
         perform(items[index].action)
       }
     case .selectMenuItem(let index): model.menu?.selection = index
@@ -1736,9 +1739,29 @@ final class LauncherController: NSObject, NSWindowDelegate {
     return true
   }
 
-  /// A row opened from the root search, by Return or a click, as Raycast ranks its Suggestions.
-  private func rank(_ row: SearchResult) {
+  /// A row opened from the root search, by Return (⌥↵ and ⇧↵ too), a click, or its ⌘K action or
+  /// shortcut that runs it (`running`; nil for the row's own), with what was typed, as Raycast
+  /// ranks it. Not Show in Finder, the copies, Configure, favorites, Reset Ranking, Disable or
+  /// the app's Quit: those don't open the item.
+  private func rank(_ row: SearchResult, running action: SearchResult.Action? = nil) {
     guard model.mode == .root, let key = row.rankingKey else { return }
+    let action = action ?? row.action
+    // Copy Dummy Text runs Dummy Text, copying instead of pasting.
+    guard action == row.action || action == .copyDummyText else { return }
+    // A typed Quicklink's or a fallback's query is what it searches for, not a name it was
+    // picked for: counted without it.
+    let query = row.itemKey == key ? model.query : ""
+    editRanking { $0.record(key, query: query) }
+  }
+
+  /// The selected row's ⌘K action, when it opens the row; not the root ⌘K's.
+  private func rank(fromMenu action: SearchResult.Action) {
+    guard model.menu?.isRoot == false, let selected = model.selected else { return }
+    rank(selected, running: action)
+  }
+
+  /// An item's hotkey opened it: a use, with no query.
+  func recordUse(of key: String) {
     editRanking { $0.record(key) }
   }
 
@@ -1883,6 +1906,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       (model.selected?.actions ?? []) + BuiltinCommand.rootMenu
       + (model.mode == .snippets ? [create] : []) + (model.mode == .notes ? [createNote] : [])
     guard let match = candidates.first(where: { $0.shortcut == shortcut }) else { return false }
+    if let selected = model.selected { rank(selected, running: match.action) }
     perform(match.action)
     return true
   }

@@ -493,8 +493,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       {
         launcher.perform(.open(url))
       } else {
-        NSSound.beep()
+        return NSSound.beep()
       }
+      // A hotkey opening it is a use too, as Raycast counts it.
+      launcher.recordUse(of: key)
     case .quicklink(let index):
       guard config.quicklinks.indices.contains(index) else { return NSSound.beep() }
       let link = config.quicklinks[index]
@@ -504,6 +506,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ? SelectedText.inFrontApp() : nil
       guard let url = link.url(for: selected ?? "") else { return NSSound.beep() }
       launcher.perform(.open(url))
+      launcher.recordUse(of: link.rowID)
     }
   }
 
