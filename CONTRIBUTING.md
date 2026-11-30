@@ -31,7 +31,8 @@ These settled after side-by-side comparisons with Raycast; new UI should follow 
   appearance that nothing blends, so typed text turns gray and placeholders dark.
 - **Popovers and dropdowns**: give them `.presentationBackground(.regularMaterial)`. macOS 26's
   default Liquid Glass lets what's behind wash out the text, and `.thickMaterial` reads as opaque.
-- **Scroll bars**: put `.thinScroller()` on every `ScrollView` and `List`. It draws a thin thumb
+- **Scroll bars**: put `.thinScroller()` on every `ScrollView` and `List`, and use
+  `ThinScrollView` for an AppKit one, as the panel's result list is. It draws a thin thumb
   while scrolling. The system's own turns thick, in its own gutter, when scroll bars are set to
   always show.
 - **Nested corners**: a rounded row inside a rounded container gets the container's radius minus
