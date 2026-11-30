@@ -33,9 +33,9 @@ private struct ThinScroller: ViewModifier {
     hide?.cancel()
     hide = Task {
       // A pause first, so it doesn't blink between flicks of the wheel.
-      try? await Task.sleep(for: .seconds(0.8))
+      try? await Task.sleep(for: .seconds(0.4))
       guard !Task.isCancelled else { return }
-      withAnimation(.easeOut(duration: 0.4)) { isScrolling = false }
+      withAnimation(.easeOut(duration: 0.2)) { isScrolling = false }
     }
   }
 }
