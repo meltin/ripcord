@@ -490,6 +490,7 @@ private func temporaryDirectory() -> URL {
   @Test func typingFindsTheCommandButTheStartScreenStaysAsItWas() {
     let results = Search.results(for: "clipboard", apps: [], quicklinks: [])
     #expect(results.first?.action == .run(.clipboardHistory))
-    #expect(Search.sections(for: "", apps: [], quicklinks: []).isEmpty)
+    // Only the full list of commands, with no Suggestions from the typing.
+    #expect(Search.sections(for: "", apps: [], quicklinks: []).map(\.title) == ["Commands"])
   }
 }

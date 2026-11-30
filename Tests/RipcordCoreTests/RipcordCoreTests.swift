@@ -118,9 +118,16 @@ import Testing
     var ranking = Ranking()
     ranking.record(apps[0].settingsKey)
     let sections = Search.sections(for: "", apps: apps, quicklinks: links, ranking: ranking)
-    #expect(sections.map(\.title) == ["Suggestions", "Quicklinks"])
+    // Then every other command, and every other app, as Raycast lists them.
+    #expect(sections.map(\.title) == ["Suggestions", "Quicklinks", "Commands", "Applications"])
     #expect(sections[0].results.map(\.title) == ["Safari"])
-    #expect(Search.sections(for: " ", apps: apps, quicklinks: []).isEmpty)
+    #expect(sections[3].results.map(\.title) == ["システム設定"])
+    #expect(sections[2].results.contains { $0.action == .run(.clipboardHistory) })
+    // Nothing used and no Quicklinks still lists them, not an empty panel.
+    #expect(
+      Search.sections(for: " ", apps: apps, quicklinks: []).map(\.title) == [
+        "Commands", "Applications",
+      ])
   }
 
   @Test func runningAppGetsRaycastsQuitActions() throws {

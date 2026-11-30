@@ -20,7 +20,7 @@ import Testing
     #expect(rows[0].actions.map(\.title) == ["Open Draft", "Discard Draft"])
     #expect(rows[0].actions[1].shortcut == "⌃X")
     // No drafts, no section; a query doesn't list them.
-    #expect(Search.sections(for: "", apps: [], quicklinks: []).isEmpty)
+    #expect(!Search.sections(for: "", apps: [], quicklinks: []).contains { $0.title == "Drafts" })
     #expect(
       !Search.sections(for: "dear", apps: [], quicklinks: [], drafts: drafts)
         .contains { $0.title == "Drafts" })
