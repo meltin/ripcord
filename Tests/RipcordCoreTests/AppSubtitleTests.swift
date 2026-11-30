@@ -34,38 +34,17 @@ import Testing
     #expect(subtitles("siri", [siri, mine])[mine.url.path] == "~/Applications/Siri.app")
   }
 
-  @Test func namesTheTopFolderAndSkipsOneNamedLikeTheApp() {
-    let cloud = Self.app(
-      "/Applications/Utilities/Adobe Creative Cloud/ACC/Creative Cloud.app", "Creative Cloud")
-    #expect(subtitles("creative", [cloud])[cloud.url.path] == "Adobe Creative Cloud")
-    let photoshop = Self.app(
-      "/Applications/Adobe Photoshop 2026/Adobe Photoshop 2026.app", "Adobe Photoshop 2026")
-    #expect(subtitles("photoshop", [photoshop])[photoshop.url.path] == "")
-  }
-
-  @Test func showsTheFolderAnAppIsKeptIn() {
-    #expect(subtitles("settings", [floatype])[floatype.url.path] == "floatype")
+  @Test func showsTheFolderEveryAppIsIn() {
+    #expect(subtitles("settings", [floatype])[floatype.url.path] == "/Applications/floatype")
+    #expect(subtitles("safari", [safari])[safari.url.path] == "/Applications")
     let home = NSHomeDirectory()
     let tool = Self.app(home + "/Applications/Maker/Tool.app", "Tool")
-    #expect(subtitles("tool", [tool])[tool.url.path] == "Maker")
-    // The path wins: a second Settings is what the row must be told apart from.
+    #expect(subtitles("tool", [tool])[tool.url.path] == "~/Applications/Maker")
+    // The whole path wins: a second Settings is what the row must be told apart from.
     let macOS = Self.app("/System/Applications/Settings.app", "Settings")
     #expect(
       subtitles("settings", [floatype, macOS])[floatype.url.path]
         == "/Applications/floatype/Settings.app")
-  }
-
-  @Test(arguments: [
-    "/Applications/Safari.app", "/Applications/Utilities/Terminal.app",
-    "/System/Applications/Utilities/Terminal.app", "/Users/me/Downloads/Tool.app",
-    // Safari runs from here, and its path holds /System/Applications/ too.
-    "/System/Cryptexes/App/System/Applications/Safari.app",
-    // A running Simulator, inside Xcode's bundle.
-    "/Applications/Xcode.app/Contents/Developer/Applications/Simulator.app",
-  ])
-  func leavesAnOrdinaryAppWithout(path: String) {
-    #expect(
-      Search.subtitle(forAppAt: path, named: "Tool", shared: [], home: NSHomeDirectory()) == "")
   }
 
   @Test func findsAppsByNameAloneNotByWhatTheyShow() {
@@ -84,7 +63,8 @@ import Testing
         .first { $0.title == "Applications" })
     #expect(
       Set(applications.results.map(\.subtitle)) == [
-        "/System/Applications/Siri.app", "/System/Applications/Siri AI.app", "floatype",
+        "/System/Applications/Siri.app", "/System/Applications/Siri AI.app",
+        "/Applications/floatype",
       ])
     let running = Search.runningSections(
       for: "", running: [siri, siriAI, floatype], scanned: [])
@@ -98,6 +78,6 @@ import Testing
     let items = [siriAI.settingsKey: ItemSettings(disabled: true)]
     #expect(
       Search.results(for: "siri", apps: [siri, siriAI], quicklinks: [], items: items)
-        .first { $0.kind == .application }?.subtitle == "")
+        .first { $0.kind == .application }?.subtitle == "/System/Applications")
   }
 }
