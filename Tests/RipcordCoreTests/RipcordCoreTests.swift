@@ -92,9 +92,20 @@ import Testing
   }
 
   // Shift alone would steal a capital letter from every app.
-  @Test(arguments: ["space", "cmd+", "cmd+f1", "hyper+space", "", "shift+k", "shift+space"])
+  @Test(arguments: [
+    "space", "cmd+", "cmd+f1", "hyper+space", "", "shift+k", "shift+1", "shift+[", "shift+return",
+    "shift+left",
+  ])
   func rejects(spec: String) {
     #expect(Hotkey(spec) == nil)
+  }
+
+  // Space has no capital to steal, and Raycast takes ⇧Space.
+  @Test func takesShiftSpace() throws {
+    let hotkey = try #require(Hotkey("shift+space"))
+    #expect(hotkey.modifiers == UInt32(shiftKey))
+    #expect(hotkey.spec == "shift+space")
+    #expect(Hotkey(keyCode: UInt32(kVK_Space), modifiers: UInt32(shiftKey | alphaLock)) == hotkey)
   }
 
   @Test func recordsAKeyPressAsASpec() throws {

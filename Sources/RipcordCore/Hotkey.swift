@@ -8,7 +8,7 @@ public struct Hotkey: Equatable, Sendable {
 
   /// Nil unless `spec` is modifiers including ⌘, ⌥ or ⌃, then "space", "return", an arrow
   /// ("left", "right", "up", "down"), a letter, a digit or a symbol key such as "[" or "`"; or
-  /// one modifier twice.
+  /// "shift+space"; or one modifier twice.
   public init?(_ spec: String) {
     let parts = spec.lowercased().split(separator: "+").map {
       $0.trimmingCharacters(in: .whitespaces)
@@ -39,12 +39,15 @@ public struct Hotkey: Equatable, Sendable {
   /// No key on any keyboard has this code.
   private static let doubleTapKeyCode: UInt32 = 0xFFFF
 
-  /// A recorded key press; nil for keys a spec can't name or a press without ⌘, ⌥ or ⌃.
+  /// A recorded key press; nil for keys a spec can't name, or a press without ⌘, ⌥ or ⌃ but
+  /// ⇧Space.
   public init?(keyCode: UInt32, modifiers: UInt32) {
     let known = Self.ordered.map(\.flag).reduce(0, |)
-    // Shift alone would take a capital letter away from every app on the Mac.
+    // Shift alone would take a capital letter away from every app on the Mac; Space has none, and
+    // Raycast takes ⇧Space too.
     let required = UInt32(cmdKey | optionKey | controlKey)
-    guard Self.keyCodes.values.contains(keyCode), modifiers & required != 0,
+    let shiftSpace = keyCode == UInt32(kVK_Space) && modifiers & known == UInt32(shiftKey)
+    guard Self.keyCodes.values.contains(keyCode), modifiers & required != 0 || shiftSpace,
       // ⌘↵ saves in the panel's forms; taken globally it would never reach them.
       !(keyCode == UInt32(kVK_Return) && modifiers & known == UInt32(cmdKey))
     else { return nil }
