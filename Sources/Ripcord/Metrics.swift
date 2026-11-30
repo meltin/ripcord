@@ -16,6 +16,11 @@ enum Metrics {
   static let barSpacing: CGFloat = 8
   /// The command's icon before its fields, a little smaller than a row's.
   static let barIconSize: CGFloat = 22
+  /// The chip before the field in Search Files and Search in Files ("Files", "In files"), as
+  /// dupin's: as tall and round as the bar's other controls.
+  static let modeChipFontSize: CGFloat = 14
+  /// Between the chip's icon and its name.
+  static let modeChipSpacing: CGFloat = 6
   /// A list's filter dropdown at the search bar's end (All Types, All Tags, All Categories).
   static let filterFontSize: CGFloat = 13
 
