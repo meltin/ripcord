@@ -40,8 +40,10 @@ that installed copies will accept.
    Sparkle offers a release only when its `CFBundleVersion` is higher than the installed one.
 2. Run `scripts/make-release.sh`. It builds the app, stops if it isn't signed with the
    certificate (an ad hoc build would make every update drop Accessibility), zips it with `ditto`,
-   checks the zip's copy still verifies, and writes `build/release/appcast.xml` with the zip's
-   EdDSA signature.
-3. Publish both files: `gh release create v<version> --title "Ripcord <version>" --notes "…"
-   build/release/Ripcord-<version>.zip build/release/appcast.xml`. Every release needs its
-   `appcast.xml`: Ripcord reads the feed from the latest release, and without it the check fails.
+   checks the zip's copy still verifies, writes `build/release/appcast.xml` with the zip's
+   EdDSA signature, and makes `build/release/Ripcord.dmg` for downloading by hand (with dmgbuild
+   through Nix). The zip stays what Sparkle and `install.sh` download.
+3. Publish the three files: `gh release create v<version> --title "Ripcord <version>" --notes "…"
+   build/release/Ripcord.zip build/release/appcast.xml build/release/Ripcord.dmg`. Every release
+   needs its `appcast.xml`: Ripcord reads the feed from the latest release, and without it the
+   check fails.
