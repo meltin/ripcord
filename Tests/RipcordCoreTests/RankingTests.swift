@@ -8,10 +8,10 @@ import Testing
 
   @Test func ranksByUseAndRecency() {
     var ranking = Ranking()
-    for _ in 0..<3 { ranking.record("old", at: now.addingTimeInterval(-28 * 86400)) }
+    for _ in 0..<3 { ranking.record("old", at: now.addingTimeInterval(-100 * 86400)) }
     ranking.record("new", at: now)
     ranking.record("gone", at: now)
-    // Three uses four weeks ago count less than one today; keys not listed are left out.
+    // Three uses a hundred days ago count less than one today; keys not listed are left out.
     #expect(ranking.top(5, among: ["old", "new"], now: now) == ["new", "old"])
     #expect(ranking.top(1, among: ["old", "new"], now: now) == ["new"])
     ranking.reset("new")
@@ -77,15 +77,88 @@ import Testing
     return ranking
   }
 
-  @Test func typedAliasComesFirstOverAMuchUsedName() {
-    let named = app("Rx")
+  @Test func typedAliasComesFirstOverAMuchUsedPartialName() {
+    let named = app("Rxjs")
     let aliased = app("Remote Explorer")
     let titles = Search.results(
       for: "rx", apps: [named, aliased], quicklinks: [],
       items: [aliased.settingsKey: ItemSettings(alias: "rx")],
-      ranking: used([named.settingsKey: 20])
+      ranking: used([named.settingsKey: 50])
     ).map(\.title)
-    #expect(titles.prefix(2) == ["Remote Explorer", "Rx"])
+    #expect(titles.prefix(2) == ["Remote Explorer", "Rxjs"])
+  }
+
+  /// The apps' titles in the order `query` lists them, without Ripcord's own commands.
+  func titles(_ query: String, _ apps: [AppEntry], _ ranking: Ranking = Ranking()) -> [String] {
+    Search.results(for: query, apps: apps, quicklinks: [], ranking: ranking)
+      .filter { $0.kind == .application }.map(\.title)
+  }
+
+  @Test func aPickForTheQueryPutsItFirst() {
+    let chrome = app("Google Chrome")
+    let apps = [app("Chess"), chrome]
+    // Unused, a prefix beats a later word.
+    #expect(titles("ch", apps) == ["Chess", "Google Chrome"])
+    var picked = Ranking()
+    picked.record(chrome.settingsKey, query: " CH ")
+    #expect(titles("ch", apps, picked) == ["Google Chrome", "Chess"])
+  }
+
+  @Test func theMoreUsedOfOneClassComesFirst() {
+    let chrome = app("Google Chrome")
+    let apps = [app("Chess"), chrome]
+    #expect(titles("ch", apps, used([chrome.settingsKey: 50])) == ["Google Chrome", "Chess"])
+  }
+
+  @Test func aWholeNameStaysAboveAMuchUsedAndPickedPartialOne() {
+    let linear = app("Linear")
+    var ranking = used([linear.settingsKey: 100])
+    ranking.record(linear.settingsKey, query: "line")
+    #expect(titles("line", [linear, app("LINE")], ranking) == ["LINE", "Linear"])
+  }
+
+  @Test func aPickForALongerQueryCountsForItsStart() {
+    let chrome = app("Google Chrome")
+    var ranking = Ranking()
+    ranking.record(chrome.settingsKey, query: "chr")
+    #expect(titles("ch", [app("Chess"), chrome], ranking) == ["Google Chrome", "Chess"])
+    // Not for a query it doesn't begin.
+    #expect(ranking.boost(of: chrome.settingsKey, for: "cg") < 100)
+  }
+
+  @Test func picksAgeOut() {
+    let chrome = app("Google Chrome")
+    let recent = Date.now
+    let old = recent.addingTimeInterval(-100 * 86400)
+    var aged = Ranking()
+    aged.record(chrome.settingsKey, query: "ch", at: old)
+    var fresh = Ranking()
+    fresh.record(chrome.settingsKey, query: "ch", at: recent)
+    #expect(
+      fresh.boost(of: chrome.settingsKey, for: "ch") > aged.boost(of: chrome.settingsKey, for: "ch")
+    )
+    var longer = Ranking()
+    longer.record(chrome.settingsKey, query: "chr", at: old)
+    #expect(titles("ch", [app("Chess"), chrome], longer) == ["Chess", "Google Chrome"])
+  }
+
+  @Test func keepsTheLatestTenVisitsAndTwentyQueries() throws {
+    var ranking = Ranking()
+    for day in 0..<21 {
+      ranking.record("rex", query: "q\(day)", at: now.addingTimeInterval(Double(day) * 86400))
+    }
+    let use = try #require(ranking.uses["rex"])
+    #expect(use.count == 21)
+    #expect(use.visits.count == 10)
+    #expect(use.queries.count == 20)
+    #expect(use.queries["q0"] == nil)
+  }
+
+  @Test func initialsRankAboveAMuchUsedScatteredMatch() {
+    let scattered = app("Versions Cloud")
+    #expect(
+      titles("vsc", [scattered, app("Visual Studio Code")], used([scattered.settingsKey: 50]))
+        == ["Visual Studio Code", "Versions Cloud"])
   }
 
   @Test func theMoreUsedOfTwoNamesTheQueryStartsComesFirst() {
@@ -110,17 +183,6 @@ import Testing
     #expect(titles.prefix(2) == ["Terminal", "Determine"])
   }
 
-  @Test func aNameTheQueryStartsStaysAboveAMuchUsedLaterWord() {
-    let later = app("Go Set")
-    let titles = Search.results(
-      for: "set", apps: [later, app("Settings")], quicklinks: [],
-      ranking: used([later.settingsKey: 50])
-    ).map(\.title)
-    let first = titles.firstIndex(of: "Settings")
-    let word = titles.firstIndex(of: "Go Set")
-    #expect(first.flatMap { f in word.map { f < $0 } } == true)
-  }
-
   @Test func aMatchOnlyByItsGroupStaysBelowOwnNameMatches() {
     let cleanShot = AppEntry(
       url: URL(fileURLWithPath: "/Applications/CleanShot X.app"), names: ["CleanShot X"],
@@ -134,6 +196,16 @@ import Testing
     let loose = titles.firstIndex(of: "Cold Beta Pan")
     let area = titles.firstIndex(of: CleanShotCommand.captureArea.title)
     #expect(loose.flatMap { l in area.map { l < $0 } } == true)
+  }
+
+  @Test func storeReadsTheRankingBeforeQueriesWereKept() throws {
+    let url = FileManager.default.temporaryDirectory.appending(path: "ranking-\(UUID()).json")
+    defer { try? FileManager.default.removeItem(at: url) }
+    try Data(#"{"uses":{"rex":{"count":3,"last":790000000}}}"#.utf8).write(to: url)
+    let last = Date(timeIntervalSinceReferenceDate: 790_000_000)
+    let use = try #require(RankingStore(fileURL: url).ranking.uses["rex"])
+    #expect(use == Ranking.Use(count: 3, last: last, visits: [last]))
+    #expect(RankingStore(fileURL: url).ranking.frecency(of: "rex", now: last) == 300)
   }
 
   @Test func storeKeepsTheRankingAcrossLaunches() throws {

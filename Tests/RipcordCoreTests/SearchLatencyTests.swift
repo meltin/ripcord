@@ -63,7 +63,12 @@ import Testing
 
   @Test func answersAKeystrokeQuickly() {
     var ranking = Ranking()
-    for app in Self.apps.prefix(50) { ranking.record(app.settingsKey) }
+    // Picked for what was typed too, so each keystroke weighs the picks.
+    for app in Self.apps.prefix(50) {
+      for length in 1...3 {
+        ranking.record(app.settingsKey, query: String(app.names[0].prefix(length)))
+      }
+    }
     var times: [Double] = []
     for _ in 0..<15 {
       for query in Self.queries {

@@ -19,13 +19,24 @@ import Testing
     #expect(wordStart > midWord)
   }
 
-  @Test func tellsWhichWordTheQueryStarts() {
-    #expect(Fuzzy.match("SYSTEM settings", in: "System Settings")?.start == .whole)
-    #expect(Fuzzy.match("sys", in: "System Settings")?.start == .first)
-    #expect(Fuzzy.match("set", in: "System Settings")?.start == .laterWord)
-    #expect(Fuzzy.match("code", in: "VisualStudioCode")?.start == .laterWord)
-    // A subsequence, but no word starts with it.
-    #expect(Fuzzy.match("term", in: "Determine").map { $0.start == nil } == true)
+  @Test func ranksByClassOfMatch() throws {
+    func match(_ query: String, _ text: String) throws -> Int {
+      try #require(Fuzzy.match(query, in: text))
+    }
+    let whole = try match("SYSTEM settings", "System Settings")
+    let run = try match("sys", "System Settings")
+    let laterRun = try match("set", "System Settings")
+    let initials = try match("vsc", "Visual Studio Code")
+    let scattered = try match("term", "Determine")
+    // Each class above the next by more than use can add.
+    for (better, worse) in [(whole, run), (laterRun, initials), (initials, scattered)] {
+      #expect(better - worse > Ranking.maxBoost)
+    }
+    #expect(try match("code", "VisualStudioCode") - initials > Ranking.maxBoost)
+    // Within a class a prefix beats a later word, and a shorter name a longer one.
+    #expect(run > laterRun)
+    #expect(try match("saf", "Safari") > match("saf", "Safari Technology Preview"))
+    #expect(Fuzzy.match("xyz", in: "Safari") == nil)
   }
 }
 
