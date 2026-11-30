@@ -43,5 +43,7 @@ that installed copies will accept.
    checks the zip's copy still verifies, and writes `build/release/appcast.xml` with the zip's
    EdDSA signature.
 3. Publish both files: `gh release create v<version> --title "Ripcord <version>" --notes "…"
-   build/release/Ripcord-<version>.zip build/release/appcast.xml`. Every release needs its
-   `appcast.xml`: Ripcord reads the feed from the latest release, and without it the check fails.
+   build/release/Ripcord.zip build/release/appcast.xml`. Every release needs its `appcast.xml`:
+   Ripcord reads the feed from the latest release, and without it the check fails. The zip keeps
+   one name, so `releases/latest/download/Ripcord.zip`, which `install.sh` downloads, is always
+   the newest.
