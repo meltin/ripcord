@@ -17,6 +17,61 @@ public struct SnippetExpansion: Codable, Equatable, Sendable {
     }
   }
 
+  /// How long a typed keyword waits before it expands, as Raycast's Injection Delay; a key typed
+  /// meanwhile keeps the keyword as typed, so a longer word that contains it can be finished.
+  public enum InjectionDelay: String, Codable, CaseIterable, Sendable {
+    case none, short, regular, long, extraLong
+
+    public var title: String {
+      switch self {
+      case .none: "None"
+      case .short: "Short"
+      case .regular: "Regular"
+      case .long: "Long"
+      case .extraLong: "Extra Long"
+      }
+    }
+
+    /// Raycast doesn't publish its timings; these are Ripcord's own.
+    public var seconds: Double {
+      switch self {
+      case .none: 0
+      case .short: 0.1
+      case .regular: 0.25
+      case .long: 0.5
+      case .extraLong: 1
+      }
+    }
+  }
+
+  /// How long the expansion's text stays on the clipboard, as Raycast's Response Time; slower
+  /// for apps that paste late, or drop characters.
+  public enum ResponseTime: String, Codable, CaseIterable, Sendable {
+    case instant, quick, `default`, delayed, extended
+
+    public var title: String {
+      switch self {
+      case .instant: "Instant"
+      case .quick: "Quick"
+      case .default: "Default"
+      case .delayed: "Delayed"
+      case .extended: "Extended"
+      }
+    }
+
+    /// Seconds before ⌘V, after the keyword's Backspaces, and before the clipboard is put back.
+    /// Raycast doesn't publish its timings; Default is what Ripcord always used.
+    public var timing: (beforePaste: Double, restoreAfter: Double) {
+      switch self {
+      case .instant: (0, 0.25)
+      case .quick: (0, 0.35)
+      case .default: (0, 0.5)
+      case .delayed: (0.05, 1)
+      case .extended: (0.15, 2)
+      }
+    }
+  }
+
   public var isEnabled: Bool
   public var mode: Mode
   /// Off, a keyword expands only as a word of its own, not at the end of a longer one.
@@ -25,16 +80,35 @@ public struct SnippetExpansion: Codable, Equatable, Sendable {
   public var disabledApps: [String]
   /// Delete Snippet asks first, as Raycast's "Show Warning Before Deleting Snippets"; on by default.
   public var showDeleteWarning: Bool
+  public var injectionDelay: InjectionDelay
+  public var responseTime: ResponseTime
+  /// A sound after each automatic expansion; off by default.
+  public var completionSound: Bool
+  /// On, keywords that are also macOS text replacements expand too; off, they're left to macOS,
+  /// so the two don't both insert. On by default, as Ripcord always expanded them.
+  public var overridesSystemSnippets: Bool
 
   public init(
     isEnabled: Bool = true, mode: Mode = .immediately, expandsWithinWords: Bool = false,
-    disabledApps: [String] = SnippetExpansion.defaultDisabledApps, showDeleteWarning: Bool = true
+    disabledApps: [String] = SnippetExpansion.defaultDisabledApps, showDeleteWarning: Bool = true,
+    injectionDelay: InjectionDelay = .none, responseTime: ResponseTime = .default,
+    completionSound: Bool = false, overridesSystemSnippets: Bool = true
   ) {
     self.isEnabled = isEnabled
     self.mode = mode
     self.expandsWithinWords = expandsWithinWords
     self.disabledApps = disabledApps
     self.showDeleteWarning = showDeleteWarning
+    self.injectionDelay = injectionDelay
+    self.responseTime = responseTime
+    self.completionSound = completionSound
+    self.overridesSystemSnippets = overridesSystemSnippets
+  }
+
+  /// The keywords that expand: all of them when overriding, else those macOS's text replacements
+  /// (`systemShortcuts`) don't also use.
+  public func keywords(_ keywords: [String], systemShortcuts: Set<String>) -> [String] {
+    overridesSystemSnippets ? keywords : keywords.filter { !systemShortcuts.contains($0) }
   }
 
   /// Short keys in config.json, as its other settings have.
@@ -44,6 +118,10 @@ public struct SnippetExpansion: Codable, Equatable, Sendable {
     case expandsWithinWords = "withinWords"
     case disabledApps
     case showDeleteWarning
+    case injectionDelay
+    case responseTime
+    case completionSound
+    case overridesSystemSnippets = "overrideSystemSnippets"
   }
 
   /// Password managers, as Raycast starts with, so a keyword typed there is never replaced.
@@ -59,6 +137,15 @@ public struct SnippetExpansion: Codable, Equatable, Sendable {
       try container.decodeIfPresent([String].self, forKey: .disabledApps)
       ?? Self.defaultDisabledApps
     showDeleteWarning = try container.decodeIfPresent(Bool.self, forKey: .showDeleteWarning) ?? true
+    injectionDelay =
+      (try? container.decodeIfPresent(InjectionDelay.self, forKey: .injectionDelay))
+      ?? InjectionDelay.none
+    responseTime =
+      (try? container.decodeIfPresent(ResponseTime.self, forKey: .responseTime)) ?? .default
+    completionSound =
+      (try? container.decodeIfPresent(Bool.self, forKey: .completionSound)) ?? false
+    overridesSystemSnippets =
+      (try? container.decodeIfPresent(Bool.self, forKey: .overridesSystemSnippets)) ?? true
   }
 }
 
@@ -97,13 +184,19 @@ public struct KeywordMatcher: Sendable {
         keyword: keyword, deleting: keyword.count + 1,
         trailing: mode == .afterDelimiterKeeping ? String(character) : "")
     }
-    typed.append(character)
-    if typed.count > Self.limit { typed.removeFirst(typed.count - Self.limit) }
+    keep(character)
     guard mode == .immediately, let keyword = matching(keywords, withinWords: withinWords) else {
       return nil
     }
     reset()
     return Match(keyword: keyword, deleting: keyword.count, trailing: "")
+  }
+
+  /// Takes a character as typed, without matching: what a match put off by Injection Delay
+  /// leaves, so typing on past the keyword still sees it.
+  public mutating func keep(_ character: Character) {
+    typed.append(character)
+    if typed.count > Self.limit { typed.removeFirst(typed.count - Self.limit) }
   }
 
   public mutating func deleteBackward() {

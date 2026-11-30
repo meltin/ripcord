@@ -238,7 +238,10 @@ final class ClipboardMonitor {
   /// Pastes a snippet into the frontmost app after `delay`, its placeholders filled, without
   /// recording it in the history; what was copied goes back once the app has read it.
   /// `trailing` follows it, as a delimiter kept after a keyword. Beeps when it can't.
-  func pasteSnippet(_ text: String, trailing: String = "", after delay: TimeInterval = 0) {
+  func pasteSnippet(
+    _ text: String, trailing: String = "", after delay: TimeInterval = 0,
+    restoringAfter restoreDelay: TimeInterval = 0.5
+  ) {
     let saved = pendingRestore ?? snapshot()
     // Read before writing, which replaces what {clipboard} stands for.
     let copied =
@@ -249,6 +252,7 @@ final class ClipboardMonitor {
     guard write(expansion.text + trailing, transient: true, concealed: concealed) else {
       return NSSound.beep()
     }
+    let written = pasteboard.changeCount
     pendingRestore = saved
     restoreRequest += 1
     let request = restoreRequest
@@ -263,12 +267,15 @@ final class ClipboardMonitor {
         restore(saved)
         return NSSound.beep()
       }
-      // shortcut: the app reads the pasteboard when it handles ⌘V, which 0.5 s covers for
-      // ordinary apps; a hung app would paste what was copied before. Wait for it if one does.
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [self] in
+      // shortcut: the app reads the pasteboard when it handles ⌘V, which the default 0.5 s
+      // covers for ordinary apps; a hung app would paste what was copied before. Snippets'
+      // Response Time shortens or lengthens it for keyword expansion.
+      DispatchQueue.main.asyncAfter(deadline: .now() + restoreDelay) { [self] in
         // A later paste puts it back instead.
         guard request == restoreRequest else { return }
         pendingRestore = nil
+        // Copied over meanwhile, which Response Time's longer waits make likelier: keep that.
+        guard pasteboard.changeCount == written else { return }
         restore(saved)
       }
     }

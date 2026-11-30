@@ -656,6 +656,23 @@ private enum SettingText {
   static let expandWithinWords = SettingsSearch.Item(
     title: "Expand within Words",
     detail: "Off, a keyword expands only as a word of its own, not at the end of a longer one.")
+  static let overrideSystemSnippets = SettingsSearch.Item(
+    title: "Override System Snippets",
+    detail:
+      "Expand keywords that are also macOS text replacements. Off, they're left to macOS, so the two don't both insert."
+  )
+  static let injectionDelay = SettingsSearch.Item(
+    title: "Injection Delay",
+    detail:
+      "In Immediately mode, wait before expanding, so a word that contains a keyword can be typed, and slow apps keep up."
+  )
+  static let responseTime = SettingsSearch.Item(
+    title: "Response Time",
+    detail:
+      "How long the clipboard holds the expansion; the slowest also wait before pasting. Slower suits apps that drop characters."
+  )
+  static let completionSound = SettingsSearch.Item(
+    title: "Completion Sound", detail: "Play a sound when a keyword expands.")
   static let disabledApps = SettingsSearch.Item(
     title: "Disabled Applications", detail: "Apps where keywords are never expanded.")
   /// General's group for how the panel looks, as Raycast's Appearance.
@@ -879,7 +896,8 @@ extension SettingsPage {
       case .snippets:
         [
           SettingText.snippetExpansion, SettingText.expansionMode, SettingText.expandWithinWords,
-          SettingText.disabledApps, SettingText.snippetDeleteWarning,
+          SettingText.overrideSystemSnippets, SettingText.injectionDelay, SettingText.responseTime,
+          SettingText.completionSound, SettingText.disabledApps, SettingText.snippetDeleteWarning,
         ]
       // Its rows are the permissions, read from where they're drawn.
       case .permissions: Permission.allCases.map { .init(title: $0.title, detail: $0.purpose) }
@@ -2244,6 +2262,47 @@ private struct SnippetExpansionSettings: View {
           description: SettingText.expandWithinWords.detail
         ) {
           Toggle(SettingText.expandWithinWords.title, isOn: $expansion.expandsWithinWords)
+            .toggleStyle(.switch)
+            .labelsHidden()
+        }
+        Divider()
+        SettingRow(
+          title: SettingText.overrideSystemSnippets.title,
+          description: SettingText.overrideSystemSnippets.detail
+        ) {
+          Toggle(
+            SettingText.overrideSystemSnippets.title, isOn: $expansion.overridesSystemSnippets
+          )
+          .toggleStyle(.switch)
+          .labelsHidden()
+        }
+        Divider()
+        SettingRow(
+          title: SettingText.injectionDelay.title, description: SettingText.injectionDelay.detail
+        ) {
+          Picker(SettingText.injectionDelay.title, selection: $expansion.injectionDelay) {
+            ForEach(SnippetExpansion.InjectionDelay.allCases, id: \.self) {
+              Text($0.title).tag($0)
+            }
+          }
+          .labelsHidden()
+          .fixedSize()
+        }
+        Divider()
+        SettingRow(
+          title: SettingText.responseTime.title, description: SettingText.responseTime.detail
+        ) {
+          Picker(SettingText.responseTime.title, selection: $expansion.responseTime) {
+            ForEach(SnippetExpansion.ResponseTime.allCases, id: \.self) { Text($0.title).tag($0) }
+          }
+          .labelsHidden()
+          .fixedSize()
+        }
+        Divider()
+        SettingRow(
+          title: SettingText.completionSound.title, description: SettingText.completionSound.detail
+        ) {
+          Toggle(SettingText.completionSound.title, isOn: $expansion.completionSound)
             .toggleStyle(.switch)
             .labelsHidden()
         }
