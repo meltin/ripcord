@@ -2197,13 +2197,12 @@ private struct ClipboardHistorySettings: View {
 
   /// Asked first, as Delete All Entries in the panel is: the entries have no undo.
   private func confirmClear() {
-    let alert = NSAlert()
-    alert.messageText = "Delete All Entries?"
-    alert.informativeText = "Every entry but the pinned ones is deleted. This can't be undone."
-    alert.addButton(withTitle: "Delete All")
-    alert.addButton(withTitle: "Cancel")
-    alert.alertStyle = .warning
-    if alert.runModal() == .alertFirstButtonReturn { model.onClearClipboard() }
+    let confirmed = ModalAlert.run(
+      title: "Delete All Entries?",
+      message: "Every entry but the pinned ones is deleted. This can't be undone.",
+      art: BuiltinCommand.clipboardHistory.art, cancelTitle: "Cancel", confirmTitle: "Delete All",
+      isDestructive: true)
+    if confirmed { model.onClearClipboard() }
   }
 }
 
