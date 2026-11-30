@@ -10,6 +10,15 @@ rebuilds instead of being granted again after each one (see
 A new feature gets one row in the README's table, in both `README.md` and `README.ja.md`: an icon,
 its name and one line. Details go on its settings page or in `docs/`, not the README.
 
+## Performance
+
+Search answers each keystroke in under 1 ms (p95, release build); `SearchLatencyTests` holds it,
+and CI holds it to 5 ms on its slower runner. For the panel opening, each open logs "panel opened
+in …" (`/usr/bin/log stream --level debug --predicate 'subsystem == "io.github.meltin.ripcord"'`;
+zsh's own `log` is something else), and `swift -O scripts/open-latency.swift` times hotkey → panel
+on screen as a person sees it, Raycast and other launchers too. Start it from the root search: a
+command left open comes back for 90 seconds, and its rows draw faster or slower than the root's.
+
 ## UI conventions
 
 These settled after side-by-side comparisons with Raycast; new UI should follow them.
