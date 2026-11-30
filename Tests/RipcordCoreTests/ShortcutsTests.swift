@@ -156,7 +156,8 @@ import Testing
     let expanded = Search.results(for: "g cats", apps: [], quicklinks: links)
     #expect(!expanded.contains { $0.subtitle == "Google" })
     let fallback = Search.sections(for: "zzqq", apps: [], quicklinks: links)
-    #expect(fallback.flatMap(\.results).map(\.title) == ["GitHub"])
+    // Search Files and Search Snippets follow the Quicklinks there.
+    #expect(fallback.flatMap(\.results).filter { $0.kind == .quicklink }.map(\.title) == ["GitHub"])
   }
 
   @Test func catalogListsEveryItemBySection() {

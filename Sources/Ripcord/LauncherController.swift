@@ -2023,6 +2023,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
       open(.files)
       return update(text)
     }
+    if case .searchSnippets(let text) = action {
+      open(.snippets)
+      return update(text)
+    }
     if action == .run(.pickDate) {
       // Today again each time, as the calendar starts there.
       if !(panel.isVisible && model.mode == .datePicker) { model.dates = DateSelection() }
@@ -2519,7 +2523,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       onCleanKeyboard(seconds)
     case .run(.resetWindowPosition), .run(.clipboardHistory), .run(.searchSnippets),
       .run(.searchRepositories), .run(.httpStatusCodes), .run(.runningApplications),
-      .run(.searchFiles), .searchFiles,
+      .run(.searchFiles), .searchFiles, .searchSnippets,
       .run(.pickDate),
       .run(.sleepTimer), .run(.colorHistory),
       .run(.colorNames), .run(.convertColor), .run(.favoriteColors), .run(.colorWheel),

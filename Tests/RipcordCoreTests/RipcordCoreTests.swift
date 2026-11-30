@@ -194,7 +194,19 @@ import Testing
     #expect(sections.map(\.title) == ["Use “zz zz” with…"])
     #expect(
       sections[0].results.first?.action == .open(URL(string: "https://google.com/?q=zz%20zz")!))
-    #expect(Search.sections(for: "zzzz", apps: apps, quicklinks: []).isEmpty)
+    // Then Search Files and Search Snippets, so a query has somewhere to go without Quicklinks.
+    #expect(
+      sections[0].results.suffix(2).map(\.action) == [
+        .searchFiles("zz zz"), .searchSnippets("zz zz"),
+      ])
+    let bare = Search.sections(for: "zzzz", apps: apps, quicklinks: [])
+    #expect(bare.map(\.title) == ["Use “zzzz” with…"])
+    #expect(bare[0].results.map(\.title) == ["Search Files", "Search Snippets"])
+    // A command switched off isn't offered.
+    let off = Search.sections(
+      for: "zzzz", apps: apps, quicklinks: [],
+      items: [BuiltinCommand.searchFiles.settingsKey: ItemSettings(disabled: true)])
+    #expect(off[0].results.map(\.title) == ["Search Snippets"])
   }
 
   @Test func emptyQueryShowsNothing() {

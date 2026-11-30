@@ -259,6 +259,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case reveal(URL)
     /// Opens Search Files with this typed after its name or alias at the root.
     case searchFiles(String)
+    /// Opens Search Snippets with this typed, when nothing else matched it.
+    case searchSnippets(String)
     /// Finder's Get Info window for the file, as its Show Info service opens it.
     case showInfo(URL)
     /// Pastes this text into the app in front, as Calculator's Paste Answer does.
@@ -727,14 +729,28 @@ public enum Search {
         for: query, apps: apps, quicklinks: links, items: items, favorites: favorites,
         scripts: scripts, runningKeys: runningKeys, ranking: ranking)
       guard found.isEmpty else { return [SearchSection(title: "Results", results: found)] }
-      // Like Raycast's fallback commands: hand the whole query to each Quicklink.
-      let fallbacks = links.compactMap { link in
+      // Like Raycast's fallback commands: hand the whole query to each Quicklink, then to Search
+      // Files and Search Snippets, so a query always has somewhere to go.
+      let linkFallbacks = links.compactMap { link in
         link.url(for: trimmed).map { url in
           SearchResult(
             id: "fallback:\(link.name)", title: link.name, subtitle: url.host() ?? "",
             keyword: link.keyword, kind: .quicklink, action: .open(url))
         }
       }
+      let commandFallbacks: [(BuiltinCommand, SearchResult.Action)] = [
+        (.searchFiles, .searchFiles(trimmed)), (.searchSnippets, .searchSnippets(trimmed)),
+      ]
+      let fallbacks =
+        linkFallbacks
+        + commandFallbacks.compactMap { command, action in
+          // Not "fallback:", which names a Quicklink for Suggestions.
+          (items[command.settingsKey] ?? ItemSettings()).isEnabled
+            ? SearchResult(
+              id: "fallback-command:\(command.settingsKey)", title: command.title,
+              subtitle: command.group, keyword: nil, kind: .command, action: action)
+            : nil
+        }
       return fallbacks.isEmpty
         ? [] : [SearchSection(title: "Use “\(trimmed)” with…", results: fallbacks)]
     }
