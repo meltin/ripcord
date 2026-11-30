@@ -561,7 +561,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .applications:
       "An alias to type in the panel, a hotkey to open it from anywhere; unchecked apps never show in search."
     case .fileSearch:
-      "Find files in your home folder by name, through Spotlight. Its alias takes a name after a space, as “f report”."
+      "Find files in your home folder by name, through Spotlight. Its alias takes a name after a space, as “f report”. In the panel, Space on an empty search switches to it, and “in” then Space searches the text inside files; ⌫ goes back."
     case .quicklinks:
       "Type a keyword, a space and a query in the panel. {query} in the URL is replaced by what you type."
     case .clipboardHistory:

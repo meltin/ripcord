@@ -118,6 +118,8 @@ enum LauncherMode {
   case bookmarkForm, emoji, scriptOutput, notes, quicklinks, quicklinkForm, scriptCommands
   case runningApps
   case files
+  /// Search in Files: `in` and Space at the root, files by the text inside them.
+  case filesContent
   case arcHistory
   case datePicker
   /// `ripcord pick`: lines handed in, one to choose.
@@ -147,7 +149,7 @@ enum LauncherMode {
     case .quicklinkForm: .createQuicklink
     case .scriptCommands: .searchScriptCommands
     case .runningApps: .runningApplications
-    case .files: .searchFiles
+    case .files, .filesContent: .searchFiles
     case .arcHistory: nil
     case .datePicker: .pickDate
     case .emoji: .searchEmoji
@@ -567,7 +569,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       guard let self else { return false }
       guard model.confirmation == nil else { return answerQuestion(event) }
       return typeIntoMenu(event) || typeIntoArgumentDropdown(event) || spaceAfterAlias(event)
-        || spaceMarksDay(event)
+        || spaceMarksDay(event) || switchFileSearch(event)
     }
     panel.escapeHandler = { [weak self] in
       // Only the form: the search field turns Esc into .cancel itself.
@@ -844,10 +846,16 @@ final class LauncherController: NSObject, NSWindowDelegate {
         ?? URL(fileURLWithPath: "/Applications/Arc.app")
       return Search.arcHistorySections(for: query, entries: arcHistory, arc: arc)
     }
-    if model.mode == .files {
+    if model.mode == .files || model.mode == .filesContent {
+      let mode = model.mode
+      // Inside files, nothing is listed until a word is typed, as dupin's.
+      if mode == .filesContent, query.trimmingCharacters(in: .whitespaces).isEmpty {
+        fileSearch.stop()
+        return []
+      }
       // Spotlight answers later; its results show when they come, the last ones until then.
-      fileSearch.search(query) { [weak self] in
-        guard let self, model.mode == .files else { return }
+      fileSearch.search(query, inside: mode == .filesContent) { [weak self] in
+        guard let self, model.mode == mode else { return }
         refreshRows(selecting: model.selected?.id)
       }
       return Search.fileSections(for: query, files: fileSearch.results)
@@ -1688,6 +1696,40 @@ final class LauncherController: NSObject, NSWindowDelegate {
     else { return false }
     model.dates.mark()
     refreshRows()
+    return true
+  }
+
+  /// As dupin's: Space on the empty root search switches to Search Files, and after `in` to Search
+  /// in Files; ⌫ on their empty field goes back. Not while Japanese input converts with them.
+  private func switchFileSearch(_ event: NSEvent) -> Bool {
+    guard model.menu == nil, model.configureEditor == nil, !model.isEditingArgument,
+      model.argumentDropdown == nil,
+      (panel.firstResponder as? NSTextView)?.hasMarkedText() != true
+    else { return false }
+    switch Int(event.keyCode) {
+    case kVK_Space, kVK_Tab:
+      guard event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]),
+        model.mode == .root, items[BuiltinCommand.searchFiles.settingsKey]?.isEnabled ?? true
+      else { return false }
+      // Space alone opens Search Files; after `in`, Space or Tab opens Search in Files, as dupin's.
+      if model.query.isEmpty, event.keyCode == kVK_Space {
+        open(.files)
+      } else if model.query == "in",
+        !model.results.contains(where: { $0.keyword?.lowercased() == "in" })
+      {
+        // An alias or Quicklink keyword "in" of the user's own keeps its space.
+        open(.filesContent)
+      } else {
+        return false
+      }
+    // Not held: clearing a long query mustn't run on into the root search.
+    case kVK_Delete where !event.isARepeat:
+      guard model.mode == .files || model.mode == .filesContent, model.query.isEmpty else {
+        return false
+      }
+      handle(.back)
+    default: return false
+    }
     return true
   }
 

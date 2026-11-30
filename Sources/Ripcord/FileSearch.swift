@@ -1,8 +1,9 @@
 import Foundation
 
-/// Search Files' Spotlight query: files in the home folder whose name holds what's typed, lately
-/// used first; with nothing typed, the ones used in the last two weeks. Results come back later,
-/// on the main thread, and only for the latest text.
+/// Search Files' Spotlight query: files in the home folder whose name holds what's typed, or with
+/// `inside`, whose text does (Search in Files), lately used first; with nothing typed, the ones
+/// used in the last two weeks. Results come back later, on the main thread, and only for the
+/// latest text.
 @MainActor
 final class FileSearch {
   /// Enough for the list; Spotlight can find thousands for a letter.
@@ -10,6 +11,7 @@ final class FileSearch {
 
   private let query = NSMetadataQuery()
   private(set) var text: String?
+  private var inside = false
   private(set) var results: [URL] = []
   private var observer: NSObjectProtocol?
 
@@ -22,13 +24,16 @@ final class FileSearch {
 
   /// Starts looking for `text`, unless that's what was looked for last; `found` runs once the
   /// first results are in.
-  func search(_ text: String, found: @escaping @MainActor () -> Void) {
+  func search(_ text: String, inside: Bool = false, found: @escaping @MainActor () -> Void) {
     let text = text.trimmingCharacters(in: .whitespaces)
-    guard text != self.text else { return }
+    guard text != self.text || inside != self.inside else { return }
+    // The other search's files aren't shown while this one's come.
+    if inside != self.inside { results = [] }
     self.text = text
+    self.inside = inside
     query.stop()
     if let observer { NotificationCenter.default.removeObserver(observer) }
-    query.predicate = Self.predicate(for: text)
+    query.predicate = Self.predicate(for: text, inside: inside)
     observer = NotificationCenter.default.addObserver(
       forName: .NSMetadataQueryDidFinishGathering, object: query, queue: .main
     ) { [weak self] _ in
@@ -54,16 +59,27 @@ final class FileSearch {
     results = []
   }
 
-  /// A name holding `text`, case and accents aside; Spotlight's own wildcards in it are taken
-  /// as they are.
-  static func predicate(for text: String) -> NSPredicate {
+  /// A name holding `text`, or with `inside`, text holding each of its words at a word's start;
+  /// case and accents aside, and Spotlight's own wildcards in it taken as they are.
+  static func predicate(for text: String, inside: Bool = false) -> NSPredicate {
     guard !text.isEmpty else {
       return NSPredicate(
         format: "%K >= %@", NSMetadataItemLastUsedDateKey,
         Date.now.addingTimeInterval(-14 * 24 * 60 * 60) as NSDate)
     }
-    let escaped = text.replacingOccurrences(of: "\\", with: "\\\\")
-      .replacingOccurrences(of: "*", with: "\\*").replacingOccurrences(of: "?", with: "\\?")
-    return NSPredicate(format: "%K LIKE[cd] %@", NSMetadataItemFSNameKey, "*\(escaped)*")
+    func escaped(_ text: some StringProtocol) -> String {
+      text.replacingOccurrences(of: "\\", with: "\\\\")
+        .replacingOccurrences(of: "*", with: "\\*").replacingOccurrences(of: "?", with: "\\?")
+    }
+    guard inside else {
+      return NSPredicate(format: "%K LIKE[cd] %@", NSMetadataItemFSNameKey, "*\(escaped(text))*")
+    }
+    // Word starts, as dupin's: Spotlight answers them from its index in a tenth of a second,
+    // where CONTAINS reads every file's text for two.
+    let words = text.split(whereSeparator: \.isWhitespace).map {
+      NSPredicate(format: "kMDItemTextContent LIKE[cd] %@", "\(escaped($0))*")
+    }
+    // NSMetadataQuery throws on an AND of one, so a single word goes as it is.
+    return words.count == 1 ? words[0] : NSCompoundPredicate(andPredicateWithSubpredicates: words)
   }
 }

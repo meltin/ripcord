@@ -8,11 +8,26 @@ struct SearchView: View {
   let onCommand: (SearchCommand) -> Void
 
   private var selectedID: String? { model.selected?.id }
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     VStack(spacing: 0) {
       HStack(spacing: 12) {
-        if model.mode != .root {
+        if let chip = model.mode.chip {
+          // In the logo's place, as dupin's turns its search icon into the chip: one thing changes
+          // there, and the field moves over for it. Clicked, it goes back, as ⌫ and Esc do.
+          Button {
+            onCommand(.back)
+          } label: {
+            ModeChip(symbol: chip.symbol, title: chip.title)
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Back")
+          .transition(
+            .asymmetric(
+              insertion: .opacity.combined(with: .scale(scale: 0.6, anchor: .leading)),
+              removal: .opacity))
+        } else if model.mode != .root {
           HoverButton {
             onCommand(.back)
           } label: {
@@ -22,6 +37,7 @@ struct SearchView: View {
           .accessibilityLabel("Back")
         } else if let logo = Bundle.main.image(forResource: "MenuBarIcon") {
           Image(nsImage: logo).renderingMode(.template).foregroundStyle(.secondary)
+            .transition(.opacity)
         }
         if model.mode.isForm || model.mode == .scriptOutput || model.mode == .colorWheel {
           // Only the way back, as Raycast's forms have: the footer names the command.
@@ -93,6 +109,8 @@ struct SearchView: View {
       .padding(.horizontal, 20)
       .frame(height: LauncherController.fieldHeight)
       .background(DragArea())
+      // Only as the chip comes or goes, so other commands' lists still open at once.
+      .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.mode.chip?.title)
       // Raycast's form has no rule under its header.
       if !model.mode.isForm { Divider().opacity(0.5) }
       if model.mode == .snippetForm {
@@ -123,7 +141,8 @@ struct SearchView: View {
       } else if [
         .repositories, .removeRepos, .httpStatusCodes, .colors, .colorNames, .convertColor,
         .favoriteColors,
-        .bookmarks, .notes, .pick, .quicklinks, .scriptCommands, .runningApps, .files, .arcHistory,
+        .bookmarks, .notes, .pick, .quicklinks, .scriptCommands, .runningApps, .files,
+        .filesContent, .arcHistory,
       ].contains(
         model.mode)
       {
@@ -344,6 +363,10 @@ private struct EmptyState: View {
       "Files you open show up here."
     case .files:
       "No file in your home folder is named like “\(query)”."
+    case .filesContent where query.trimmingCharacters(in: .whitespaces).isEmpty:
+      "Type words to find the files in your home folder that hold them."
+    case .filesContent:
+      "No file in your home folder holds words starting with “\(query)”."
     case .colors where query.trimmingCharacters(in: .whitespaces).isEmpty:
       "Colors you pick with Pick Color show up here."
     case .colors:
@@ -375,7 +398,12 @@ private struct EmptyState: View {
     VStack(spacing: 10) {
       Glyph("magnifyingglass", pointSize: 34)
         .foregroundStyle(.tertiary)
-      Text("No Results").font(.system(size: Metrics.emptyTitleFontSize, weight: .semibold))
+      // Search in Files lists nothing until a word is typed: that's no failed search.
+      Text(
+        mode == .filesContent && query.trimmingCharacters(in: .whitespaces).isEmpty
+          ? "Search in Files" : "No Results"
+      )
+      .font(.system(size: Metrics.emptyTitleFontSize, weight: .semibold))
       Text(message)
         .font(.system(size: Metrics.emptyMessageFontSize))
         .foregroundStyle(.secondary)
@@ -1339,6 +1367,36 @@ private struct PlaceholderList: View {
         }
       }
     }
+  }
+}
+
+extension LauncherMode {
+  /// The file search Space or `in` and Space switches to, named before the field as dupin's.
+  fileprivate var chip: (symbol: String, title: String)? {
+    switch self {
+    case .files: ("folder", "Files")
+    case .filesContent: ("doc.text.magnifyingglass", "In files")
+    default: nil
+    }
+  }
+}
+
+/// What the search field searches, in the accent color before it.
+private struct ModeChip: View {
+  let symbol: String
+  let title: String
+
+  var body: some View {
+    HStack(spacing: Metrics.modeChipSpacing) {
+      Glyph(symbol, pointSize: Metrics.modeChipFontSize)
+      Text(title).font(.system(size: Metrics.modeChipFontSize, weight: .medium))
+    }
+    .foregroundStyle(.tint)
+    .padding(.horizontal, Metrics.barControlPadding)
+    .frame(height: Metrics.barControlHeight)
+    .background(
+      Color.accentColor.opacity(0.16),
+      in: RoundedRectangle(cornerRadius: Metrics.barControlRadius))
   }
 }
 
@@ -2742,6 +2800,7 @@ extension LauncherMode {
     case .scriptCommands: "Search Script Commands…"
     case .runningApps: "Search running apps…"
     case .files: "Search Files…"
+    case .filesContent: "Search inside files…"
     case .arcHistory: "Search Arc History…"
     case .datePicker: "Pick Date"
     case .scriptOutput: "Script Output"
