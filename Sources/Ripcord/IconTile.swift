@@ -65,16 +65,17 @@ struct IconTile: View {
         // The screen fills as much of the tile as other icons' glyphs do.
         let area = side * 0.515
         ForEach(Array(layout.iconParts.enumerated()), id: \.offset) { _, part in
-          let gap = side * 0.019
+          // Worked out apart from the view, so Xcode 26's type checker doesn't give up on it.
+          let gap: CGFloat = side * 0.019
+          let inset: CGFloat = (side - area) / 2 + gap / 2
+          let width: CGFloat = max(area * part.rect.width - gap, 1)
+          let height: CGFloat = max(area * part.rect.height - gap, 1)
+          let x: CGFloat = inset + area * part.rect.minX
+          let y: CGFloat = inset + area * part.rect.minY
           RoundedRectangle(cornerRadius: side * 0.055)
             .fill(.white.opacity(part.isWindow ? 1 : 0.28))
-            .frame(
-              width: max(area * part.rect.width - gap, 1),
-              height: max(area * part.rect.height - gap, 1)
-            )
-            .offset(
-              x: (side - area) / 2 + area * part.rect.minX + gap / 2,
-              y: (side - area) / 2 + area * part.rect.minY + gap / 2)
+            .frame(width: width, height: height)
+            .offset(x: x, y: y)
         }
       }
     }
