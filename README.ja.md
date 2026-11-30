@@ -129,8 +129,16 @@
 
 まず ⌘Space を空けてください。Spotlight のショートカットを切り、ほかのランチャーの割り当ても外します。あとから Settings で別のホットキーにもできます。
 
-1. [Releases](https://github.com/meltin/ripcord/releases) から `Ripcord-<version>.zip` をダウンロードして展開し、`Ripcord.app` を `/Applications` に移します。
-2. Ripcord は自己署名の証明書で署名していて公証を受けていないため、初回の起動は macOS に止められます。`xattr -dr com.apple.quarantine /Applications/Ripcord.app` を実行するか、Control キーを押しながらアプリをクリックして「開く」を選んでください。
+1. 次のどれかで入れます。
+   - ターミナルで次のコマンドを実行します。`/Applications` に入れて起動します。
+
+     ```sh
+     curl -fsSL https://raw.githubusercontent.com/meltin/ripcord/main/install.sh | sh
+     ```
+
+   - Homebrew なら `brew install --cask meltin/tap/ripcord` です。
+   - 手で入れるなら、[Releases](https://github.com/meltin/ripcord/releases) から `Ripcord.dmg` をダウンロードして開き、Ripcord を Applications にドラッグします。
+2. Ripcord は自己署名の証明書で署名していて公証を受けていないため、ブラウザや Homebrew で入れたものは、初回の起動を macOS に止められます。`xattr -dr com.apple.quarantine /Applications/Ripcord.app` を実行するか、Control キーを押しながらアプリをクリックして「開く」を選んでください。curl のコマンドで入れたものは、そのまま起動できます。
 
 macOS 26 以降の Apple silicon の Mac で動きます。貼り付けとスニペットのキーワード展開にはアクセシビリティの許可が要り、最初の貼り付けで確認されます（[Permissions](./docs/permissions.md)）。
 

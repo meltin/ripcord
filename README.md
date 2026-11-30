@@ -132,11 +132,20 @@ repository of their own.
 Free ⌘Space first: turn off Spotlight's shortcut and unassign it in any other launcher, or pick
 another hotkey in Settings later.
 
-1. Download `Ripcord-<version>.zip` from [Releases](https://github.com/meltin/ripcord/releases),
-   unzip it and move `Ripcord.app` to `/Applications`.
+1. Install it one of these ways:
+   - In Terminal, which puts Ripcord in `/Applications` and opens it:
+
+     ```sh
+     curl -fsSL https://raw.githubusercontent.com/meltin/ripcord/main/install.sh | sh
+     ```
+
+   - With Homebrew: `brew install --cask meltin/tap/ripcord`.
+   - By hand: download `Ripcord.dmg` from [Releases](https://github.com/meltin/ripcord/releases),
+     open it and drag Ripcord into Applications.
 2. Ripcord is signed with its own self-signed certificate and not notarized, so macOS blocks the
-   first launch. Run `xattr -dr com.apple.quarantine /Applications/Ripcord.app`, or Control-click
-   the app and choose Open.
+   first launch of a copy downloaded with a browser or Homebrew. Run
+   `xattr -dr com.apple.quarantine /Applications/Ripcord.app`, or Control-click the app and
+   choose Open. A copy installed with the curl command opens as it is.
 
 Requires macOS 26 or later on Apple silicon. Pasting and snippet keywords need Accessibility;
 Ripcord asks for it on the first paste (see [Permissions](./docs/permissions.md)).
