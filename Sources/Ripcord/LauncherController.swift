@@ -2472,7 +2472,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
     hide()
     switch action {
     case .open(let url):
-      if !NSWorkspace.shared.open(url) { NSSound.beep() }
+      // Not the call that waits for Launch Services: an app slow to launch would hold the main
+      // thread, and the panel ordered out above wouldn't leave the screen until it returned.
+      NSWorkspace.shared.open(url, configuration: .init()) { _, error in
+        if error != nil { DispatchQueue.main.async { NSSound.beep() } }
+      }
     case .copy(let text):
       NSPasteboard.general.clearContents()
       NSPasteboard.general.setString(text, forType: .string)
