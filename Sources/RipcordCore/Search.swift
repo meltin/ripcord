@@ -945,8 +945,9 @@ public enum Search {
     return decorated
   }
 
-  /// Calculator first, then a Quicklink whose keyword starts the query, then fuzzy matches.
-  /// An exactly typed alias or keyword puts its item at the top of the matches.
+  /// Calculator first, then a Quicklink whose keyword starts the query, then fuzzy matches by
+  /// how close they match, then by use. An exactly typed alias or keyword puts its item at the
+  /// top of the matches.
   public static func results(
     for query: String, apps: [AppEntry], quicklinks: [Quicklink],
     items: [String: ItemSettings] = [:], favorites: [String] = [],
@@ -1015,25 +1016,46 @@ public enum Search {
     let everything = candidates(
       apps: apps, quicklinks: links, items: items, scripts: scripts, runningKeys: runningKeys)
     let shown = shownFavorites(favorites, among: Set(everything.compactMap(\.result.itemKey)))
+    let now = Date.now
     let ranked =
       everything
-      .compactMap { candidate -> (score: Int, length: Int, result: SearchResult)? in
-        let names = candidate.names + [candidate.alias].compactMap { $0 }
+      .compactMap {
+        candidate -> (match: Int, first: Double, second: Double, length: Int, result: SearchResult)?
+        in
+        // Trimmed, as it's stored as typed; the score is the same either way.
+        let alias = candidate.alias.flatMap {
+          Fuzzy.match(trimmed, in: $0.trimmingCharacters(in: .whitespaces))
+        }
+        let names = candidate.names.compactMap { Fuzzy.match(trimmed, in: $0) }
         // As Raycast, a command is found by the name of what it belongs to too ("clean" lists
         // CleanShot X's), below anything matched by its own name.
         let group =
           [.command, .script].contains(candidate.result.kind)
           ? Fuzzy.score(trimmed, in: candidate.result.subtitle).map { $0 / 2 } : nil
-        let own = names.compactMap { Fuzzy.score(trimmed, in: $0) }.max()
+        let own = [names.map(\.score).max(), alias?.score].compactMap { $0 }.max()
         guard let score = [own, group].compactMap({ $0 }).max() else { return nil }
-        let exactAlias =
-          candidate.alias?.trimmingCharacters(in: .whitespaces)
-          .caseInsensitiveCompare(trimmed) == .orderedSame
-        return (exactAlias ? score + 10_000 : score, candidate.result.title.count, candidate.result)
+        // Best first: 1 the alias typed, 2 a name typed or the alias started, 3 a name started,
+        // 4 a later word of a name started, 5 the query spread through a name, 6 only the group.
+        let match: Int
+        if own == nil {
+          match = 6
+        } else if alias?.start == .whole {
+          match = 1
+        } else if alias?.start == .first {
+          match = 2
+        } else {
+          // A whole name 2, its start 3, a later word 4.
+          match = names.compactMap(\.start).min().map { $0.rawValue + 2 } ?? 5
+        }
+        let used = candidate.result.itemKey.map { ranking.score(of: $0, now: now) } ?? 0
+        // A close match goes by use; a loose one by score, so use can't lift it over a close one.
+        let (first, second) = match <= 4 ? (used, Double(score)) : (Double(score), used)
+        return (match, first, second, candidate.result.title.count, candidate.result)
       }
-      // The title's length counted once each, not on every comparison.
+      // Use and the title's length worked out once each, not on every comparison.
       .sorted {
-        ($0.score, -$0.length, $1.result.title) > ($1.score, -$1.length, $0.result.title)
+        (-$0.match, $0.first, $0.second, -$0.length, $1.result.title)
+          > (-$1.match, $1.first, $1.second, -$1.length, $0.result.title)
       }
       .prefix(30)
       // Only the rows shown: an app's actions read its bundle.
