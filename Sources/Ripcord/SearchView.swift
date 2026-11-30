@@ -251,65 +251,12 @@ struct SearchView: View {
     return min(ceil(width) + 4, 320)
   }
 
-  private static let listTop = "list-top"
-
-  /// Scrolls the selected row into view; the first row scrolls to the very top, so the header
-  /// over it shows too, as Raycast's Favorites does.
-  private func reveal(_ proxy: ScrollViewProxy) {
-    guard let selectedID else { return }
-    if selectedID == model.sections.first?.results.first?.id {
-      proxy.scrollTo(Self.listTop, anchor: .top)
-    } else {
-      proxy.scrollTo(selectedID)
-    }
-  }
-
   private var resultList: some View {
-    ScrollViewReader { proxy in
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: 0) {
-          Color.clear.frame(height: 0).id(Self.listTop)
-          ForEach(model.sections) { section in
-            if !section.title.isEmpty {
-              Text(section.title)
-                .font(.system(size: Metrics.sectionFontSize, weight: .medium))
-                .foregroundStyle(.secondary)
-                // Over the rows' icons, as far from the row above and the row below as Raycast's.
-                .padding(.horizontal, 8)
-                .padding(.top, 12)
-                .padding(.bottom, 7)
-            }
-            ForEach(section.results) { result in
-              Group {
-                if result.kind == .calculator {
-                  CalculatorCard(result: result, isSelected: result.id == selectedID)
-                } else {
-                  ResultRow(
-                    result: result, isSelected: result.id == selectedID,
-                    hotkey: result.itemKey.flatMap { model.hotkeys[$0] },
-                    showsKind: model.mode == .root
-                  )
-                }
-              }
-              .id(result.id)
-              .onTapGesture { onCommand(.activate(result.id)) }
-            }
-          }
-        }
-        // Built afresh when the settings change; see LauncherModel.settingsVersion.
-        .id(model.settingsVersion)
-        .padding(.horizontal, 8)
-      }
-      // A margin rather than padding, so a row scrolled to stops above the footer, not under it.
-      .contentMargins(.bottom, LauncherController.footerHeight, for: .scrollContent)
-      .thinScroller()
-      .onChange(of: model.selection) { reveal(proxy) }
-      // The rebuilt list may not keep its scroll, and the selection didn't change to say so.
-      .onChange(of: model.settingsVersion) { reveal(proxy) }
-      // New results under a selection that stayed on the first row.
-      .onChange(of: model.sections.first?.results.first?.id) { reveal(proxy) }
-      .onChange(of: model.startOverRequest) { proxy.scrollTo(Self.listTop, anchor: .top) }
-    }
+    ResultList(
+      model: model, selectedID: selectedID, hotkeys: model.hotkeys,
+      showsKind: model.mode == .root, settingsVersion: model.settingsVersion,
+      startOverRequest: model.startOverRequest
+    ) { onCommand(.activate($0)) }
   }
 }
 
@@ -414,80 +361,9 @@ private struct EmptyState: View {
   }
 }
 
-private struct ResultRow: View {
-  let result: SearchResult
-  let isSelected: Bool
-  /// Shown after the alias while the row is selected, as Raycast does.
-  var hotkey: String? = nil
-  /// Off in Clipboard History, whose narrow list has no room for it.
-  var showsKind = true
-
-  /// The title with the letters the query matched in the accent color, as dupin colors them.
-  private var title: AttributedString {
-    var text = AttributedString(result.title)
-    for offset in result.matched {
-      let start = text.characters.index(text.startIndex, offsetBy: offset)
-      text[start..<text.characters.index(after: start)].foregroundColor = .accentColor
-    }
-    return text
-  }
-
-  var body: some View {
-    HStack(spacing: 12) {
-      ResultIcon(result: result)
-        .scaleEffect(Metrics.rowIconSize / 24)
-        .frame(width: Metrics.rowIconSize, height: Metrics.rowIconSize)
-      // Ahead of a long path on the right, which shrinks first.
-      Text(title).font(.system(size: Metrics.rowTitleFontSize))
-        .lineLimit(1).layoutPriority(1)
-      // A repository's path goes on the right, as Raycast lines them up.
-      if !result.subtitle.isEmpty, result.kind != .repository {
-        Text(result.subtitle).font(.system(size: Metrics.rowSubtitleFontSize))
-          .foregroundStyle(.secondary).lineLimit(1)
-      }
-      if let keyword = result.keyword {
-        Text(keyword)
-          .font(.system(size: Metrics.rowKeywordFontSize))
-          .foregroundStyle(.secondary)
-          .padding(.horizontal, 7)
-          .padding(.vertical, 2)
-          .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
-      }
-      if isSelected, let keycaps = hotkey.flatMap(Hotkey.init)?.keycaps {
-        HStack(spacing: 3) { ForEach(keycaps, id: \.self) { Keycap($0) } }
-      }
-      Spacer(minLength: 12)
-      ForEach(result.tags, id: \.self) { tag in
-        Text(tag)
-          .font(.system(size: Metrics.rowTagFontSize))
-          .foregroundStyle(.secondary)
-          .padding(.horizontal, 7)
-          .padding(.vertical, 2)
-          .background(.quaternary, in: Capsule())
-      }
-      if result.kind == .repository {
-        Text(result.subtitle).font(.system(size: Metrics.rowPathFontSize))
-          .foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
-      } else if showsKind {
-        // Raycast's Draft label is green.
-        Text(result.kind.label).font(.system(size: Metrics.rowKindFontSize))
-          .foregroundStyle(
-            result.kind == .draft ? AnyShapeStyle(Color.green) : AnyShapeStyle(.secondary))
-      }
-    }
-    .padding(.horizontal, 8)
-    .frame(height: LauncherController.rowHeight)
-    .background(
-      // 0.12 darkens the background as much as Raycast's selected row does.
-      RoundedRectangle(cornerRadius: 10).fill(isSelected ? Color.primary.opacity(0.12) : .clear)
-    )
-    .contentShape(Rectangle())
-  }
-}
-
 /// A calculation as Raycast shows it: the expression and the answer large, an arrow between
 /// them, what the calculation is under the one and the answer in words under the other.
-private struct CalculatorCard: View {
+struct CalculatorCard: View {
   let result: SearchResult
   let isSelected: Bool
 
@@ -543,7 +419,7 @@ private struct CalculatorCard: View {
 }
 
 /// App icons as macOS draws them; everything else as a white symbol on a colored tile.
-private struct ResultIcon: View {
+struct ResultIcon: View {
   let result: SearchResult
 
   var body: some View {
@@ -2613,7 +2489,7 @@ struct Keycap: View {
 }
 
 extension SearchResult.Kind {
-  fileprivate var label: String {
+  var label: String {
     switch self {
     case .application: "Application"
     case .calculator: "Calculator"

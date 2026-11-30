@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 extension View {
@@ -63,5 +64,73 @@ private struct ScrollThumb: View {
           .allowsHitTesting(false)
       }
     }
+  }
+}
+
+/// ThinScroller for AppKit, as the panel's result list is: the same thumb, shown as the offset
+/// moves, by the wheel or by keys, with no system scroll bar under it.
+final class ThinScrollView: NSScrollView {
+  private let thumb = Thumb()
+  private var shownOrigin = NSPoint.zero
+  private var hide: Task<Void, Never>?
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    hasVerticalScroller = false
+    thumb.wantsLayer = true
+    thumb.layer?.opacity = 0
+    addSubview(thumb)
+  }
+
+  required init?(coder: NSCoder) { nil }
+
+  override func reflectScrolledClipView(_ clipView: NSClipView) {
+    super.reflectScrolledClipView(clipView)
+    guard clipView.bounds.origin != shownOrigin else { return }
+    shownOrigin = clipView.bounds.origin
+    // ScrollThumb's numbers.
+    let insets = contentInsets.top + contentInsets.bottom
+    let content = (documentView?.frame.height ?? 0) + insets
+    let scrollable = content - bounds.height
+    guard scrollable > 1 else { return }
+    let margin: CGFloat = 12
+    let track = bounds.height - margin * 2
+    let height = max(24, track * bounds.height / content)
+    let progress = min(max((shownOrigin.y + contentInsets.top) / scrollable, 0), 1)
+    // From the top, in the scroll view's unflipped coordinates.
+    let top = margin + (track - height) * progress
+    thumb.frame = NSRect(
+      x: bounds.width - 8, y: bounds.height - top - height, width: 4, height: height)
+    // Over the clip view, which tiling may put above it.
+    if subviews.last !== thumb { addSubview(thumb) }
+    fade(to: 1, over: 0.15)
+    hide?.cancel()
+    hide = Task { @MainActor [weak self] in
+      // A pause first, so it doesn't blink between flicks of the wheel.
+      try? await Task.sleep(for: .seconds(0.4))
+      guard !Task.isCancelled else { return }
+      self?.fade(to: 0, over: 0.2)
+    }
+  }
+
+  /// By Core Animation, off the main thread: AppKit's animator() redrew it on every frame.
+  private func fade(to opacity: Float, over duration: CFTimeInterval) {
+    guard let layer = thumb.layer, layer.opacity != opacity else { return }
+    let fade = CABasicAnimation(keyPath: "opacity")
+    fade.fromValue = layer.presentation()?.opacity ?? layer.opacity
+    fade.toValue = opacity
+    fade.duration = duration
+    fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+    layer.opacity = opacity
+    layer.add(fade, forKey: "fade")
+  }
+
+  private final class Thumb: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+      NSColor(Color.primary.opacity(0.25)).setFill()
+      NSBezierPath(roundedRect: bounds, xRadius: 2, yRadius: 2).fill()
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
   }
 }
