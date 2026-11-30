@@ -134,8 +134,12 @@ struct NotesActionsView: View {
           onRun(action)
         } label: {
           HStack(spacing: 10) {
-            Glyph(action.symbol, pointSize: 14).frame(width: 18)
-            Text(action.title).lineLimit(1)
+            // Red for the glyph and the title only, as Raycast leaves a delete row's keycaps alone.
+            Group {
+              Glyph(action.symbol, pointSize: 14).frame(width: 18)
+              Text(action.title).lineLimit(1)
+            }
+            .foregroundStyle(action.isDestructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
             Spacer(minLength: 16)
             HStack(spacing: 3) {
               ForEach(Array(action.shortcut.map(String.init).enumerated()), id: \.offset) {
@@ -144,7 +148,6 @@ struct NotesActionsView: View {
             }
           }
           .font(.system(size: Metrics.cardFontSize))
-          .foregroundStyle(action.isDestructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
           .opacity(action.isEnabled ? 1 : 0.4)
           .padding(.horizontal, Metrics.cardRowPadding)
           .frame(height: Metrics.cardRowHeight)

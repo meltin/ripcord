@@ -515,7 +515,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .bookmarks: "bookmark.fill"
     case .notes: "note.text"
     case .dummyText: "textformat"
-    case .datePicker: "calendar"
+    case .datePicker: "calendar.fill"
     case .emoji: "face.smiling"
     case .scripts: "terminal"
     case .cleanShot: "camera.viewfinder"
