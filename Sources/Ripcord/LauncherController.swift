@@ -802,7 +802,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
 
   private func refreshApps() {
     Task {
-      apps = await Task.detached(priority: .userInitiated) { AppIndex.scan() }.value
+      let scanned = await Task.detached(priority: .userInitiated) { AppIndex.scan() }.value
+      // Mostly the same apps: drawing the same rows again just after the panel opens would hold
+      // up the first keystroke (#220).
+      guard scanned != apps else { return }
+      apps = scanned
       // Refresh the rows only: a ↓ or ⌘K pressed while the scan ran must survive it. A script
       // asking for an argument stays selected by ID when new apps land above it.
       refreshRows(selecting: model.argumentScript == nil ? nil : model.selected?.id)
