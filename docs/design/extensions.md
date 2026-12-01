@@ -69,6 +69,7 @@ my-extension/
   extension's does in Raycast's.
 - `preferences` become the extension's Options in Settings, drawn by Ripcord, and are passed to
   every run: as set there, else at their `default`. A `secret` preference is kept in the Keychain.
+  One of `type` `app` is a dropdown of the installed apps, its value the app's path.
 - `mode` is one of `list`, `detail`, `form`, `run` (no view, as a Script Command) or `background`.
 - `arguments` are the fields beside the search bar, as a Script Command's (`type` `text`,
   `password` or `dropdown` with its `data` choices, `placeholder`, `optional`), each with the

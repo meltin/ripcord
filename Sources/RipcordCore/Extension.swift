@@ -55,7 +55,8 @@ public struct ExtensionManifest: Decodable, Equatable, Sendable {
     public let name: String
     /// Its label in Settings; the name when left out.
     public var title: String? = nil
-    /// `text` or `file`, both a text field so far.
+    /// `text` or `file`, both a text field so far, or `app`, a dropdown of the installed apps
+    /// whose value is the app's path.
     public var type: String? = nil
     /// One line under its title in Settings.
     public var description: String? = nil

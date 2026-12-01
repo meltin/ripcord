@@ -2007,14 +2007,24 @@ private struct ExtensionPage: View {
               title: preference.title ?? preference.name,
               description: preference.description ?? ""
             ) {
-              TextField(
-                preference.default ?? "",
-                text: Binding(
-                  get: { model.preference(preference.name, of: installed.id) ?? "" },
-                  set: { model.setPreference($0, preference.name, of: installed.id) })
-              )
-              .textFieldStyle(.roundedBorder)
-              .frame(width: 280)
+              if preference.type == "app" {
+                let path = model.preference(preference.name, of: installed.id) ?? ""
+                AppDropdown(
+                  app: path.isEmpty ? nil : URL(fileURLWithPath: path), noneLabel: "–",
+                  width: 280, model: model
+                ) {
+                  model.setPreference($0?.path ?? "", preference.name, of: installed.id)
+                }
+              } else {
+                TextField(
+                  preference.default ?? "",
+                  text: Binding(
+                    get: { model.preference(preference.name, of: installed.id) ?? "" },
+                    set: { model.setPreference($0, preference.name, of: installed.id) })
+                )
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 280)
+              }
             }
           }
         }
@@ -2747,7 +2757,6 @@ nonisolated func appIcon(_ app: URL) -> NSImage {
 private struct OpenWithRow: View {
   let key: RepositorySettings.OpenKey
   @Bindable var model: SettingsModel
-  @State private var isPicking = false
 
   private var app: URL? {
     model.config.repositories.openWith[key.rawValue].map { URL(fileURLWithPath: $0) }
@@ -2758,40 +2767,57 @@ private struct OpenWithRow: View {
       Text("Shortcut").foregroundStyle(.secondary)
       Keycap(key.shortcut)
       Spacer()
-      Button {
-        isPicking.toggle()
-      } label: {
-        HStack(spacing: 6) {
-          if let app {
-            Image(nsImage: appIcon(app)).resizable().frame(width: 18, height: 18)
-            Text(app.deletingPathExtension().lastPathComponent)
-          } else {
-            Text(key == .plain ? "Finder" : "–").foregroundStyle(.secondary)
-          }
-          Spacer(minLength: 6)
-          Glyph("chevron.up.chevron.down", pointSize: 10)
-            .foregroundStyle(.secondary)
-        }
-        .lineLimit(1)
-        .padding(.horizontal, 10)
-        // One width for every Return, so the dropdowns line up whatever app each names.
-        .frame(width: 220, height: 28)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
-        .contentShape(RoundedRectangle(cornerRadius: 7))
-      }
-      .buttonStyle(.plain)
-      .popover(isPresented: $isPicking, arrowEdge: .bottom) {
-        AppPicker(model: model, noneLabel: key == .plain ? "Finder" : "–") { picked in
-          model.config.repositories.openWith[key.rawValue] = picked?.path
-          isPicking = false
-        }
-        // Frosted, between the default glass that let what's behind wash out the names and opaque.
-        .presentationBackground(.regularMaterial)
+      AppDropdown(app: app, noneLabel: key == .plain ? "Finder" : "–", width: 220, model: model) {
+        model.config.repositories.openWith[key.rawValue] = $0?.path
       }
     }
     .font(.system(size: Metrics.settingsRowFontSize))
     .padding(.horizontal, 18)
     .padding(.vertical, 8)
+  }
+}
+
+/// An app, picked from a dropdown of the installed apps: Git Repos' Open With, and an extension's
+/// preference of type `app`.
+private struct AppDropdown: View {
+  let app: URL?
+  let noneLabel: String
+  let width: CGFloat
+  @Bindable var model: SettingsModel
+  let onPick: (URL?) -> Void
+  @State private var isPicking = false
+
+  var body: some View {
+    Button {
+      isPicking.toggle()
+    } label: {
+      HStack(spacing: 6) {
+        if let app {
+          Image(nsImage: appIcon(app)).resizable().frame(width: 18, height: 18)
+          Text(app.deletingPathExtension().lastPathComponent)
+        } else {
+          Text(noneLabel).foregroundStyle(.secondary)
+        }
+        Spacer(minLength: 6)
+        Glyph("chevron.up.chevron.down", pointSize: 10)
+          .foregroundStyle(.secondary)
+      }
+      .lineLimit(1)
+      .padding(.horizontal, 10)
+      // One width for every row, so the dropdowns line up whatever app each names.
+      .frame(width: width, height: 28)
+      .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
+      .contentShape(RoundedRectangle(cornerRadius: 7))
+    }
+    .buttonStyle(.plain)
+    .popover(isPresented: $isPicking, arrowEdge: .bottom) {
+      AppPicker(model: model, noneLabel: noneLabel) { picked in
+        onPick(picked)
+        isPicking = false
+      }
+      // Frosted, between the default glass that let what's behind wash out the names and opaque.
+      .presentationBackground(.regularMaterial)
+    }
   }
 }
 
