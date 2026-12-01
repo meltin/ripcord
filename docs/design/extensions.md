@@ -106,6 +106,10 @@ A `list` response:
 }
 ```
 
+An action's `shortcut` is its own keys, written `⌘⇧C` or `cmd+shift+c`, with ⌘ or ⌃ among them.
+The first action is Return's and the second ⌘Return's unless it gives its own. While something is
+typed, a section's rows are ordered by how well they match, as the built-in lists order theirs.
+
 A `run` command answers nothing, a line to show over the screen once the panel has closed, text
 to paste into the app you were in (as Generate Dummy Text pastes), or both:
 

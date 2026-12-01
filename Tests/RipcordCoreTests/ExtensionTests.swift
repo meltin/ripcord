@@ -25,6 +25,49 @@ import Testing
     #expect(command.icon { _ in nil } == links.icon)
   }
 
+  @Test func anActionTakesItsOwnShortcut() throws {
+    let list = try JSONDecoder().decode(
+      ExtensionList.self,
+      from: Data(
+        #"""
+        {"sections": [{"items": [{"id": "a", "title": "A", "actions": [
+          {"title": "Open", "type": "open", "target": "https://a.example", "shortcut": "cmd+o"},
+          {"title": "Copy URL", "type": "copy", "text": "u"},
+          {"title": "Copy Title", "type": "copy", "text": "t", "shortcut": "cmd+shift+c"},
+          {"title": "Copy Markdown", "type": "copy", "text": "m", "shortcut": "⌘⌥⇧C"},
+          {"title": "Same Keys", "type": "copy", "text": "s", "shortcut": "cmd+shift+c"},
+          {"title": "Plain", "type": "copy", "text": "p", "shortcut": "c"},
+          {"title": "The Panel's", "type": "copy", "text": "k", "shortcut": "cmd+k"},
+          {"title": "Unknown", "type": "copy", "text": "x", "shortcut": "hyper+c"}]}]}]}
+        """#.utf8))
+    let row = try #require(
+      Search.extensionSections(for: "", list: list, command: try links()).first?.results.first)
+    // Return's is the first and ⌘Return's the second; the rest have what they ask, in the menu's
+    // order of modifiers, and none when it's taken, has no ⌘ or ⌃, is the panel's or doesn't read.
+    #expect(row.actions.map(\.shortcut) == ["↵", "⌘↵", "⇧⌘C", "⌥⇧⌘C", "", "", "", ""])
+  }
+
+  @Test func whatsTypedOrdersAnExtensionsRowsByMatch() throws {
+    let list = try JSONDecoder().decode(
+      ExtensionList.self,
+      from: Data(
+        #"""
+        {"sections": [{"items": [
+          {"id": "1", "title": "Legit", "actions": [{"title": "O", "type": "copy", "text": "1"}]},
+          {"id": "2", "title": "Git", "actions": [{"title": "O", "type": "copy", "text": "2"}]},
+          {"id": "3", "title": "Other", "actions": [{"title": "O", "type": "copy", "text": "3"}]},
+          {"id": "4", "title": "Git", "actions": [{"title": "O", "type": "copy", "text": "4"}]}]}]}
+        """#.utf8))
+    let command = try links()
+    func ids(_ query: String) -> [String] {
+      Search.extensionSections(for: query, list: list, command: command).flatMap(\.results)
+        .map { String($0.id.split(separator: ":").last ?? "") }
+    }
+    // Nothing typed, the extension's order; typed, the best match first, equals as given.
+    #expect(ids("") == ["1", "2", "3", "4"])
+    #expect(ids("git") == ["2", "4", "1"])
+  }
+
   @Test func scanListsListAndRunCommandsOnlyFromReadableManifests() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
