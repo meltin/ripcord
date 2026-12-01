@@ -127,4 +127,49 @@ import Testing
     let none = CoffeeSettings(preventDisplay: false, preventSystem: false, preventDisk: false)
     #expect(none.assertionTypes == ["PreventUserIdleSystemSleep"])
   }
+
+  @Test func whileOnARowIsPinnedToTheRootSearch() throws {
+    let now = Date(timeIntervalSince1970: 1_000_000)
+    let timed = try #require(
+      Search.coffeeSection(
+        CoffeeStatus(endsAt: now.addingTimeInterval(600), whileApp: nil), now: now)
+    )
+    #expect(timed.title == "Coffee")
+    let row = try #require(timed.results.first)
+    #expect(row.title == "Coffee Is On")
+    #expect(row.subtitle == "10m left")
+    #expect(row.action == .decaffeinate)
+    #expect(row.actions.first?.title == "Decaffeinate")
+    #expect(row.actions.first?.action == .decaffeinate)
+    // Not an item: Return on it isn't counted for Suggestions.
+    #expect(row.itemKey == nil)
+    let waiting = Search.coffeeSection(CoffeeStatus(endsAt: nil, whileApp: "Slack"), now: now)
+    #expect(waiting?.results.first?.subtitle == "While Slack is running")
+    let open = Search.coffeeSection(CoffeeStatus(endsAt: nil, whileApp: nil), now: now)
+    #expect(open?.results.first?.subtitle == "Until turned off")
+    #expect(Search.coffeeSection(nil) == nil)
+  }
+
+  @Test func pinnedRowsGoAboveOrBelowFavoritesWithDraftsLeftAtTheTop() {
+    let favorite = BuiltinCommand.searchSnippets.settingsKey
+    let root = { (pinnedRows: PinnedRows) in
+      Search.sections(
+        for: "", apps: [], quicklinks: [], favorites: [favorite],
+        drafts: SavedDrafts(snippet: Snippet(name: "Hi", text: "Hello")),
+        lidAwake: LidAwakeStatus(endsAt: nil), coffee: CoffeeStatus(endsAt: nil, whileApp: nil),
+        pinnedRows: pinnedRows
+      ).map(\.title).prefix(4)
+    }
+    #expect(root(.aboveFavorites) == ["Lid Awake", "Coffee", "Drafts", "Favorites"])
+    #expect(root(.belowFavorites) == ["Drafts", "Favorites", "Lid Awake", "Coffee"])
+  }
+
+  @Test func readsPinnedRowsAboveFavoritesUnlessSetBelow() throws {
+    let read = { (json: String) in
+      try JSONDecoder().decode(Config.self, from: Data(json.utf8)).pinnedRows
+    }
+    #expect(try read(#"{"hotkey": "ctrl+space", "quicklinks": []}"#) == .aboveFavorites)
+    #expect(try read(#"{"pinnedRows": "sideways"}"#) == .aboveFavorites)
+    #expect(try read(#"{"pinnedRows": "belowFavorites"}"#) == .belowFavorites)
+  }
 }

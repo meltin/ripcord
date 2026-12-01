@@ -49,6 +49,8 @@ public struct Config: Codable, Equatable, Sendable {
   /// Search Bookmarks' file; nil for ~/.config/ripcord/bookmarks.md.
   public var bookmarksFile: String?
   public var datePicker: DatePickerSettings
+  /// Where the root search pins Lid Awake's and Coffee's rows while they're on.
+  public var pinnedRows: PinnedRows
 
   public init(
     hotkey: String, launchAtLogin: Bool = false, quicklinks: [Quicklink],
@@ -65,7 +67,7 @@ public struct Config: Codable, Equatable, Sendable {
     notes: NotesSettings = NotesSettings(),
     quicklinkSettings: QuicklinkSettings = QuicklinkSettings(),
     systemActions: SystemActionSettings = SystemActionSettings(), bookmarksFile: String? = nil,
-    datePicker: DatePickerSettings = DatePickerSettings()
+    datePicker: DatePickerSettings = DatePickerSettings(), pinnedRows: PinnedRows = .aboveFavorites
   ) {
     self.hotkey = hotkey
     self.launchAtLogin = launchAtLogin
@@ -95,6 +97,7 @@ public struct Config: Codable, Equatable, Sendable {
     self.systemActions = systemActions
     self.bookmarksFile = bookmarksFile
     self.datePicker = datePicker
+    self.pinnedRows = pinnedRows
   }
 
   // Files written before a key existed still load, with that key's default.
@@ -148,6 +151,8 @@ public struct Config: Codable, Equatable, Sendable {
     datePicker =
       try container.decodeIfPresent(DatePickerSettings.self, forKey: .datePicker)
       ?? DatePickerSettings()
+    pinnedRows =
+      (try? container.decodeIfPresent(PinnedRows.self, forKey: .pinnedRows)) ?? .aboveFavorites
   }
 
   public static let `default` = Config(
@@ -175,4 +180,9 @@ public struct Config: Codable, Equatable, Sendable {
     // Atomic, so a crash mid-write never leaves a half-written config behind.
     try encoder.encode(self).write(to: url, options: .atomic)
   }
+}
+
+/// Where the root search's pinned status rows go; Drafts stay just above Favorites either way.
+public enum PinnedRows: String, Codable, CaseIterable, Sendable {
+  case aboveFavorites, belowFavorites
 }

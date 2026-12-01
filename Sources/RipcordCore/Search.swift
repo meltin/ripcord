@@ -303,6 +303,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case lidAwake(TimeInterval?)
     /// Lets the Mac sleep with its lid closed again.
     case stopLidAwake
+    /// Ends Coffee, from the row pinned while it's on.
+    case decaffeinate
     /// Removes the picked color with this hex from Color History.
     case deleteColor(String)
     /// Every picked color but the favorites removed: always asked first, then done.
@@ -721,8 +723,9 @@ public enum Search {
     for query: String, apps: [AppEntry], quicklinks: [Quicklink],
     items: [String: ItemSettings] = [:], favorites: [String] = [],
     drafts: SavedDrafts = SavedDrafts(), scripts: [ScriptCommand] = [],
-    lidAwake: LidAwakeStatus? = nil, runningKeys: Set<String> = [], ranking: Ranking = Ranking(),
-    now: Date = .now
+    lidAwake: LidAwakeStatus? = nil, coffee: CoffeeStatus? = nil,
+    pinnedRows: PinnedRows = .aboveFavorites, runningKeys: Set<String> = [],
+    ranking: Ranking = Ranking(), now: Date = .now
   ) -> [SearchSection] {
     let links = quicklinks.filter(\.isEnabled)
     let trimmed = query.trimmingCharacters(in: .whitespaces)
@@ -797,10 +800,15 @@ public enum Search {
     let applications = rest.filter { $0.kind == .application }.sorted {
       $0.title.localizedStandardCompare($1.title) == .orderedAscending
     }
-    // On, Lid Awake stays at the top with the way to turn it off.
-    return [lidAwakeSection(lidAwake, now: now), draftSection(drafts)].compactMap { $0 }
+    // On, Lid Awake and Coffee stay pinned with the way to turn them off: at the top, or under
+    // Favorites.
+    let pinned = [lidAwakeSection(lidAwake, now: now), coffeeSection(coffee, now: now)]
+    let above = pinnedRows == .aboveFavorites
+    let sections: [SearchSection?] =
+      (above ? pinned : [])
+      + [draftSection(drafts), SearchSection(title: "Favorites", results: favored.map(decorate))]
+      + (above ? [] : pinned)
       + [
-        SearchSection(title: "Favorites", results: favored.map(decorate)),
         SearchSection(
           title: "Suggestions", results: suggested.compactMap { byKey[$0] }.map(decorate)),
         SearchSection(
@@ -810,7 +818,8 @@ public enum Search {
           }.map(decorate)),
         SearchSection(title: "Commands", results: commands.map(decorate)),
         SearchSection(title: "Applications", results: applications.map(decorate)),
-      ].filter { !$0.results.isEmpty }
+      ]
+    return sections.compactMap { $0 }.filter { !$0.results.isEmpty }
   }
 
   /// Running Applications' list: the apps running now, by name, matched as the root search

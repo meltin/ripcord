@@ -44,7 +44,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.mainMenu = makeMainMenu()
     statusItem = makeStatusItem()
-    caffeinator.onChange = { [weak self] in self?.showTimersInMenuBar() }
+    caffeinator.onChange = { [weak self] in
+      guard let self else { return }
+      showTimersInMenuBar()
+      launcher.coffeeStatus = caffeinator.status
+    }
     launcher.onCaffeinate = { [weak self] seconds in
       self?.caffeinate(for: seconds)
     }
@@ -415,6 +419,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       notes.settings = config.notes
       InlineEmojiPicker.isEnabled = !config.emoji.disableInlinePicker
       launcher.favorites = config.favorites
+      launcher.pinnedRows = config.pinnedRows
       launcher.scriptFolders = config.scriptFolders
       launcher.dummyTextLanguage = config.dummyTextLanguage
       launcher.datePickerSettings = config.datePicker

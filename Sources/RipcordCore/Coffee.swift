@@ -123,6 +123,38 @@ public enum Coffee {
   }
 }
 
+/// Coffee while it's on: when a timed Caffeinate ends, and the app Caffeinate While waits on.
+public struct CoffeeStatus: Equatable, Sendable {
+  public let endsAt: Date?
+  public let whileApp: String?
+  public init(endsAt: Date?, whileApp: String?) {
+    self.endsAt = endsAt
+    self.whileApp = whileApp
+  }
+}
+
+extension Search {
+  /// While Coffee is on, a pinned row in the root search saying for how long, as Lid Awake's,
+  /// whose Return turns it off.
+  public static func coffeeSection(_ status: CoffeeStatus?, now: Date = .now) -> SearchSection? {
+    guard let status else { return nil }
+    let left =
+      status.whileApp.map { "While \($0) is running" }
+      ?? status.endsAt.map {
+        "\(Coffee.format(max(0, $0.timeIntervalSince(now)), seconds: false)) left"
+      }
+      ?? "Until turned off"
+    var row = SearchResult(
+      id: "coffee-on", title: "Coffee Is On", subtitle: left, keyword: nil, kind: .command,
+      action: .decaffeinate)
+    row.menu = [
+      MenuAction(
+        title: "Decaffeinate", symbol: "cup.and.saucer", shortcut: "↵", action: .decaffeinate)
+    ]
+    return SearchSection(title: "Coffee", results: [row])
+  }
+}
+
 /// Coffee's settings, as Raycast's Coffee has them: what Caffeinate keeps awake, and whether
 /// it starts with Ripcord.
 public struct CoffeeSettings: Codable, Equatable, Sendable {

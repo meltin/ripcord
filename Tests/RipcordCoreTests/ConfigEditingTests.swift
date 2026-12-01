@@ -19,6 +19,9 @@ struct ConfigEditingTests {
   @Test func setsAKeyToAJSONValue() throws {
     #expect(try Config.setting("colorFormat", to: #""rgb""#, in: file).colorFormat == .rgb)
     #expect(try Config.setting("launchAtLogin", to: "true", in: file).launchAtLogin)
+    #expect(
+      try Config.setting("pinnedRows", to: #""belowFavorites""#, in: file).pinnedRows
+        == .belowFavorites)
     let abc = #""com.apple.keylayout.ABC""#
     #expect(try Config.setting("inputSource", to: abc, in: file).inputSource != nil)
     #expect(try Config.setting("inputSource", to: "null", in: file).inputSource == nil)

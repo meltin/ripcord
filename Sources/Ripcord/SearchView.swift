@@ -494,7 +494,7 @@ struct ResultIcon: View {
       tile("link", .purple)
     case .run(let command):
       IconTile(art: command.art, badge: command.badge)
-    case .caffeinate:
+    case .caffeinate, .decaffeinate:
       tile(BuiltinCommand.caffeinate.symbol, BuiltinCommand.caffeinate.color)
     case .sleepTimer:
       // Raycast's Sleep Timer shows its one icon on every row.
