@@ -152,7 +152,14 @@ import Testing
       for: "", entries: entries, installed: installed, icon: { _ in nil }
     ).flatMap(\.results)
     #expect(rows.map(\.title) == ["Another", "Demo"])
-    #expect(rows.map(\.tags) == [[], ["Installed"]])
+    #expect(rows.map(\.status) == [nil, "Installed"])
+    #expect(rows.map(\.tags) == [[], []])
+    // Ripcord's own say so; another's says whose it is.
+    #expect(
+      Search.storeSections(
+        for: "", entries: [Store.Entry(name: "o", title: "O", author: "Ripcord", path: "o")],
+        installed: ["o": "0.1"], icon: { _ in nil }
+      ).first?.results.first.map { [$0.status ?? ""] + $0.tags } == ["Update", "Official"])
     #expect(
       Search.storeSections(
         for: "", entries: [Store.Entry(name: "a", title: "A", author: "meltin", path: "a")],
