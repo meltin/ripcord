@@ -46,7 +46,8 @@ public enum AppIndex {
       }
     }
     let unique = Dictionary(bundles.map { ($0.resolvingSymlinksInPath().path, $0) }) { a, _ in a }
-    return unique.values.map { url in
+    // By path, so two scans of the same apps compare equal: a dictionary's order isn't fixed.
+    return unique.values.sorted { $0.path < $1.path }.map { url in
       let localized = FileManager.default.displayName(atPath: url.path)
       let fileName = url.deletingPathExtension().lastPathComponent
       return AppEntry(
