@@ -1,0 +1,26 @@
+#!/bin/sh
+# A list command with run actions, for the tests: two rows, each with a Delete that answers the
+# list without it; "ping" answers only a line, "fail" fails, and any other action answers nothing.
+request=$(cat)
+action=$(printf '%s' "$request" | sed -n 's/.*"action":"\([^"]*\)".*/\1/p')
+id=$(printf '%s' "$request" | sed -n 's/.*"data":{[^}]*"id":"\([^"]*\)".*/\1/p')
+
+row() {
+  printf '{"id":"%s","title":"%s","actions":[{"title":"Delete","type":"run","action":"delete","data":{"id":"%s"},"style":"destructive","confirm":"Delete %s?","shortcut":"ctrl+x"}]}' "$1" "$2" "$1" "$2"
+}
+
+list() {
+  rows=
+  for pair in a:Alpha b:Beta; do
+    [ "${pair%%:*}" = "$1" ] && continue
+    rows="$rows${rows:+,}$(row "${pair%%:*}" "${pair#*:}")"
+  done
+  printf '"sections":[{"items":[%s]}]' "$rows"
+}
+
+case "$action" in
+  "") printf '{%s}' "$(list)" ;;
+  delete) printf '{"hud":"Deleted %s",%s}' "$id" "$(list "$id")" ;;
+  ping) printf '{"hud":"Pong"}' ;;
+  fail) echo "no such book" >&2; exit 4 ;;
+esac

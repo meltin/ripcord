@@ -237,6 +237,82 @@ import Testing
     #expect(Search.extensionSections(for: "zzz", list: list, command: command).isEmpty)
   }
 
+  private func shelf() throws -> ExtensionCommand {
+    try #require(ExtensionCommand.scan(extensions).first { $0.manifest.name == "shelf" })
+  }
+
+  @Test func aRunActionsRequestCarriesItsNameAndData() throws {
+    let data = try JSONDecoder().decode(
+      JSONValue.self,
+      from: Data(
+        #"{"id": "gh", "n": 9007199254740993, "half": 1.5, "on": true, "none": null, "list": [1, "a", {"deep": false}]}"#
+          .utf8))
+    #expect(
+      data
+        == .object([
+          "id": .string("gh"), "n": .integer(9_007_199_254_740_993), "half": .number(1.5),
+          "on": .bool(true), "none": .null,
+          "list": .array([.integer(1), .string("a"), .object(["deep": .bool(false)])]),
+        ]))
+    let request = try shelf().request(query: "", action: "delete", data: data)
+    // One line, its keys sorted, the data's too.
+    #expect(
+      String(decoding: request, as: UTF8.self)
+        == #"{"action":"delete","apiVersion":1,"arguments":{},"command":"books","data":{"half":1.5,"id":"gh","list":[1,"a",{"deep":false}],"n":9007199254740993,"none":null,"on":true},"preferences":{},"query":""}"#
+    )
+    // Without an action, what it always was.
+    #expect(
+      String(decoding: try shelf().request(query: ""), as: UTF8.self)
+        == #"{"apiVersion":1,"arguments":{},"command":"books","preferences":{},"query":""}"#)
+  }
+
+  @Test func aRunActionIsARowsActionRedWhenDestructive() throws {
+    let command = try shelf()
+    let list = try JSONDecoder().decode(
+      ExtensionList.self,
+      from: Data(
+        #"""
+        {"sections": [{"items": [{"id": "gh", "title": "GitHub", "actions": [
+          {"title": "Refresh", "type": "run", "action": "refresh"},
+          {"title": "Delete Bookmark", "type": "run", "action": "delete", "data": {"id": "gh"},
+           "style": "destructive", "confirm": "Delete GitHub?", "shortcut": "ctrl+x"},
+          {"title": "Nameless", "type": "run"}]}]}]}
+        """#.utf8))
+    let delete = try #require(list.sections[0].items[0].actions?[1])
+    #expect(delete.action == "delete")
+    #expect(delete.data == .object(["id": .string("gh")]))
+    #expect(delete.style == "destructive")
+    #expect(delete.confirm == "Delete GitHub?")
+    let row = try #require(
+      Search.extensionSections(for: "", list: list, command: command).first?.results.first)
+    // Return's when it's first; one without a name is left out.
+    #expect(row.actions.map(\.title) == ["Refresh", "Delete Bookmark"])
+    #expect(row.actions.map(\.shortcut) == ["↵", "⌃X"])
+    #expect(row.actions.map(\.isDestructive) == [false, true])
+    #expect(row.actions[1].action == .extensionRun(command.settingsKey, delete))
+  }
+
+  @Test func aRunActionAnswersAListALineOrNothing() throws {
+    let command = try shelf()
+    func act(_ action: String, _ data: JSONValue? = nil) -> Result<
+      ExtensionRunner.ActionAnswer, ExtensionRunner.Failure
+    > {
+      ExtensionRunner.act(command, action: action, data: data, path: "/usr/bin:/bin", timeout: 10)
+    }
+    // Its own list, without the row it deleted, and a line.
+    let deleted = try act("delete", .object(["id": .string("a")])).get()
+    #expect(deleted.hud == "Deleted a")
+    #expect(deleted.list.sections[0].items.map(\.id) == ["b"])
+    // Only a line, or nothing: the list is asked for again.
+    let pong = try act("ping").get()
+    #expect(pong.hud == "Pong")
+    #expect(pong.list.sections[0].items.map(\.id) == ["a", "b"])
+    let nothing = try act("other").get()
+    #expect(nothing.hud == nil)
+    #expect(nothing.list.sections[0].items.map(\.id) == ["a", "b"])
+    #expect(throws: ExtensionRunner.Failure.failed(4, "no such book")) { try act("fail").get() }
+  }
+
   @Test func aListCommandAnswersFromItsFolder() throws {
     let command = try links()
     let list = try ExtensionRunner.list(command, query: "", path: "/usr/bin:/bin", timeout: 10)

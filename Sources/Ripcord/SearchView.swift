@@ -457,7 +457,7 @@ struct ResultIcon: View {
       Circle().fill(Self.dotColor(result.dot ?? "")).frame(width: 10, height: 10)
         .frame(width: 24, height: 24)
     case _ where result.kind == .extensionItem || result.kind == .storeExtension, .openExtension,
-      .store:
+      .extensionRun, .store:
       // The extension's own icon, as Raycast draws an extension's on its commands and rows.
       if let icon = result.thumbnail, ExtensionIconImage.image(icon) != nil {
         ExtensionIconImage(url: icon, size: 24)
@@ -2264,11 +2264,14 @@ private struct ConfirmationCard: View {
   let confirmation: Confirmation
   let onCommand: (SearchCommand) -> Void
 
-  private var icon: (symbol: String, color: Color) {
+  private var art: IconTile.Art {
     switch confirmation.icon {
-    case .command(let command): (command.symbol, command.color)
-    case .system(let action): (action.symbol, .gray)
-    case .script: ("terminal", .gray)
+    case .command(let command): .glyph(command.symbol, command.color)
+    case .system(let action): .glyph(action.symbol, .gray)
+    case .script: .glyph("terminal", .gray)
+    case .file(let url):
+      url.flatMap(ExtensionIconImage.image).map(IconTile.Art.image)
+        ?? .glyph("square.grid.2x2.fill", .gray)
     }
   }
 
@@ -2279,7 +2282,7 @@ private struct ConfirmationCard: View {
         .contentShape(Rectangle())
         .onTapGesture { onCommand(.cancel) }
       AlertCard(
-        art: .glyph(icon.symbol, icon.color), title: confirmation.title,
+        art: art, title: confirmation.title,
         message: confirmation.message, confirmTitle: confirmation.confirmTitle,
         isDestructive: confirmation.isDestructive, onCancel: { onCommand(.cancel) },
         onConfirm: { onCommand(.submit) })

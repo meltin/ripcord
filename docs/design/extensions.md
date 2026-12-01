@@ -84,8 +84,7 @@ stdout. The working folder is the extension's folder; stderr goes to the log.
 
 ```json
 { "apiVersion": 1, "command": "search", "query": "",
-  "arguments": {}, "preferences": { "file": "/Users/you/.config/ripcord/bookmarks.md" },
-  "action": null }
+  "arguments": {}, "preferences": { "file": "/Users/you/.config/ripcord/bookmarks.md" } }
 ```
 
 A `list` response:
@@ -130,8 +129,10 @@ A Ripcord older than `paste` ignores it.
 - **Actions** are `open` (URL or path; with `app`, an app's path, opened in that app), `copy`,
   `paste`, `run` (calls the same executable with `action` and `data`, and takes its response: a
   new list, a `detail`, a `hud` or nothing), `push` (another command's view) and `quicklook`. The
-  first is Return, the second ⌘Return, the rest in ⌘K. Ripcord runs `open` and `copy` so far.
-  `style: destructive` draws the row red, as Raycast does.
+  first is Return, the second ⌘Return, the rest in ⌘K. Ripcord runs `open`, `copy` and `run` so
+  far; a `run`'s answer may hold `sections`, a `hud`, both or nothing, and without `sections` the
+  command is asked for its list again. `confirm` is a question the panel asks before a `run`, the
+  action's title its answer. `style: destructive` draws the row red, as Raycast does.
 - **`detail`** is Markdown, with a `metadata` list as the Information pane and an optional color
   swatch.
 - **`form`** lists fields (`text`, `textarea`, `dropdown`, `checkbox`, `date`, `file`); submitting
