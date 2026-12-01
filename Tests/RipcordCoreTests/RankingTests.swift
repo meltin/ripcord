@@ -184,18 +184,14 @@ import Testing
   }
 
   @Test func aMatchOnlyByItsGroupStaysBelowOwnNameMatches() {
-    let cleanShot = AppEntry(
-      url: URL(fileURLWithPath: "/Applications/CleanShot X.app"), names: ["CleanShot X"],
-      bundleID: CleanShotCommand.bundleID)
-    // "clean" spread through "Cold Beta Pan", scoring below CleanShot X's halved score, but by
-    // its own name.
+    // "git" spread through "Bug Fix Tool", but by its own name.
     let titles = Search.results(
-      for: "clean", apps: [cleanShot, app("Cold Beta Pan")], quicklinks: [],
-      ranking: used([CleanShotCommand.captureArea.settingsKey: 50])
+      for: "git", apps: [app("Bug Fix Tool")], quicklinks: [],
+      ranking: used([BuiltinCommand.searchRepositories.settingsKey: 50])
     ).map(\.title)
-    let loose = titles.firstIndex(of: "Cold Beta Pan")
-    let area = titles.firstIndex(of: CleanShotCommand.captureArea.title)
-    #expect(loose.flatMap { l in area.map { l < $0 } } == true)
+    let loose = titles.firstIndex(of: "Bug Fix Tool")
+    let grouped = titles.firstIndex(of: BuiltinCommand.searchRepositories.title)
+    #expect(loose.flatMap { l in grouped.map { l < $0 } } == true)
   }
 
   @Test func storeReadsTheRankingBeforeQueriesWereKept() throws {

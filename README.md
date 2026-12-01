@@ -83,11 +83,6 @@ them made to work as Raycast's do:
     <td>Markdown notes in a small floating window.</td>
   </tr>
   <tr>
-    <td><img src="./Resources/Icons/lorem-ipsum.png" width="24" height="24" alt=""></td>
-    <td><b>Lorem Ipsum Generator JP</b></td>
-    <td>Japanese or English filler text of any length.</td>
-  </tr>
-  <tr>
     <td><img src="./docs/icons/script-commands.svg" width="24" height="24" alt=""></td>
     <td><b>Script Commands</b></td>
     <td>Run Raycast's Script Commands, with their arguments.</td>
@@ -98,24 +93,9 @@ them made to work as Raycast's do:
     <td>Search emoji and symbols in English or Japanese.</td>
   </tr>
   <tr>
-    <td><img src="./docs/icons/cleanshot.svg" width="24" height="24" alt=""></td>
-    <td><b>CleanShot X</b></td>
-    <td>Capture, record and annotate with CleanShot X.</td>
-  </tr>
-  <tr>
-    <td><img src="./docs/icons/arc.svg" width="24" height="24" alt=""></td>
-    <td><b>Arc</b>, <b>Cra</b></td>
-    <td>Open Arc or Cra windows in a Space or incognito, and search their history.</td>
-  </tr>
-  <tr>
     <td><img src="./Resources/Icons/git-repos.png" width="24" height="24" alt=""></td>
     <td><b>Git Repositories</b></td>
     <td>Open, clone and remove the Git repositories in your folders.</td>
-  </tr>
-  <tr>
-    <td><img src="./Resources/Icons/http-status-codes.png" width="24" height="24" alt=""></td>
-    <td><b>HTTP Status Codes</b></td>
-    <td>Look up a status code by number or name.</td>
   </tr>
   <tr>
     <td><img src="./docs/icons/date-picker.svg" width="24" height="24" alt=""></td>
@@ -126,7 +106,8 @@ them made to work as Raycast's do:
 
 These are built in for now; they're moving to
 [ripcordapp/extensions](https://github.com/ripcordapp/extensions), whose extensions the **Store**
-command lists and installs (Bookmarks and CleanShot X so far). Each installed one gets a page under
+command lists and installs. CleanShot X, Cra, HTTP Status Codes and Dummy Text come from the Store,
+no longer with the app; Arc's commands went with Arc, and Google Chrome has an extension. Each installed one gets a page under
 Settings › Extensions. How they work is in [Extensions](./docs/design/extensions.md).
 
 ## Quick start
@@ -220,14 +201,11 @@ The GitHub icon in the panel's actions comes from [it-icons](https://github.com/
 The emoji names come from Unicode's [CLDR](https://github.com/unicode-org/cldr-json) and
 [emoji-test.txt](https://unicode.org/Public/emoji/latest/emoji-test.txt), under the
 [Unicode License](./Resources/ThirdParty/Unicode-LICENSE.txt).
-The icons of Sleep Timer, Color Picker, Clean Keyboard, Generate Dummy Text, Git Repositories and HTTP
-Status Codes are those of their [Raycast store extensions](https://github.com/raycast/extensions), under
+The icons of Sleep Timer, Color Picker, Clean Keyboard and Git Repositories are those of their
+[Raycast store extensions](https://github.com/raycast/extensions), under
 [MIT](./Resources/ThirdParty/RaycastExtensions-LICENSE.txt); Git Repositories' shows the Git logo by
 Jason Long, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 The other icons are [Tabler Icons](https://github.com/tabler/tabler-icons), under
 [MIT](./Resources/ThirdParty/Tabler-LICENSE.txt), or drawn for Ripcord.
-Generate Dummy Text's word lists come from Raycast's
-[Japanese Lorem Ipsum Generator](https://github.com/raycast/extensions/tree/main/extensions/lipsum),
-under [MIT](./Resources/ThirdParty/Lipsum-LICENSE.txt).
 Updates come through [Sparkle](https://github.com/sparkle-project/Sparkle), under
 [its license](./Resources/ThirdParty/Sparkle-LICENSE.txt).

@@ -162,8 +162,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self?.applyConfig()
       }
     }
-    // Before applyConfig, which writes the defaults when there's no file yet.
-    let firstLaunch = !FileManager.default.fileExists(atPath: configURL.path)
     // Before anything reads an extension's icon.
     ExtensionCommand.appURL = { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
     applyConfig()
@@ -172,7 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       install: { [launcher] entries in await launcher.install(entries) },
       openPanel: { [launcher] in if !launcher.isVisible { launcher.toggle() } },
       isPanelVisible: { [launcher] in launcher.isVisible })
-    settings.showWelcomeIfNew(firstLaunch: firstLaunch)
+    settings.showWelcomeIfNew()
   }
 
   private func caffeinate(for seconds: TimeInterval?) {
@@ -435,14 +433,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       launcher.colorFormat = config.colorFormat
       launcher.showColorName = config.showColorName
       launcher.emojiSettings = config.emoji
-      launcher.httpStatusPicture = config.httpStatusPicture
       notes.settings = config.notes
       InlineEmojiPicker.isEnabled = !config.emoji.disableInlinePicker
       launcher.favorites = config.favorites
       launcher.pinnedRows = config.pinnedRows
       launcher.extensionPreferences = config.extensionPreferences ?? [:]
       launcher.scriptFolders = config.scriptFolders
-      launcher.dummyTextLanguage = config.dummyTextLanguage
       launcher.datePickerSettings = config.datePicker
       launcher.clipboardSettings = config.clipboardHistory
       launcher.backdrop = config.backdrop
@@ -525,10 +521,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launcher.perform(.system(action))
       } else if let layout = WindowLayout.allCases.first(where: { $0.settingsKey == key }) {
         launcher.perform(.window(layout))
-      } else if let command = CleanShotCommand.allCases.first(where: { $0.settingsKey == key }) {
-        launcher.perform(.cleanShot(command))
-      } else if let (command, browser) = ArcBrowser.command(forKey: key) {
-        launcher.perform(.arc(command, in: browser))
       } else if key.hasPrefix("extension:") {
         launcher.perform(.openExtension(key))
       } else if key.hasPrefix("script:") {
