@@ -30,7 +30,7 @@ rm -rf "$check"
 
 generate_appcast="$(find .build/artifacts -path '*/Sparkle/bin/generate_appcast' -type f | head -1)"
 "$generate_appcast" \
-  --download-url-prefix "https://github.com/meltin/ripcord/releases/download/v$version/" "$out"
+  --download-url-prefix "https://github.com/ripcordapp/ripcord/releases/download/v$version/" "$out"
 
 # For downloading by hand: opening the zip leaves Ripcord.app in Downloads, where App Translocation
 # runs a read-only copy that can't update itself; the disk image asks to drag it to Applications.
