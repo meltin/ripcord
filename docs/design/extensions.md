@@ -44,13 +44,14 @@ my-extension/
   "apiVersion": 1,
   "name": "bookmarks",
   "title": "Bookmarks",
+  "description": "Search the bookmarks kept in a Markdown file.",
   "version": "1.0.0",
   "author": "meltin",
   "icon": "icon.png",
   "permissions": ["files:~/.config/ripcord/bookmarks.md"],
   "preferences": [
     { "name": "file", "type": "file", "title": "Bookmarks File",
-      "default": "~/.config/ripcord/bookmarks.md" }
+      "description": "Links under # headings", "default": "~/.config/ripcord/bookmarks.md" }
   ],
   "commands": [
     { "name": "search", "title": "Search Bookmarks", "keyword": "book",
@@ -64,8 +65,10 @@ my-extension/
 
 - Commands, keywords, arguments and icons are **static**: Ripcord lists them in the root search
   without running anything.
-- `preferences` become the extension's page in Settings, drawn by Ripcord, and are passed to every
-  run. A `secret` preference is kept in the Keychain.
+- `description`, `version` and `author` head its page in Settings › Extensions, as a Store
+  extension's does in Raycast's.
+- `preferences` become the extension's Options in Settings, drawn by Ripcord, and are passed to
+  every run: as set there, else at their `default`. A `secret` preference is kept in the Keychain.
 - `mode` is one of `list`, `detail`, `form`, `run` (no view, as a Script Command) or `background`.
 - `arguments` are the fields beside the search bar, as a Script Command's (`type` `text`,
   `password` or `dropdown` with its `data` choices, `placeholder`, `optional`), each with the

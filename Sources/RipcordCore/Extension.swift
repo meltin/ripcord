@@ -6,6 +6,10 @@ public struct ExtensionManifest: Decodable, Equatable, Sendable {
   public let apiVersion: Int
   public let name: String
   public let title: String
+  /// One line under its title in Settings, and later the Store.
+  public var description: String? = nil
+  public var version: String? = nil
+  public var author: String? = nil
   public var icon: String? = nil
   public var preferences: [Preference]? = nil
   public let commands: [Command]
@@ -42,6 +46,12 @@ public struct ExtensionManifest: Decodable, Equatable, Sendable {
 
   public struct Preference: Decodable, Equatable, Sendable {
     public let name: String
+    /// Its label in Settings; the name when left out.
+    public var title: String? = nil
+    /// `text` or `file`, both a text field so far.
+    public var type: String? = nil
+    /// One line under its title in Settings.
+    public var description: String? = nil
     public var `default`: String? = nil
   }
 }
@@ -57,6 +67,11 @@ public struct ExtensionCommand: Equatable, Sendable {
 
   /// Its alias, hotkey and favorite are kept under this.
   public var settingsKey: String { "extension:\(manifest.name)/\(command.name)" }
+
+  /// The whole extension's switch is kept under this, as a command's is under its own.
+  public static func settingsKey(of manifest: ExtensionManifest) -> String {
+    "extension:\(manifest.name)"
+  }
 
   /// The extension's icon file, when it names one that's there.
   public var icon: URL? {
@@ -89,13 +104,15 @@ public struct ExtensionCommand: Equatable, Sendable {
     return (named, missing)
   }
 
-  /// What the executable reads on stdin, preferences at their defaults, `~` expanded.
+  /// What the executable reads on stdin: preferences as set in Settings (`set`), else at their
+  /// defaults, `~` expanded.
   public func request(
-    query: String, arguments: [String: String] = [:], home: String = NSHomeDirectory()
+    query: String, arguments: [String: String] = [:], preferences set: [String: String] = [:],
+    home: String = NSHomeDirectory()
   ) -> Data {
     let preferences = Dictionary(
       (manifest.preferences ?? []).compactMap { preference in
-        preference.default.map { value in
+        (set[preference.name] ?? preference.default).map { value in
           (
             preference.name,
             value == "~" || value.hasPrefix("~/") ? home + value.dropFirst() : value
@@ -127,9 +144,57 @@ public struct ExtensionCommand: Equatable, Sendable {
     }
   }
 
+  /// Takes an installed extension away, by its own kind rather than what it points at: a folder
+  /// linked in (as one being written is) loses only its link, so the folder linked to stays; a
+  /// folder of its own goes to the Trash, through `trash`.
+  public static func uninstall(
+    _ folder: URL,
+    trash: (URL) throws -> Void = {
+      try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
+    }
+  ) throws {
+    // Without the trailing slash a folder's URL carries, which would follow the link.
+    var path = folder.path(percentEncoded: false)
+    while path.count > 1, path.hasSuffix("/") { path.removeLast() }
+    let type = try FileManager.default.attributesOfItem(atPath: path)[.type] as? FileAttributeType
+    if type == .typeSymbolicLink {
+      try FileManager.default.removeItem(atPath: path)
+    } else {
+      try trash(URL(fileURLWithPath: path, isDirectory: true))
+    }
+  }
+
   /// Where extensions are installed.
   public static func root(home: String = NSHomeDirectory()) -> URL {
     URL(fileURLWithPath: home + "/.config/ripcord/extensions", isDirectory: true)
+  }
+}
+
+/// An installed extension, for its page in Settings: its folder, manifest, and the commands
+/// Ripcord runs.
+public struct InstalledExtension: Identifiable, Equatable, Sendable {
+  public let folder: URL
+  public let manifest: ExtensionManifest
+  public let commands: [ExtensionCommand]
+
+  public var id: String { manifest.name }
+  /// Its switch, as a command's is kept.
+  public var settingsKey: String { ExtensionCommand.settingsKey(of: manifest) }
+  public var icon: URL? { commands.first?.icon }
+
+  /// The extensions in `root`, by folder name, each with its `list` and `run` commands.
+  public static func scan(_ root: URL) -> [InstalledExtension] {
+    let commands = ExtensionCommand.scan(root)
+    var folders: [URL] = []
+    for command in commands where !folders.contains(command.folder) {
+      folders.append(command.folder)
+    }
+    return folders.compactMap { folder in
+      let own = commands.filter { $0.folder == folder }
+      return own.first.map {
+        InstalledExtension(folder: folder, manifest: $0.manifest, commands: own)
+      }
+    }
   }
 }
 

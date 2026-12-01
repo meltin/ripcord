@@ -386,6 +386,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
   private var scripts: [ScriptCommand] = []
   /// Installed extensions' commands, their manifests read again each time the panel shows.
   private var extensions: [ExtensionCommand] = []
+  /// Each extension's preferences as set in Settings, by extension name; unset ones run with
+  /// their defaults.
+  var extensionPreferences: [String: [String: String]] = [:]
   /// The extension command whose list is open, and what it answered.
   private var openExtension: (command: ExtensionCommand, list: ExtensionList)?
   /// Search Files' Spotlight query, kept while its list is open.
@@ -1422,8 +1425,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
     forgetTyped(key)
     if panel.isVisible { hide() }
     let title = command.manifest.title
+    let preferences = extensionPreferences[command.manifest.name] ?? [:]
     DispatchQueue.global(qos: .userInitiated).async {
-      let result = ExtensionRunner.run(command, arguments: arguments, path: ScriptRunner.loginPath)
+      let result = ExtensionRunner.run(
+        command, arguments: arguments, preferences: preferences, path: ScriptRunner.loginPath)
       DispatchQueue.main.async {
         switch result {
         case .success(let line?): HUD.show(line)
@@ -2196,15 +2201,18 @@ final class LauncherController: NSObject, NSWindowDelegate {
     if action == .run(.searchQuicklinks) { return open(.quicklinks) }
     if action == .run(.searchScriptCommands) { return open(.scriptCommands) }
     if case .openExtension(let key) = action {
-      guard let command = extensions.first(where: { $0.settingsKey == key }) else {
-        return NSSound.beep()
-      }
+      // Switched off in Settings, with its extension: a hotkey or favorite left on it does nothing.
+      guard let command = extensions.first(where: { $0.settingsKey == key }),
+        items[ExtensionCommand.settingsKey(of: command.manifest)]?.isEnabled != false
+      else { return NSSound.beep() }
       if command.command.mode == "run" { return runExtension(command) }
       // As it was when asked: a panel closed or moved on meanwhile mustn't come back for it,
       // while one run by a hotkey, the panel closed throughout, opens.
       let (wasVisible, mode) = (panel.isVisible, model.mode)
+      let preferences = extensionPreferences[command.manifest.name] ?? [:]
       return DispatchQueue.global(qos: .userInitiated).async {
-        let result = ExtensionRunner.list(command, query: "", path: ScriptRunner.loginPath)
+        let result = ExtensionRunner.list(
+          command, query: "", preferences: preferences, path: ScriptRunner.loginPath)
         DispatchQueue.main.async { [weak self] in
           guard let self, panel.isVisible == wasVisible, model.mode == mode else { return }
           switch result {

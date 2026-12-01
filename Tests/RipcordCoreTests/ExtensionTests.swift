@@ -62,6 +62,54 @@ import Testing
         .contains(#""arguments":{"how":"","text":"hi"}"#))
   }
 
+  @Test func uninstallingALinkedExtensionKeepsWhatItLinksTo() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let target = root.appending(path: "work/my-extension", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+    try Data("{}".utf8).write(to: target.appending(path: "ripcord.json"))
+    let installed = root.appending(path: "extensions")
+    try FileManager.default.createDirectory(at: installed, withIntermediateDirectories: true)
+    let link = installed.appending(path: "mine")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+    var trashed: [URL] = []
+    // As scan names it: a folder, with its trailing slash.
+    try ExtensionCommand.uninstall(
+      installed.appending(path: "mine", directoryHint: .isDirectory), trash: { trashed.append($0) })
+    #expect(!FileManager.default.fileExists(atPath: link.path))
+    #expect(FileManager.default.fileExists(atPath: target.appending(path: "ripcord.json").path))
+    #expect(trashed.isEmpty)
+    // A folder of its own goes to the Trash, whole.
+    let own = installed.appending(path: "own", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
+    try ExtensionCommand.uninstall(own, trash: { trashed.append($0) })
+    #expect(trashed.map { $0.path(percentEncoded: false) } == [own.path(percentEncoded: false)])
+  }
+
+  @Test func storedPreferencesOverrideTheirDefaults() throws {
+    let request = try bookmarks().request(
+      query: "", preferences: ["file": "~/notes/links.md"], home: "/Users/me")
+    #expect(
+      String(decoding: request, as: UTF8.self).contains(#""file":"/Users/me/notes/links.md""#))
+  }
+
+  @Test func aDisabledExtensionHidesItsCommands() throws {
+    let command = try bookmarks()
+    let items = [ExtensionCommand.settingsKey(of: command.manifest): ItemSettings(disabled: true)]
+    #expect(
+      !Search.results(for: "search bookmarks", apps: [], quicklinks: [], extensions: [command])
+        .isEmpty)
+    #expect(
+      !Search.results(
+        for: "search bookmarks", apps: [], quicklinks: [], items: items, extensions: [command]
+      ).contains { $0.id == command.settingsKey })
+    // Its ⌘K configures it, and turns it off.
+    let row = try #require(
+      Search.results(for: "search bookmarks", apps: [], quicklinks: [], extensions: [command])
+        .first { $0.id == command.settingsKey })
+    #expect(row.actions.contains { $0.action == .configureMenu(command.settingsKey) })
+  }
+
   @Test func runStaysInsideTheExtensionsFolder() throws {
     let command = try bookmarks()
     #expect(command.executable?.url.path == extensions.path + "/bookmarks/bin/bookmarks")

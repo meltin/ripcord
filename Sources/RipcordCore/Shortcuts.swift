@@ -41,6 +41,13 @@ public struct CatalogEntry: Identifiable, Equatable, Sendable {
   /// The app bundle, for its icon; nil for Quicklinks and commands.
   public let appURL: URL?
   public var id: HotkeyTarget { target }
+
+  public init(target: HotkeyTarget, title: String, kind: SearchResult.Kind, appURL: URL?) {
+    self.target = target
+    self.title = title
+    self.kind = kind
+    self.appURL = appURL
+  }
 }
 
 public struct CatalogSection: Identifiable, Equatable, Sendable {
