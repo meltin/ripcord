@@ -20,9 +20,22 @@ It talks to the running app, which has to be open:
   `ripcord config set colorFormat '"rgb"'`. Give a key's whole value, as `config get KEY` prints
   it; `null` clears one that can be left out, such as `inputSource`. A key the config doesn't
   have, or a value it can't take, is refused and the file is left alone.
+- `ripcord ext list` prints the installed extensions, a line each: name, version and title,
+  separated by tabs.
+- `ripcord ext install FOLDER` copies the extension in `FOLDER` into
+  `~/.config/ripcord/extensions/`, under the name its `ripcord.json` gives; the folder itself
+  stays. It's refused when the name isn't lowercase letters, digits and hyphens, when the folder
+  holds a link, or when a folder of that name is linked in already. One installed already is
+  updated, the old folder going to the Trash.
+- `ripcord ext update NAME` installs the version the Store lists, when it's another.
+- `ripcord ext remove NAME` uninstalls one: its folder goes to the Trash, or a linked one loses its
+  link.
 
-It exits with 0 when done, 1 when a pick was left without one, 2 on an error (Ripcord isn't
-running, or the value was refused) and 64 for arguments it doesn't take.
+Each `ext` change is asked in the panel first, as the Store asks, naming the permissions the
+extension declares; Esc, or the panel closing, declines it and nothing changes.
+
+It exits with 0 when done, 1 when a pick was left without one or a question declined, 2 on an
+error (Ripcord isn't running, or the value was refused) and 64 for arguments it doesn't take.
 
 ## MCP server
 
@@ -40,9 +53,11 @@ on stdin and stdout. Register it with your client, for example:
 }
 ```
 
-Its tools are `open_panel`, `pick` (waits for you to pick a line), `get_config` and `set_config`
-(checks the value and applies it, or refuses it and changes nothing). An agent you give it can read
-your whole config, snippets and Quicklinks included, and change any setting. It speaks the
+Its tools are `open_panel`, `pick` (waits for you to pick a line), `get_config`, `set_config`
+(checks the value and applies it, or refuses it and changes nothing), `list_extensions`, and
+`install_extension` (from a folder, by its absolute path), `update_extension` and
+`remove_extension`, each of which waits for you to say yes in the panel. An agent you give it can
+read your whole config, snippets and Quicklinks included, and change any setting. It speaks the
 protocol versions that begin with `initialize` (2024-11-05 to 2025-11-25). A cancelled tool call
 isn't stopped: a pick waits until you pick or close the panel.
 

@@ -195,8 +195,10 @@ manifest.
   holds no links. An extension installed already is updated in place, the old folder going to the
   Trash; a folder linked in there (one being written) is never replaced.
 - Settings › Extensions lists what's installed, with a switch each, and uninstalls.
-- Still to come: `ripcord ext install <folder>` and `update` / `remove` from the command line and
-  MCP; extensions published elsewhere, found by the `ripcord-extension` topic; `ripcord ext new`.
+- `ripcord ext list`, `install <folder>`, `update <name>` and `remove <name>`, and the same as
+  MCP tools, ask in the panel as the Store does; a folder of one's own is copied in, checked as a
+  download is but against its own manifest (see docs/command-line.md).
+- Still to come: extensions published elsewhere, found by the `ripcord-extension` topic; `ripcord ext new`.
   Recorded request and answer cases, as `ripcordapp/extensions` keeps in `tests/cases/`, are what
   `ripcord ext test` would replay.
 

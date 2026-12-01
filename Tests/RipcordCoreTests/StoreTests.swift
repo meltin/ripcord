@@ -147,6 +147,44 @@ import Testing
         == ["Open Extension Settings", "View Source", "Uninstall Extension…"])
   }
 
+  @Test func installsAFolderOfYourOwnByCopyingIt() throws {
+    let scratch = try Scratch()
+    let root = scratch.url.appending(path: "extensions")
+    let mine = scratch.url.appending(path: "work/my-demo")
+    try FileManager.default.createDirectory(
+      at: mine.appending(path: "bin"), withIntermediateDirectories: true)
+    try Data(
+      #"{"apiVersion": 1, "name": "demo", "title": "Demo", "commands": []}"#.utf8
+    ).write(to: mine.appending(path: "ripcord.json"))
+    let script = mine.appending(path: "bin/go")
+    try Data("#!/bin/sh\n".utf8).write(to: script)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+    let installed = try Store.install(folder: mine, into: root)
+    // Under its manifest's name, executable, and the folder given stays.
+    #expect(installed.lastPathComponent == "demo")
+    #expect(FileManager.default.isExecutableFile(atPath: installed.appending(path: "bin/go").path))
+    #expect(FileManager.default.fileExists(atPath: mine.path))
+    // Again, it's an update.
+    var trashed = 0
+    try Store.install(
+      folder: mine, into: root,
+      trash: {
+        trashed += 1
+        try FileManager.default.removeItem(at: $0)
+      })
+    #expect(trashed == 1)
+    // Refused: no manifest, a bad name, a link inside.
+    let empty = scratch.url.appending(path: "work/empty")
+    try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+    #expect(throws: Store.Failure.noManifest) { try Store.install(folder: empty, into: root) }
+    try Data(#"{"apiVersion": 1, "name": "Bad Name", "title": "B", "commands": []}"#.utf8)
+      .write(to: empty.appending(path: "ripcord.json"))
+    #expect(throws: Store.Failure.badName) { try Store.install(folder: empty, into: root) }
+    try FileManager.default.createSymbolicLink(
+      atPath: mine.appending(path: "escape").path, withDestinationPath: "/etc")
+    #expect(throws: Store.Failure.holdsLink) { try Store.install(folder: mine, into: root) }
+  }
+
   @Test func neverReplacesALinkedFolder() throws {
     let scratch = try Scratch()
     let root = scratch.url.appending(path: "extensions")
