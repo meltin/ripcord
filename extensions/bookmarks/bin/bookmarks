@@ -1,0 +1,98 @@
+#!/bin/sh
+# Search Bookmarks as a Ripcord extension: reads the request on stdin, answers bookmarks.md's
+# bookmarks under their headings, as the built-in reads them (Sources/RipcordCore/Bookmarks.swift).
+# sh and awk, which every Mac has and which start in a few milliseconds.
+
+request=$(cat)
+file=$(printf '%s' "$request" | sed -n 's/.*"file":"\([^"]*\)".*/\1/p')
+[ -n "$file" ] || file="$HOME/.config/ripcord/bookmarks.md"
+
+if [ ! -r "$file" ]; then
+  printf '{"sections":[]}\n'
+  exit 0
+fi
+
+# Front matter only when a second --- closes it, as the built-in reads it.
+closed=$(awk 'NR > 1 && /^[ \t]*---[ \t\r]*$/ { print 1; exit }' "$file")
+
+exec awk -v closed="$closed" '
+function json(s) {
+  gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/\t/, "\\t", s); gsub(/\r/, "", s)
+  return "\"" s "\""
+}
+function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+# The host, as URL.host() gives it, or "" for a URL with none (mailto:).
+function host(url,    h) {
+  if (url !~ /^[A-Za-z][A-Za-z0-9+.-]*:\/\//) return ""
+  h = url; sub(/^[^:]*:\/\//, "", h); sub(/[\/?#].*$/, "", h); sub(/^.*@/, "", h)
+  sub(/:[0-9]*$/, "", h)
+  return h
+}
+function heading(t,    n, rest, count, words, i, title) {
+  n = match(t, /^#+/) ? RLENGTH : 0
+  if (n < 1 || n > 6) return ""
+  rest = substr(t, n + 1)
+  if (rest !~ /^[ \t]/) return ""
+  count = split(rest, words, /[ \t]+/)
+  # Closing hashes are dropped, as CommonMark does.
+  while (count > 0 && (words[count] == "" || words[count] ~ /^#+$/)) count--
+  title = ""
+  for (i = 1; i <= count; i++) if (words[i] != "") title = title (title == "" ? "" : " ") words[i]
+  return title
+}
+function emit(title, url, description,    subtitle) {
+  subtitle = description != "" ? description : host(url)
+  if (subtitle == "") subtitle = url
+  # By the line of the heading, so two headings of the same name stay apart.
+  if (groupLine != shown) {
+    if (shown != "unset") printf "]}"
+    printf "%s{\"title\":%s,\"items\":[", (shown == "unset" ? "" : ","), json(group == "" ? "Bookmarks" : group)
+    shown = groupLine; first = 1
+  }
+  # The URL as a keyword, so typing part of it finds the bookmark, as the built-in does.
+  printf "%s{\"id\":\"%d\",\"title\":%s,\"subtitle\":%s,\"keywords\":[%s],\"actions\":[", (first ? "" : ","), NR, json(title), json(subtitle), json(url)
+  printf "{\"title\":\"Open in Browser\",\"type\":\"open\",\"target\":%s},", json(url)
+  printf "{\"title\":\"Copy URL\",\"type\":\"copy\",\"text\":%s},", json(url)
+  printf "{\"title\":\"Copy Title\",\"type\":\"copy\",\"text\":%s}]}", json(title)
+  first = 0
+}
+function bookmark(t,    item, rest, title, i, c, depth, end, target, after, description) {
+  if (t !~ /^[-*] /) return
+  item = substr(t, 3)
+  if (item ~ /^\[[ xX]\] /) { item = substr(item, 5); sub(/^[ \t]+/, "", item) }
+  if (substr(item, 1, 1) != "[") return
+  rest = substr(item, 2)
+  i = index(rest, "](")
+  if (i < 2) return
+  title = substr(rest, 1, i - 1)
+  rest = substr(rest, i + 2)
+  # The URL may hold its own parentheses, as Wikipedia'"'"'s do.
+  depth = 1; end = 0
+  for (c = 1; c <= length(rest); c++) {
+    ch = substr(rest, c, 1)
+    if (ch == "(") depth++
+    else if (ch == ")") { depth--; if (depth == 0) { end = c; break } }
+  }
+  if (!end) return
+  target = substr(rest, 1, end - 1); sub(/[ \t].*$/, "", target)
+  if (target !~ /^[A-Za-z][A-Za-z0-9+.-]*:/) return
+  after = trim(substr(rest, end + 1))
+  description = ""
+  if (substr(after, 1, 2) == "- ") description = trim(substr(after, 3))
+  emit(title, target, description)
+}
+BEGIN { group = ""; groupLine = 0; shown = "unset"; fence = ""; printf "{\"sections\":[" }
+{
+  sub(/\r$/, "")
+  if (NR == 1) sub(/^\357\273\277/, "")
+  t = trim($0)
+  if (NR == 1 && t == "---" && closed) { fence = "---"; next }
+  if (fence != "") { if (index(t, fence) == 1) fence = ""; next }
+  if (index(t, "```") == 1) { fence = "```"; next }
+  if (index(t, "~~~") == 1) { fence = "~~~"; next }
+  h = heading(t)
+  if (h != "") { group = h; groupLine = NR; next }
+  bookmark(t)
+}
+END { if (shown != "unset") printf "]}"; printf "]}\n" }
+' "$file"

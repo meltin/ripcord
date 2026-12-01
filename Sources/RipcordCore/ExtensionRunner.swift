@@ -1,0 +1,142 @@
+import Foundation
+
+/// Runs an extension's command: the request on stdin, its answer read from stdout as it comes,
+/// and given up on at the deadline, whether the command or a child it left holding stdout is
+/// what's still running. Blocks; call it off the main thread.
+public enum ExtensionRunner {
+  public enum Failure: Error, Equatable {
+    case cantRun(String)
+    case timedOut
+    /// Exited with this status, and the last line it wrote to stderr.
+    case failed(Int32, String?)
+    case badAnswer
+
+    /// For the HUD.
+    public var message: String {
+      switch self {
+      case .cantRun(let reason): "Couldn't run it: \(reason)"
+      case .timedOut: "It didn't answer in time"
+      case .failed(let status, let line): line ?? "It exited with status \(status)"
+      case .badAnswer: "Its answer isn't a list Ripcord can read"
+      }
+    }
+  }
+
+  /// docs/design/extensions.md's default for a run.
+  public static let timeout: TimeInterval = 2
+  /// An answer is kept to this much; past it, it can't be read whole.
+  static let limit = 16 * 1024 * 1024
+
+  /// `path` is the PATH it runs with, the login shell's as Script Commands get.
+  public static func list(
+    _ command: ExtensionCommand, query: String, path: String, timeout: TimeInterval = timeout
+  ) -> Result<ExtensionList, Failure> {
+    guard let (url, arguments) = command.executable else {
+      return .failure(.cantRun("“run” names no file in the extension's folder"))
+    }
+    var environment = ProcessInfo.processInfo.environment
+    environment["PATH"] = path
+    environment["RIPCORD_EXTENSION"] = command.manifest.name
+    return run(
+      url, arguments: arguments, in: command.folder, input: command.request(query: query),
+      environment: environment, timeout: timeout
+    ).flatMap { data in
+      (try? JSONDecoder().decode(ExtensionList.self, from: data)).map { .success($0) }
+        ?? .failure(.badAnswer)
+    }
+  }
+
+  static func run(
+    _ url: URL, arguments: [String], in folder: URL, input: Data, environment: [String: String],
+    timeout: TimeInterval
+  ) -> Result<Data, Failure> {
+    let deadline = DispatchTime.now() + timeout
+    let process = Process()
+    process.executableURL = url
+    process.arguments = arguments
+    process.currentDirectoryURL = folder
+    process.environment = environment
+    let stdin = Pipe()
+    let stdout = Pipe()
+    let stderr = Pipe()
+    process.standardInput = stdin
+    process.standardOutput = stdout
+    process.standardError = stderr
+    let output = Collected()
+    let errors = Collected()
+    let closed = DispatchSemaphore(value: 0)
+    let errorsClosed = DispatchSemaphore(value: 0)
+    stdout.fileHandleForReading.readabilityHandler = { handle in
+      let data = handle.availableData
+      if data.isEmpty {
+        handle.readabilityHandler = nil
+        closed.signal()
+      } else {
+        output.append(data, upTo: limit)
+      }
+    }
+    stderr.fileHandleForReading.readabilityHandler = { handle in
+      let data = handle.availableData
+      if data.isEmpty {
+        handle.readabilityHandler = nil
+        errorsClosed.signal()
+      } else {
+        errors.append(data, upTo: 64 * 1024)
+      }
+    }
+    // Not waitUntilExit(), which polls its run loop and took about 60 ms longer to notice the
+    // end of a process that ran for 5.
+    let exited = DispatchSemaphore(value: 0)
+    process.terminationHandler = { _ in exited.signal() }
+    let finish = { (result: Result<Data, Failure>) -> Result<Data, Failure> in
+      stdout.fileHandleForReading.readabilityHandler = nil
+      stderr.fileHandleForReading.readabilityHandler = nil
+      try? stdout.fileHandleForReading.close()
+      try? stderr.fileHandleForReading.close()
+      return result
+    }
+    do {
+      try process.run()
+    } catch {
+      return finish(.failure(.cantRun(error.localizedDescription)))
+    }
+    // One that exits without reading its input mustn't stop Ripcord with SIGPIPE: the write
+    // fails instead, which is ignored.
+    _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+    try? stdin.fileHandleForWriting.write(contentsOf: input)
+    try? stdin.fileHandleForWriting.close()
+    guard exited.wait(timeout: deadline) == .success else {
+      process.terminate()
+      return finish(.failure(.timedOut))
+    }
+    // A child it started may still hold stdout open; it gets what's left of the time.
+    guard closed.wait(timeout: deadline) == .success else { return finish(.failure(.timedOut)) }
+    guard process.terminationStatus == 0 else {
+      // Its last words, which may still be on their way.
+      _ = errorsClosed.wait(timeout: deadline)
+      return finish(
+        .failure(.failed(process.terminationStatus, ScriptCommand.lastLine(of: errors.text))))
+    }
+    return finish(.success(output.data))
+  }
+
+  /// A stream's bytes, appended from its pipe's handler on its own thread.
+  private final class Collected: @unchecked Sendable {
+    private let lock = NSLock()
+    private var bytes = Data()
+
+    func append(_ more: Data, upTo limit: Int) {
+      lock.lock()
+      defer { lock.unlock() }
+      bytes.append(more.prefix(max(limit - bytes.count, 0)))
+    }
+
+    var data: Data {
+      lock.lock()
+      defer { lock.unlock() }
+      return bytes
+    }
+
+    var text: String { String(decoding: data, as: UTF8.self) }
+  }
+}

@@ -15,6 +15,7 @@ import Testing
     var favorites: [String] = []
     var drafts = SavedDrafts()
     var scripts: [ScriptCommand] = []
+    var extensions: [ExtensionCommand] = []
     var lidAwake: LidAwakeStatus?
     var coffee: CoffeeStatus?
     var pinnedRows = PinnedRows.aboveFavorites
@@ -24,14 +25,16 @@ import Testing
     func fresh() -> [SearchSection] {
       Search.sections(
         for: "", apps: apps, quicklinks: quicklinks, items: items, favorites: favorites,
-        drafts: drafts, scripts: scripts, lidAwake: lidAwake, coffee: coffee,
+        drafts: drafts, scripts: scripts, extensions: extensions, lidAwake: lidAwake,
+        coffee: coffee,
         pinnedRows: pinnedRows, runningKeys: runningKeys, ranking: ranking, now: now)
     }
 
     func cached(_ cache: inout Search.RootCache) -> [SearchSection] {
       cache.sections(
         for: "", apps: apps, quicklinks: quicklinks, items: items, favorites: favorites,
-        drafts: drafts, scripts: scripts, lidAwake: lidAwake, coffee: coffee,
+        drafts: drafts, scripts: scripts, extensions: extensions, lidAwake: lidAwake,
+        coffee: coffee,
         pinnedRows: pinnedRows, runningKeys: runningKeys, ranking: ranking, now: now)
     }
   }
@@ -53,6 +56,20 @@ import Testing
       ),
       ("a Quicklink", { $0.quicklinks[0].name = "Manual" }),
       ("a draft", { $0.drafts = SavedDrafts(snippet: Snippet(name: "Hi", text: "Hello")) }),
+      (
+        "an extension installed",
+        {
+          $0.extensions = [
+            ExtensionCommand(
+              folder: URL(fileURLWithPath: "/tmp/ext/bookmarks"),
+              manifest: ExtensionManifest(
+                apiVersion: 1, name: "bookmarks", title: "Bookmarks",
+                commands: [.init(name: "search", title: "Search Bookmarks", mode: "list", run: "b")]
+              ),
+              command: .init(name: "search", title: "Search Bookmarks", mode: "list", run: "b"))
+          ]
+        }
+      ),
       ("Lid Awake on", { $0.lidAwake = LidAwakeStatus(endsAt: $0.now.addingTimeInterval(600)) }),
       ("a minute less left", { $0.now.addTimeInterval(60) }),
       ("Lid Awake off", { $0.lidAwake = nil }),

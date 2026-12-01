@@ -48,7 +48,10 @@ struct SearchView: View {
           SearchField(
             text: model.query,
             placeholder: model.mode == .pick
-              ? model.pickPlaceholder ?? model.mode.placeholder : model.mode.placeholder,
+              ? model.pickPlaceholder ?? model.mode.placeholder
+              : model.mode == .extensionList
+                ? model.extensionTitle.map { "Search \($0)…" } ?? model.mode.placeholder
+                : model.mode.placeholder,
             sidewaysArrows: model.mode == .emoji || model.mode == .datePicker,
             shiftArrows: model.mode == .datePicker,
             takesTab: model.argumentScript != nil,
@@ -144,6 +147,7 @@ struct SearchView: View {
         .repositories, .removeRepos, .httpStatusCodes, .colors, .colorNames, .convertColor,
         .favoriteColors,
         .bookmarks, .notes, .pick, .quicklinks, .scriptCommands, .runningApps, .files,
+        .extensionList,
         .filesContent, .arcHistory,
       ].contains(
         model.mode)
@@ -340,6 +344,10 @@ private struct EmptyState: View {
       "No emoji or symbol matches “\(query)”."
     case .pick:
       "No line matches “\(query)”."
+    case .extensionList where query.trimmingCharacters(in: .whitespaces).isEmpty:
+      "Nothing to show."
+    case .extensionList:
+      "Nothing matches “\(query)”."
     }
   }
 
@@ -435,6 +443,13 @@ struct ResultIcon: View {
 
   @ViewBuilder private var symbol: some View {
     switch result.action {
+    case _ where result.kind == .extensionItem, .openExtension:
+      // The extension's own icon, as Raycast draws an extension's on its commands and rows.
+      if let icon = result.thumbnail.flatMap(NSImage.init(contentsOf:)) {
+        Image(nsImage: icon).resizable().frame(width: 24, height: 24)
+      } else {
+        tile("square.grid.2x2.fill", .gray)
+      }
     case _ where result.kind == .bookmark:
       tile("bookmark.fill", .yellow)
     case _ where result.kind == .note:
@@ -2510,6 +2525,7 @@ extension SearchResult.Kind {
     case .note: "Note"
     case .line: "Line"
     case .page: "Page"
+    case .extensionItem: "Item"
     }
   }
 }
@@ -2692,6 +2708,7 @@ extension LauncherMode {
     case .datePicker: "Pick Date"
     case .scriptOutput: "Script Output"
     case .pick: "Pick a Line…"
+    case .extensionList: "Search…"
     }
   }
 }

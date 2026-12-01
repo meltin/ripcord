@@ -13,6 +13,7 @@ extension Search {
       let favorites: [String]
       let drafts: SavedDrafts
       let scripts: [ScriptCommand]
+      let extensions: [ExtensionCommand]
       /// Of the apps listed only: a helper starting or quitting changes no row.
       let runningApps: Set<String>
       let lidAwake: SearchSection?
@@ -30,19 +31,21 @@ extension Search {
     public mutating func sections(
       for query: String, apps: [AppEntry], quicklinks: [Quicklink],
       items: [String: ItemSettings], favorites: [String], drafts: SavedDrafts,
-      scripts: [ScriptCommand], lidAwake: LidAwakeStatus?, coffee: CoffeeStatus?,
+      scripts: [ScriptCommand], extensions: [ExtensionCommand], lidAwake: LidAwakeStatus?,
+      coffee: CoffeeStatus?,
       pinnedRows: PinnedRows, runningKeys: Set<String>, ranking: Ranking, now: Date = .now
     ) -> [SearchSection] {
       let fresh = {
         Search.sections(
           for: query, apps: apps, quicklinks: quicklinks, items: items, favorites: favorites,
-          drafts: drafts, scripts: scripts, lidAwake: lidAwake, coffee: coffee,
+          drafts: drafts, scripts: scripts, extensions: extensions, lidAwake: lidAwake,
+          coffee: coffee,
           pinnedRows: pinnedRows, runningKeys: runningKeys, ranking: ranking, now: now)
       }
       guard query.trimmingCharacters(in: .whitespaces).isEmpty else { return fresh() }
       let key = Key(
         apps: apps, quicklinks: quicklinks, items: items, favorites: favorites, drafts: drafts,
-        scripts: scripts,
+        scripts: scripts, extensions: extensions,
         runningApps: Set(apps.lazy.map(\.settingsKey).filter(runningKeys.contains)),
         lidAwake: Search.lidAwakeSection(lidAwake, now: now),
         coffee: Search.coffeeSection(coffee, now: now), pinnedRows: pinnedRows,

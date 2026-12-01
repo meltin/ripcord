@@ -1,0 +1,190 @@
+import Foundation
+
+/// An installed extension's `ripcord.json`, as docs/design/extensions.md describes it. Only what
+/// a `list` command needs is read so far; other modes are left out of the root search.
+public struct ExtensionManifest: Decodable, Equatable, Sendable {
+  public let apiVersion: Int
+  public let name: String
+  public let title: String
+  public var icon: String? = nil
+  public var preferences: [Preference]? = nil
+  public let commands: [Command]
+
+  public struct Command: Decodable, Equatable, Sendable {
+    public let name: String
+    public let title: String
+    public var keyword: String? = nil
+    public let mode: String
+    /// The executable, relative to the extension's folder, and its arguments, split at spaces.
+    public let run: String
+  }
+
+  public struct Preference: Decodable, Equatable, Sendable {
+    public let name: String
+    public var `default`: String? = nil
+  }
+}
+
+/// One of an installed extension's commands, as the root search lists it.
+public struct ExtensionCommand: Equatable, Sendable {
+  public let folder: URL
+  public let manifest: ExtensionManifest
+  public let command: ExtensionManifest.Command
+
+  /// The API version this Ripcord speaks; a manifest asking for another is left out.
+  public static let apiVersion = 1
+
+  /// Its alias, hotkey and favorite are kept under this.
+  public var settingsKey: String { "extension:\(manifest.name)/\(command.name)" }
+
+  /// The extension's icon file, when it names one that's there.
+  public var icon: URL? {
+    manifest.icon.map { folder.appending(path: $0) }.flatMap {
+      FileManager.default.fileExists(atPath: $0.path) ? $0 : nil
+    }
+  }
+
+  /// The executable and its arguments; nil when `run` is empty or leaves the folder.
+  public var executable: (url: URL, arguments: [String])? {
+    let parts = command.run.split(separator: " ").map(String.init)
+    guard let first = parts.first else { return nil }
+    let url = folder.appending(path: first).standardizedFileURL
+    guard url.path.hasPrefix(folder.standardizedFileURL.path + "/") else { return nil }
+    return (url, Array(parts.dropFirst()))
+  }
+
+  /// What the executable reads on stdin, preferences at their defaults, `~` expanded.
+  public func request(query: String, home: String = NSHomeDirectory()) -> Data {
+    let preferences = Dictionary(
+      (manifest.preferences ?? []).compactMap { preference in
+        preference.default.map { value in
+          (
+            preference.name,
+            value == "~" || value.hasPrefix("~/") ? home + value.dropFirst() : value
+          )
+        }
+      }, uniquingKeysWith: { first, _ in first })
+    let request = ExtensionRequest(
+      apiVersion: Self.apiVersion, command: command.name, query: query, arguments: [:],
+      preferences: preferences)
+    let encoder = JSONEncoder()
+    // Slashes as they are, so a script can take a path out with sed.
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    return (try? encoder.encode(request)) ?? Data()
+  }
+
+  /// The `list` commands of the extensions in `root`'s folders, by folder name; a folder without
+  /// a readable manifest, or one for another API version, is left out.
+  public static func scan(_ root: URL) -> [ExtensionCommand] {
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+    return names.sorted().filter { !$0.hasPrefix(".") }.flatMap { name -> [ExtensionCommand] in
+      let folder = root.appending(path: name, directoryHint: .isDirectory)
+      guard let data = try? Data(contentsOf: folder.appending(path: "ripcord.json")),
+        let manifest = try? JSONDecoder().decode(ExtensionManifest.self, from: data),
+        manifest.apiVersion == apiVersion
+      else { return [] }
+      return manifest.commands.filter { $0.mode == "list" }.map {
+        ExtensionCommand(folder: folder, manifest: manifest, command: $0)
+      }
+    }
+  }
+
+  /// Where extensions are installed.
+  public static func root(home: String = NSHomeDirectory()) -> URL {
+    URL(fileURLWithPath: home + "/.config/ripcord/extensions", isDirectory: true)
+  }
+}
+
+struct ExtensionRequest: Encodable {
+  let apiVersion: Int
+  let command: String
+  let query: String
+  let arguments: [String: String]
+  let preferences: [String: String]
+}
+
+/// What a `list` command answers.
+public struct ExtensionList: Decodable, Equatable, Sendable {
+  public let sections: [Section]
+
+  public struct Section: Decodable, Equatable, Sendable {
+    public var title: String? = nil
+    public let items: [Item]
+  }
+
+  public struct Item: Decodable, Equatable, Sendable {
+    public let id: String
+    public let title: String
+    public var subtitle: String? = nil
+    public var keywords: [String]? = nil
+    public var tags: [String]? = nil
+    public var actions: [Action]? = nil
+  }
+
+  public struct Action: Decodable, Equatable, Sendable {
+    public let title: String
+    /// `open` or `copy` so far; an action of another type is left out.
+    public let type: String
+    public var target: String? = nil
+    public var text: String? = nil
+  }
+}
+
+extension Search {
+  /// An extension's list, filtered by what's typed: each section in its order, its items in
+  /// theirs, those whose title, subtitle or keywords match.
+  public static func extensionSections(
+    for query: String, list: ExtensionList, command: ExtensionCommand
+  ) -> [SearchSection] {
+    let trimmed = query.trimmingCharacters(in: .whitespaces)
+    return list.sections.enumerated().compactMap { index, section in
+      let results = section.items.filter { item in
+        trimmed.isEmpty
+          || ([item.title, item.subtitle ?? ""] + (item.keywords ?? [])).contains {
+            Fuzzy.score(trimmed, in: $0) != nil
+          }
+      }
+      .compactMap { result(for: $0, command: command) }
+      guard !results.isEmpty else { return nil }
+      return SearchSection(
+        title: section.title ?? command.manifest.title, results: results,
+        id: "extension-section:\(index):\(section.title ?? "")")
+    }
+  }
+
+  /// The item's row, its first action on Return; nil for one with no action Ripcord can run.
+  private static func result(for item: ExtensionList.Item, command: ExtensionCommand)
+    -> SearchResult?
+  {
+    let shortcuts = ["↵", "⌘↵"]
+    let menu = (item.actions ?? []).compactMap(action(for:)).enumerated().map { index, pair in
+      MenuAction(
+        title: pair.title, symbol: pair.symbol,
+        shortcut: index < shortcuts.count ? shortcuts[index] : "", action: pair.action)
+    }
+    guard let first = menu.first else { return nil }
+    return SearchResult(
+      id: "extension-item:\(command.settingsKey):\(item.id)", title: item.title,
+      subtitle: item.subtitle ?? "", keyword: nil, kind: .extensionItem, action: first.action,
+      thumbnail: command.icon, tags: item.tags ?? [], menu: menu)
+  }
+
+  private static func action(for action: ExtensionList.Action)
+    -> (title: String, symbol: String, action: SearchResult.Action)?
+  {
+    switch action.type {
+    case "open":
+      guard let target = action.target, !target.isEmpty else { return nil }
+      let url =
+        target.hasPrefix("/") || target.hasPrefix("~/")
+        ? URL(fileURLWithPath: (target as NSString).expandingTildeInPath) : URL(string: target)
+      guard let url, url.scheme != nil else { return nil }
+      return (action.title, "arrow.up.right.square", .open(url))
+    case "copy":
+      guard let text = action.text else { return nil }
+      return (action.title, "doc.on.doc", .copy(text))
+    default:
+      return nil
+    }
+  }
+}
