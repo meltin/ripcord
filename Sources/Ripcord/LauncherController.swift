@@ -3234,6 +3234,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
   // MARK: Store
 
   private func storeIcon(_ name: String) -> URL? {
+    // The app it's for, as an installed extension's icon is.
+    if let app = storeEntries.first(where: { $0.name == name })?.app,
+      let url = ExtensionCommand.appURL(app)
+    {
+      return url
+    }
     let url = Self.storeIcons.appending(path: "\(name).png")
     return FileManager.default.fileExists(atPath: url.path) ? url : nil
   }
@@ -3300,7 +3306,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
       }
       await Self.fetchStoreIcons(of: entries)
-      return .success(entries.map { ($0, storeIcon($0.name)) })
+      return .success(
+        entries.map { ($0, $0.app.flatMap(ExtensionCommand.appURL) ?? storeIcon($0.name)) })
     } catch let failure as Store.Failure {
       return .failure(failure)
     } catch {

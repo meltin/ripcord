@@ -1626,8 +1626,8 @@ private struct ExtensionIcon: View {
   let size: CGFloat
 
   var body: some View {
-    if let url, let image = NSImage(contentsOf: url) {
-      Image(nsImage: image).resizable().frame(width: size, height: size)
+    if let url, ExtensionIconImage.image(url) != nil {
+      ExtensionIconImage(url: url, size: size)
     } else {
       Glyph("square.grid.2x2.fill", pointSize: size * 0.55)
         .foregroundStyle(.white)

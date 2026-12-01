@@ -164,6 +164,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     // Before applyConfig, which writes the defaults when there's no file yet.
     let firstLaunch = !FileManager.default.fileExists(atPath: configURL.path)
+    // Before anything reads an extension's icon.
+    ExtensionCommand.appURL = { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
     applyConfig()
     settings.onboarding = OnboardingActions(
       offered: { [launcher] in await launcher.offeredExtensions() },
