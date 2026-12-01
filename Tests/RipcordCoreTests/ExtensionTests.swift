@@ -250,19 +250,21 @@ import Testing
     #expect(list.sections[0].items.count == 8000)
   }
 
-  @Test func aRunCommandAnswersNothingOrALine() throws {
-    func run(_ script: String) throws -> Result<String?, ExtensionRunner.Failure> {
+  @Test func aRunCommandAnswersNothingALineOrTextToPaste() throws {
+    func run(_ script: String) throws -> Result<ExtensionRunner.RunAnswer, ExtensionRunner.Failure>
+    {
       let (command, cleanup) = try command(script)
       defer { cleanup() }
       return ExtensionRunner.run(
         command, arguments: ["a": "1"], path: "/usr/bin:/bin", timeout: 10)
     }
-    #expect(try run("cat > /dev/null").get() == nil)
-    #expect(try run(#"printf '{"hud":"Done"}'"#).get() == "Done")
+    #expect(try run("cat > /dev/null").get() == .init())
+    #expect(try run(#"printf '{"hud":"Done"}'"#).get() == .init(hud: "Done"))
+    #expect(try run(#"printf '{"paste":"日本語\\nです"}'"#).get() == .init(paste: "日本語\nです"))
     // Its fields reach it.
     #expect(
       try run(#"a=$(sed -n 's/.*"a":"\([^"]*\)".*/\1/p'); printf '{"hud":"%s"}' "$a""#).get()
-        == "1")
+        == .init(hud: "1"))
     #expect(throws: ExtensionRunner.Failure.badAnswer) { try run("echo hello").get() }
     #expect(throws: ExtensionRunner.Failure.failed(2, "no")) {
       try run("echo no >&2; exit 2").get()
