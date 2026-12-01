@@ -55,7 +55,8 @@ struct SearchView: View {
                   ? "Search \(model.historyBrowser.name) History…" : model.mode.placeholder,
             sidewaysArrows: model.mode == .emoji || model.mode == .datePicker,
             shiftArrows: model.mode == .datePicker,
-            takesTab: model.argumentScript != nil,
+            // At the root too: Tab opens a command that has no fields.
+            takesTab: model.argumentScript != nil || model.mode == .root,
             // Back from an argument field, it selects what it holds, as Raycast's does.
             caretAtEnd: !model.searchSelectsAll,
             onChange: onQueryChange, onCommand: onCommand,

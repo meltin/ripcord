@@ -128,7 +128,7 @@ enum NotesRequest {
 }
 
 /// What the panel lists: apps and commands, or one command's own list.
-enum LauncherMode {
+enum LauncherMode: CaseIterable {
   case root, clipboard, snippets, snippetForm, repositories, httpStatusCodes, colors, colorNames
   case convertColor, favoriteColors, colorWheel, removeRepos
   case bookmarks
@@ -1154,7 +1154,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
       goBack()
     case .nextField:
       // Not behind an open menu.
-      if model.menu == nil { focusArgument(from: nil, back: false) }
+      guard model.menu == nil else { break }
+      // A command without fields, whose Return opens its own list: Tab opens it, as Raycast's.
+      if argumentFields.isEmpty, model.mode == .root, let row = model.selected, opensItsList(row) {
+        return handle(.submit)
+      }
+      focusArgument(from: nil, back: false)
     case .previousField:
       if model.menu == nil { focusArgument(from: nil, back: true) }
     case .moveArgument(let index, let back):
@@ -1653,6 +1658,19 @@ final class LauncherController: NSObject, NSWindowDelegate {
     default: break
     }
     return true
+  }
+
+  /// Whether Return on `row` only opens a list of its own in the panel, to be left again with Esc:
+  /// a command a mode belongs to, Search History, or an extension's `list` command. Anything that
+  /// acts at once (an app, a system action, a `run` command) isn't, so Tab never sets one off.
+  private func opensItsList(_ row: SearchResult) -> Bool {
+    switch row.action {
+    case .run(let command): LauncherMode.allCases.contains { !$0.isForm && $0.command == command }
+    case .arc(.searchHistory, _): true
+    case .openExtension(let key):
+      extensions.first { $0.settingsKey == key }?.command.mode == "list"
+    default: false
+    }
   }
 
   /// The selected command's argument fields, when it takes any.
