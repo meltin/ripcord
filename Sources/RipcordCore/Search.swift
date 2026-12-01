@@ -818,9 +818,12 @@ public enum Search {
     let applications = rest.filter { $0.kind == .application }.sorted {
       $0.title.localizedStandardCompare($1.title) == .orderedAscending
     }
-    // On, Lid Awake and Coffee stay pinned with the way to turn them off: at the top, or under
-    // Favorites.
-    let pinned = [lidAwakeSection(lidAwake, now: now), coffeeSection(coffee, now: now)]
+    // On, Lid Awake and Coffee stay pinned with the way to turn them off, in one section, Active:
+    // at the top, or under Favorites.
+    let active = [lidAwakeSection(lidAwake, now: now), coffeeSection(coffee, now: now)]
+      .compactMap { $0 }.flatMap(\.results)
+    let pinned =
+      active.isEmpty ? [] : [SearchSection?(SearchSection(title: "Active", results: active))]
     let above = pinnedRows == .aboveFavorites
     let sections: [SearchSection?] =
       (above ? pinned : [])

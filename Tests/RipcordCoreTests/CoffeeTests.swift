@@ -172,10 +172,15 @@ import Testing
         drafts: SavedDrafts(snippet: Snippet(name: "Hi", text: "Hello")),
         lidAwake: LidAwakeStatus(endsAt: nil), coffee: CoffeeStatus(endsAt: nil, whileApp: nil),
         pinnedRows: pinnedRows
-      ).map(\.title).prefix(4)
+      ).map(\.title).prefix(3)
     }
-    #expect(root(.aboveFavorites) == ["Lid Awake", "Coffee", "Drafts", "Favorites"])
-    #expect(root(.belowFavorites) == ["Drafts", "Favorites", "Lid Awake", "Coffee"])
+    // One section for whatever is on, Lid Awake's row before Coffee's.
+    #expect(root(.aboveFavorites) == ["Active", "Drafts", "Favorites"])
+    #expect(root(.belowFavorites) == ["Drafts", "Favorites", "Active"])
+    let both = Search.sections(
+      for: "", apps: [], quicklinks: [], lidAwake: LidAwakeStatus(endsAt: nil),
+      coffee: CoffeeStatus(endsAt: nil, whileApp: nil))
+    #expect(both.first?.results.map(\.title) == ["Lid Awake Is On", "Coffee Is On"])
   }
 
   @Test func readsPinnedRowsAboveFavoritesUnlessSetBelow() throws {
