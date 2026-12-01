@@ -1,12 +1,20 @@
 #!/bin/sh
 # A list command with run actions, for the tests: two rows, each with a Delete that answers the
 # list without it; "ping" answers only a line, "fail" fails, and any other action answers nothing.
+# Its "add" command answers a form, as a row's Edit does, filled in; submitted without a title,
+# either answers what's wrong with it, and with one a line.
 request=$(cat)
+command=$(printf '%s' "$request" | sed -n 's/.*"command":"\([^"]*\)".*/\1/p')
+title=$(printf '%s' "$request" | sed -n 's/.*"arguments":{[^}]*"title":"\([^"]*\)".*/\1/p')
 action=$(printf '%s' "$request" | sed -n 's/.*"action":"\([^"]*\)".*/\1/p')
 id=$(printf '%s' "$request" | sed -n 's/.*"data":{[^}]*"id":"\([^"]*\)".*/\1/p')
 
 row() {
-  printf '{"id":"%s","title":"%s","actions":[{"title":"Delete","type":"run","action":"delete","data":{"id":"%s"},"style":"destructive","confirm":"Delete %s?","shortcut":"ctrl+x"}]}' "$1" "$2" "$1" "$2"
+  printf '{"id":"%s","title":"%s","actions":[{"title":"Delete","type":"run","action":"delete","data":{"id":"%s"},"style":"destructive","confirm":"Delete %s?","shortcut":"ctrl+x"},{"title":"Edit","type":"run","action":"edit","data":{"id":"%s"}}]}' "$1" "$2" "$1" "$2" "$1"
+}
+
+form() {
+  printf '{"form":{"title":"%s","submit":"Save Book","data":{"id":"%s"},"fields":[{"name":"title","type":"text","title":"Title","placeholder":"Its title","value":"%s"},{"name":"notes","type":"textarea","title":"Notes"},{"type":"separator"},{"name":"shelf","type":"dropdown","title":"Shelf","options":[{"title":"Unread","value":"unread"},{"title":"Read","value":"read"}]},{"name":"lent","type":"checkbox","title":"Lent","label":"Someone has it"}]}}' "$1" "$2" "$3"
 }
 
 list() {
@@ -19,7 +27,14 @@ list() {
 }
 
 case "$action" in
-  "") printf '{%s}' "$(list)" ;;
+  "") if [ "$command" = add ]; then form "Add Book" new ""; else printf '{%s}' "$(list)"; fi ;;
+  edit) form "Edit Book" "$id" "Book $id" ;;
+  submit)
+    if [ -z "$title" ]; then
+      printf '{"errors":{"title":"Enter a title."}}'
+    else
+      printf '{"hud":"Saved %s as %s"}' "$title" "$id"
+    fi ;;
   delete) printf '{"hud":"Deleted %s",%s}' "$id" "$(list "$id")" ;;
   ping) printf '{"hud":"Pong"}' ;;
   fail) echo "no such book" >&2; exit 4 ;;

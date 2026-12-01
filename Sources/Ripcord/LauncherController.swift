@@ -144,11 +144,15 @@ enum LauncherMode: CaseIterable {
   case pick
   /// An extension's `list` command.
   case extensionList
+  /// A form an extension's command answered.
+  case extensionForm
   /// The Store's list, and one extension's details.
   case store, storeDetail
 
   /// A form, with no query or rows: the footer names it, and ⌘↵ saves it.
-  var isForm: Bool { [.snippetForm, .bookmarkForm, .quicklinkForm].contains(self) }
+  var isForm: Bool {
+    [.snippetForm, .bookmarkForm, .quicklinkForm, .extensionForm].contains(self)
+  }
 
   /// The command whose list this is; nil for the root search.
   var command: BuiltinCommand? {
@@ -175,7 +179,7 @@ enum LauncherMode: CaseIterable {
     case .emoji: .searchEmoji
     case .scriptOutput: nil
     case .notes: .searchNotes
-    case .pick, .extensionList: nil
+    case .pick, .extensionList, .extensionForm: nil
     case .store, .storeDetail: .store
     }
   }
@@ -201,8 +205,16 @@ final class LauncherModel {
   var pickPlaceholder: String?
   /// The open extension's title, for the search field's "Search …".
   var extensionTitle: String?
-  /// The extension's command whose list is open, for the footer to name with its icon.
+  /// The extension's command whose list or form is open, for the footer to name with its icon.
   var extensionCommand: (title: String, icon: URL?)?
+  /// The form an extension's command answered, while it's open or kept to come back to.
+  var extensionForm: ExtensionForm?
+  /// What its fields hold, by name.
+  var extensionFormValues: [String: String] = [:]
+  /// What its command said is wrong with fields, by name, shown under them.
+  var extensionFormErrors: [String: String] = [:]
+  /// The field to focus, by name, for the view to take and clear.
+  var extensionFormFocusRequest: String?
   /// Pick Date's calendar: the days picked and the month shown.
   var dates = DateSelection()
   var query = ""
@@ -415,6 +427,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
   var extensionPreferences: [String: [String: String]] = [:]
   /// The extension command whose list is open, and what it answered.
   private var openExtension: (command: ExtensionCommand, list: ExtensionList)?
+  /// The command whose form is open, and for one a row's action opened, what its list was
+  /// searched for and the row, to go back to.
+  private var openForm: (command: ExtensionCommand, list: (query: String, row: String?)?)?
   /// Search Files' Spotlight query, kept while its list is open.
   private let fileSearch = FileSearch()
   private let runningApps = RunningApps()
@@ -1128,6 +1143,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       if model.mode == .snippetForm, model.formSource != nil { return goBack() }
       if model.mode == .storeDetail { return goBack() }
       if model.mode == .bookmarkForm, model.bookmarkDraft.original != nil { return goBack() }
+      if model.mode == .extensionForm, openForm?.list != nil { return goBack() }
       if model.mode == .quicklinkForm, model.quicklinkDraft.fromList { return goBack() }
       // Like Raycast: Esc leaves a command's list for the root search first; a pick is left.
       guard model.mode != .root, model.mode != .pick, !closesOnCancel else { return hide() }
@@ -1481,10 +1497,119 @@ final class LauncherController: NSObject, NSWindowDelegate {
           if let line = answer.hud { HUD.show(line, .on) }
           // Another command's list opened meanwhile isn't this one's to replace.
           guard let self, openExtension?.command == command else { return }
+          if let form = answer.form {
+            guard model.mode == .extensionList else { return }
+            let list = (model.query, model.selected?.id)
+            return show(form, of: command, from: list)
+          }
           openExtension = (command, answer.list)
           if model.mode == .extensionList { refreshRows(selecting: model.selected?.id) }
         case .failure(let failure):
           HUD.show("\(command.manifest.title): \(failure.message)", .failed)
+        }
+      }
+    }
+  }
+
+  /// An extension's `form` command: it runs for its form, which opens as a `list` command's
+  /// list does.
+  private func openExtensionForm(_ command: ExtensionCommand) {
+    // As it was when asked, as for a list.
+    let (wasVisible, mode) = (panel.isVisible, model.mode)
+    let preferences = extensionPreferences[command.manifest.name] ?? [:]
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let result = ExtensionRunner.form(
+        command, preferences: preferences, path: ScriptRunner.loginPath)
+      DispatchQueue.main.async { [weak self] in
+        guard let self, panel.isVisible == wasVisible, model.mode == mode else { return }
+        switch result {
+        case .success(let form): show(form, of: command, from: nil)
+        case .failure(let failure):
+          HUD.show("\(command.manifest.title): \(failure.message)", .failed)
+        }
+      }
+    }
+  }
+
+  /// Shows a form `command` answered, its fields as it filled them: over the list a row's
+  /// action opened it `from`, or as the command's own view.
+  private func show(
+    _ form: ExtensionForm, of command: ExtensionCommand, from list: (query: String, row: String?)?
+  ) {
+    openForm = (command, list)
+    model.extensionForm = form
+    model.extensionFormValues = form.values
+    model.extensionFormErrors = [:]
+    model.extensionFormFocusRequest = nil
+    // The list's too, which a submit may answer.
+    model.extensionTitle = command.manifest.title
+    model.extensionCommand = (command.command.title, command.icon)
+    guard list != nil else { return open(.extensionForm) }
+    model.mode = .extensionForm
+    update("")
+  }
+
+  /// ⌘↵ in an extension's form: its command runs again with what the fields hold, off the main
+  /// thread. Errors it answers show under their fields; a list takes the form's place; with
+  /// neither, a form over a list goes back to it, asked for again, and a command's own closes
+  /// the panel, as a `run` command does. A failure leaves the form as it was typed.
+  private func submitExtensionForm() {
+    guard let form = model.extensionForm, let (command, list) = openForm else {
+      return NSSound.beep()
+    }
+    // One at a time: a second ⌘Return before the answer would submit it twice.
+    guard !isRunningExtensionAction else { return }
+    isRunningExtensionAction = true
+    let values = model.extensionFormValues
+    let preferences = extensionPreferences[command.manifest.name] ?? [:]
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let result = ExtensionRunner.submit(
+        command, values: values, data: form.data, preferences: preferences,
+        path: ScriptRunner.loginPath)
+      // Back at its list, the command is asked for it again, as after a run action.
+      let fresh: Result<ExtensionList, ExtensionRunner.Failure>? =
+        if case .success(.done) = result, list != nil {
+          ExtensionRunner.list(
+            command, query: "", preferences: preferences, path: ScriptRunner.loginPath)
+        } else {
+          nil
+        }
+      DispatchQueue.main.async { [weak self] in
+        self?.isRunningExtensionAction = false
+        let title = command.manifest.title
+        let answer: ExtensionRunner.SubmitAnswer
+        switch result {
+        case .success(let got): answer = got
+        case .failure(let failure): return HUD.show("\(title): \(failure.message)", .failed)
+        }
+        switch answer {
+        case .errors: break
+        case .list(_, let hud), .done(let hud): if let hud { HUD.show(hud, .on) }
+        }
+        // A form left meanwhile, or another's in its place, isn't this answer's to change.
+        guard let self, model.mode == .extensionForm, model.extensionForm == form,
+          openForm?.command == command
+        else { return }
+        switch answer {
+        case .errors(let errors):
+          model.extensionFormErrors = errors
+          model.extensionFormFocusRequest =
+            form.fields.filter { ["text", "textarea"].contains($0.type) }.compactMap(\.name)
+            .first { errors[$0] != nil }
+        case .list(let shown, _):
+          openExtension = (command, shown)
+          model.mode = .extensionList
+          update(list?.query ?? "")
+        case .done:
+          guard let list else { return hide() }
+          switch fresh {
+          case .success(let shown)?: openExtension = (command, shown)
+          case .failure(let failure)?: HUD.show("\(title): \(failure.message)", .failed)
+          case nil: break
+          }
+          model.mode = .extensionList
+          update(list.query)
+          refreshRows(selecting: list.row)
         }
       }
     }
@@ -2238,6 +2363,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
         items[ExtensionCommand.settingsKey(of: command.manifest)]?.isEnabled != false
       else { return NSSound.beep() }
       if command.command.mode == "run" { return runExtension(command) }
+      if command.command.mode == "form" { return openExtensionForm(command) }
       // As it was when asked: a panel closed or moved on meanwhile mustn't come back for it,
       // while one run by a hotkey, the panel closed throughout, opens.
       let (wasVisible, mode) = (panel.isVisible, model.mode)
@@ -3037,6 +3163,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
 
   /// Saves the form that's open.
   private func saveForm() {
+    if model.mode == .extensionForm { return submitExtensionForm() }
     if model.mode == .snippetForm { return saveDraft() }
     if model.mode == .quicklinkForm { return saveQuicklink() }
     let draft = model.bookmarkDraft
@@ -3409,6 +3536,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
       model.mode = .store
       update(storeQuery)
       return refreshRows(selecting: name.map { "store:\($0)" })
+    }
+    // A form a row's action opened goes back to its list, as it was searched, on that row.
+    if model.mode == .extensionForm, let list = openForm?.list {
+      model.mode = .extensionList
+      update(list.query)
+      return refreshRows(selecting: list.row)
     }
     let quicklinkDraft = model.quicklinkDraft
     stashDraft()

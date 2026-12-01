@@ -131,12 +131,22 @@ A Ripcord older than `paste` ignores it.
   new list, a `detail`, a `hud` or nothing), `push` (another command's view) and `quicklook`. The
   first is Return, the second ⌘Return, the rest in ⌘K. Ripcord runs `open`, `copy` and `run` so
   far; a `run`'s answer may hold `sections`, a `hud`, both or nothing, and without `sections` the
-  command is asked for its list again. `confirm` is a question the panel asks before a `run`, the
+  command is asked for its list again. It may hold a `form` instead, shown over the list. `confirm` is a question the panel asks before a `run`, the
   action's title its answer. `style: destructive` draws the row red, as Raycast does.
 - **`detail`** is Markdown, with a `metadata` list as the Information pane and an optional color
   swatch.
-- **`form`** lists fields (`text`, `textarea`, `dropdown`, `checkbox`, `date`, `file`); submitting
-  runs the command again with their values as `arguments`.
+- **`form`** is what a `form` command answers, or a row's `run` action, drawn as Add Bookmark's
+  form: `{"form": {"fields": […]}}`. A field has a `type` (`text`, `textarea`, `dropdown` with
+  `options` of `title` and `value`, `checkbox` with a `label`, or `separator`, a line; `date` and
+  `file` are still to come), a `name`, a `title` for its label, a `placeholder` and a `value`, a
+  string (`"true"` or `"false"` for a checkbox). The form's `title` names it in the footer (the
+  command's title without one), `submit` is the ⌘Return button's title (Submit without one), and
+  `data` is any JSON to get back. Submitting runs the command again with `"action": "submit"`,
+  every field's value under its name in `arguments`, and that `data`. An answer with
+  `"errors": {"url": "Enter a URL."}` keeps the form and shows each under its field; one with
+  `sections` shows that list; a `hud` is shown unless there are errors. With neither, a form a
+  row opened goes back to its list, which is asked for again, and a `form` command's closes the
+  panel. Esc leaves a row's form for its list, and a command's for the root search.
 
 ### Background commands
 

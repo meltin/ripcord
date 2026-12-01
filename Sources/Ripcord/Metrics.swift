@@ -114,6 +114,10 @@ enum Metrics {
   static let formFieldHeight: CGFloat = 36
   static let formFieldRadius: CGFloat = 12
   static let formFieldPadding: CGFloat = 12
+  /// A field's width in a form of one column, Raycast's for a form in a panel this size.
+  static let formFieldWidth: CGFloat = 380
+  /// A text box of several lines in an extension's form.
+  static let formTextAreaHeight: CGFloat = 108
 
   // Text in Ripcord's other windows: Settings, the first-run window, Notes, Clean Keyboard and
   // a Script Command's message.

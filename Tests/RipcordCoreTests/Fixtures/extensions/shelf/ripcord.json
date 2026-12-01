@@ -3,6 +3,7 @@
   "name": "shelf",
   "title": "Shelf",
   "commands": [
-    { "name": "books", "title": "Search Shelf", "mode": "list", "run": "bin/shelf" }
+    { "name": "books", "title": "Search Shelf", "mode": "list", "run": "bin/shelf" },
+    { "name": "add", "title": "Add Book", "mode": "form", "run": "bin/shelf" }
   ]
 }

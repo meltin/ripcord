@@ -125,6 +125,8 @@ struct SearchView: View {
         BookmarkForm(model: model)
       } else if model.mode == .quicklinkForm {
         QuicklinkForm(model: model)
+      } else if model.mode == .extensionForm, let form = model.extensionForm {
+        ExtensionFormView(model: model, form: form)
       } else if model.mode == .scriptOutput {
         ScriptOutputView(output: model.scriptOutput)
       } else if model.mode == .storeDetail, let detail = model.storeDetail {
@@ -189,7 +191,12 @@ struct SearchView: View {
     .overlay(alignment: .bottom) {
       Footer(
         selected: model.selected, mode: model.mode, command: model.footerCommand,
-        extensionCommand: model.mode == .extensionList ? model.extensionCommand : nil,
+        extensionCommand: model.mode == .extensionList
+          ? model.extensionCommand
+          : model.mode == .extensionForm
+            ? model.extensionCommand.map { (model.extensionForm?.title ?? $0.title, $0.icon) }
+            : nil,
+        submitTitle: model.extensionForm?.submit ?? "Submit",
         pasteTarget: model.pasteTarget, onCommand: onCommand)
     }
     // An argument dropdown's open list, under the dropdown, over the rows.
@@ -280,7 +287,7 @@ private struct EmptyState: View {
       "Save text you type again and again with Create Snippet."
     case .snippets:
       "No snippet contains “\(query)”."
-    case .snippetForm, .bookmarkForm, .quicklinkForm, .scriptOutput:
+    case .snippetForm, .bookmarkForm, .quicklinkForm, .extensionForm, .scriptOutput:
       ""
     case .scriptCommands where query.trimmingCharacters(in: .whitespaces).isEmpty:
       "Script Commands in the folders set under Settings › Script Commands show up here."
@@ -1067,56 +1074,44 @@ private struct QuicklinkForm: View {
 
   enum Field: CaseIterable { case link, name, keyword }
 
-  private let fieldWidth: CGFloat = 380
-
   var body: some View {
-    Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 18) {
+    formGrid {
       GridRow {
-        label("Link")
+        formLabel("Link")
         TextField("https://www.google.com/search?q={query}", text: $model.quicklinkDraft.link)
           .autocorrectionDisabled()
           .focused($focus, equals: .link)
           .tabs(from: .link, focus: $focus, among: Field.allCases)
           .inputField(isFocused: focus == .link)
-          .frame(width: fieldWidth)
+          .frame(width: Metrics.formFieldWidth)
       }
       GridRow {
         Color.clear.frame(width: 1, height: 1)
         Text("Include {query} for what's typed after its name or keyword.")
           .font(.system(size: Metrics.formLabelFontSize))
           .foregroundStyle(.secondary)
-          .frame(width: fieldWidth, alignment: .leading)
+          .frame(width: Metrics.formFieldWidth, alignment: .leading)
       }
       GridRow {
-        label("Name")
+        formLabel("Name")
         TextField("Quicklink name", text: $model.quicklinkDraft.name)
           .focused($focus, equals: .name)
           .tabs(from: .name, focus: $focus, among: Field.allCases)
           .inputField(isFocused: focus == .name)
-          .frame(width: fieldWidth)
+          .frame(width: Metrics.formFieldWidth)
       }
       GridRow {
-        label("Keyword")
+        formLabel("Keyword")
         TextField("Optional, as g for Google", text: $model.quicklinkDraft.keyword)
           .autocorrectionDisabled()
           .focused($focus, equals: .keyword)
           .tabs(from: .keyword, focus: $focus, among: Field.allCases)
           .inputField(isFocused: focus == .keyword)
-          .frame(width: fieldWidth)
+          .frame(width: Metrics.formFieldWidth)
       }
     }
-    .font(.system(size: Metrics.formFontSize))
-    .padding(.top, 28)
-    // Clear of the floating footer.
-    .padding(.bottom, LauncherController.footerHeight + 12)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     // On the next pass: the search field it replaces is still first responder as it appears.
     .onAppear { DispatchQueue.main.async { focus = .link } }
-  }
-
-  private func label(_ text: String) -> some View {
-    Text(text).font(.system(size: Metrics.formLabelFontSize)).foregroundStyle(.secondary)
-      .gridColumnAlignment(.trailing)
   }
 }
 
@@ -1128,68 +1123,57 @@ private struct BookmarkForm: View {
 
   enum Field: CaseIterable { case title, url, description, newGroup }
 
-  /// The fields' width, Raycast's for a form in a panel this size.
-  private let fieldWidth: CGFloat = 380
-
   var body: some View {
-    Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 18) {
+    formGrid {
       GridRow {
-        label("Title")
+        formLabel("Title")
         TextField("", text: $model.bookmarkDraft.title)
           .focused($focus, equals: .title)
           .tabs(from: .title, focus: $focus, among: fields)
           .inputField(isFocused: focus == .title)
-          .frame(width: fieldWidth)
+          .frame(width: Metrics.formFieldWidth)
       }
       GridRow {
-        label("URL")
+        formLabel("URL")
         TextField("", text: $model.bookmarkDraft.url)
           // No spelling fixes or predictions in a URL.
           .autocorrectionDisabled()
           .focused($focus, equals: .url)
           .tabs(from: .url, focus: $focus, among: fields)
           .inputField(isFocused: focus == .url)
-          .frame(width: fieldWidth)
+          .frame(width: Metrics.formFieldWidth)
       }
       GridRow {
-        label("Description")
+        formLabel("Description")
         TextField("Optional description", text: $model.bookmarkDraft.description)
           .focused($focus, equals: .description)
           .tabs(from: .description, focus: $focus, among: fields)
           .inputField(isFocused: focus == .description)
-          .frame(width: fieldWidth)
+          .frame(width: Metrics.formFieldWidth)
       }
-      Divider().opacity(0.5).gridCellColumns(2).padding(.vertical, 4)
-        .padding(.horizontal, 14)
+      formSeparator()
       GridRow {
-        label("Group")
+        formLabel("Group")
         groupMenu
       }
       if model.bookmarkDraft.heading == nil {
         GridRow {
-          label("New Group")
+          formLabel("New Group")
           TextField("Group name", text: $model.bookmarkDraft.newGroup)
             .focused($focus, equals: .newGroup)
             .tabs(from: .newGroup, focus: $focus, among: fields)
             .inputField(isFocused: focus == .newGroup)
-            .frame(width: fieldWidth)
+            .frame(width: Metrics.formFieldWidth)
         }
       }
     }
-    .font(.system(size: Metrics.formFontSize))
-    .padding(.top, 28)
-    // Clear of the floating footer.
-    .padding(.bottom, LauncherController.footerHeight + 12)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     // On the next pass, as Create Snippet's form does: the search field it replaces is still
     // first responder as it appears.
     .onAppear { DispatchQueue.main.async { focus = .title } }
   }
 
-  /// The group, as a field of the same width with the choice on the left and a chevron on the
-  /// right, as Raycast's dropdown is.
   private var groupMenu: some View {
-    Menu {
+    FormDropdown(title: model.bookmarkDraft.heading.map(name(of:)) ?? "New Group…") {
       ForEach(model.bookmarkDraft.headings, id: \.line) { heading in
         Button(name(of: heading)) { model.bookmarkDraft.heading = heading }
       }
@@ -1199,21 +1183,7 @@ private struct BookmarkForm: View {
         // On the next pass: the name field only appears with this change.
         DispatchQueue.main.async { focus = .newGroup }
       }
-    } label: {
-      HStack {
-        Text(model.bookmarkDraft.heading.map(name(of:)) ?? "New Group…")
-        Spacer(minLength: 8)
-        Glyph("chevron.down", pointSize: 11)
-          .foregroundStyle(.secondary)
-      }
-      .padding(.horizontal, Metrics.formFieldPadding)
-      .frame(width: fieldWidth, height: Metrics.formFieldHeight)
-      .contentShape(Rectangle())
     }
-    .menuStyle(.button)
-    .buttonStyle(.plain)
-    .menuIndicator(.hidden)
-    .field(isFocused: false)
   }
 
   /// The fields Tab steps through: the new group's name only while it shows.
@@ -1225,10 +1195,167 @@ private struct BookmarkForm: View {
   private func name(of heading: BookmarkFile.Heading) -> String {
     heading.line == -1 ? "No group" : heading.title
   }
+}
 
-  private func label(_ text: String) -> some View {
-    Text(text).font(.system(size: Metrics.formLabelFontSize)).foregroundStyle(.secondary)
-      .gridColumnAlignment(.trailing)
+/// A form of one column, as Raycast lays one out: its rows under the header, clear of the
+/// floating footer.
+@MainActor private func formGrid(@ViewBuilder rows: () -> some View) -> some View {
+  Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 18, content: rows)
+    .font(.system(size: Metrics.formFontSize))
+    .padding(.top, 28)
+    // Clear of the floating footer.
+    .padding(.bottom, LauncherController.footerHeight + 12)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+}
+
+/// A field's label in a form of one column, on the right of its column. A function, as the
+/// separator is, so the grid lays out the very views the forms had of their own.
+@MainActor private func formLabel(_ text: String) -> some View {
+  Text(text).font(.system(size: Metrics.formLabelFontSize)).foregroundStyle(.secondary)
+    .gridColumnAlignment(.trailing)
+}
+
+/// The line across such a form, as Add Bookmark has above its group.
+@MainActor private func formSeparator() -> some View {
+  Divider().opacity(0.5).gridCellColumns(2).padding(.vertical, 4)
+    .padding(.horizontal, 14)
+}
+
+/// A form's dropdown, as a field of the same width with the choice on the left and a chevron on
+/// the right, as Raycast's dropdown is.
+private struct FormDropdown<Choices: View>: View {
+  let title: String
+  @ViewBuilder let choices: Choices
+
+  var body: some View {
+    Menu {
+      choices
+    } label: {
+      HStack {
+        Text(title)
+        Spacer(minLength: 8)
+        Glyph("chevron.down", pointSize: 11)
+          .foregroundStyle(.secondary)
+      }
+      .padding(.horizontal, Metrics.formFieldPadding)
+      .frame(width: Metrics.formFieldWidth, height: Metrics.formFieldHeight)
+      .contentShape(Rectangle())
+    }
+    .menuStyle(.button)
+    .buttonStyle(.plain)
+    .menuIndicator(.hidden)
+    .field(isFocused: false)
+  }
+}
+
+/// A form an extension's command answered, drawn as Add Bookmark's: labels on the right of
+/// their column, every field the same width. ⌘↵ submits it.
+private struct ExtensionFormView: View {
+  @Bindable var model: LauncherModel
+  let form: ExtensionForm
+  /// The field with the keys, by its place in the form.
+  @FocusState private var focus: Int?
+
+  var body: some View {
+    // shortcut: no scrolling, so fields past the panel's height are cut off; scroll once an
+    // extension needs more than fit.
+    formGrid {
+      ForEach(Array(form.fields.enumerated()), id: \.offset) { index, field in
+        if field.type == "separator" {
+          formSeparator()
+        } else if let name = field.name {
+          // A text box's label beside its first line, where a field's is.
+          GridRow(alignment: .top) {
+            formLabel(field.title ?? "").frame(height: Metrics.formFieldHeight)
+              .gridColumnAlignment(.trailing)
+            control(for: field, named: name, at: index)
+          }
+          if let error = model.extensionFormErrors[name] {
+            GridRow {
+              Color.clear.frame(width: 1, height: 1)
+              Text(error)
+                .font(.system(size: Metrics.formLabelFontSize))
+                .foregroundStyle(.red)
+                .frame(width: Metrics.formFieldWidth, alignment: .leading)
+            }
+          }
+        }
+      }
+    }
+    // On the next pass: the search field it replaces is still first responder as it appears.
+    .onAppear { DispatchQueue.main.async { focus = typed.first } }
+    .onChange(of: model.extensionFormFocusRequest) { _, request in
+      guard let request else { return }
+      model.extensionFormFocusRequest = nil
+      if let index = typed.first(where: { form.fields[$0].name == request }) { focus = index }
+    }
+  }
+
+  /// The fields typed in, which Tab steps through; a dropdown is left out, as Add Bookmark's
+  /// group is.
+  private var typed: [Int] {
+    form.fields.indices.filter { ["text", "textarea"].contains(form.fields[$0].type) }
+  }
+
+  private func value(of name: String) -> Binding<String> {
+    Binding {
+      model.extensionFormValues[name] ?? ""
+    } set: {
+      model.extensionFormValues[name] = $0
+    }
+  }
+
+  @ViewBuilder
+  private func control(for field: ExtensionForm.Field, named name: String, at index: Int)
+    -> some View
+  {
+    switch field.type {
+    case "textarea":
+      TextEditor(text: value(of: name))
+        .scrollContentBackground(.hidden)
+        .scrollIndicators(.never)
+        .overlay(alignment: .topLeading) {
+          if let placeholder = field.placeholder, model.extensionFormValues[name]?.isEmpty != false
+          {
+            Text(placeholder).foregroundStyle(Color(nsColor: .placeholderTextColor))
+              // Where the text box starts its lines.
+              .padding(.leading, 5)
+              .allowsHitTesting(false)
+          }
+        }
+        .padding(10)
+        .frame(width: Metrics.formFieldWidth, height: Metrics.formTextAreaHeight)
+        .field(isFocused: focus == index)
+        .focused($focus, equals: index)
+        .tabs(from: index, focus: $focus, among: typed)
+    case "dropdown":
+      let options = field.options ?? []
+      FormDropdown(
+        title: options.first { $0.value == model.extensionFormValues[name] }?.title ?? ""
+      ) {
+        ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+          Button(option.title) { model.extensionFormValues[name] = option.value }
+        }
+      }
+    case "checkbox":
+      Toggle(
+        field.label ?? "",
+        isOn: Binding {
+          model.extensionFormValues[name] == "true"
+        } set: {
+          model.extensionFormValues[name] = $0 ? "true" : "false"
+        }
+      )
+      .toggleStyle(.checkbox)
+      .frame(
+        width: Metrics.formFieldWidth, height: Metrics.formFieldHeight, alignment: .leading)
+    default:
+      TextField(field.placeholder ?? "", text: value(of: name))
+        .focused($focus, equals: index)
+        .tabs(from: index, focus: $focus, among: typed)
+        .inputField(isFocused: focus == index)
+        .frame(width: Metrics.formFieldWidth)
+    }
   }
 }
 
@@ -1346,6 +1473,13 @@ extension View {
   fileprivate func tabs<Field: CaseIterable & Hashable>(
     from field: Field, focus: FocusState<Field?>.Binding, among shown: [Field]? = nil
   ) -> some View {
+    tabs(from: field, focus: focus, among: shown ?? Array(Field.allCases))
+  }
+
+  /// The same through `fields`, for a form whose fields aren't an enum's cases.
+  fileprivate func tabs<Field: Hashable>(
+    from field: Field, focus: FocusState<Field?>.Binding, among fields: [Field]
+  ) -> some View {
     // Held keys repeat; ⇧Tab may arrive as backtab (U+0019) rather than Tab with ⇧.
     onKeyPress(keys: [.tab, KeyEquivalent("\u{19}")], phases: [.down, .repeat]) { press in
       // A Japanese input method uses Tab to pick a prediction while it's composing. The panel
@@ -1353,7 +1487,6 @@ extension View {
       if (launcherPanel()?.firstResponder as? NSTextView)?.hasMarkedText() == true {
         return .ignored
       }
-      let fields = shown ?? Array(Field.allCases)
       let index = fields.firstIndex(of: field) ?? 0
       let backward = press.modifiers.contains(.shift) || press.key == KeyEquivalent("\u{19}")
       let step = backward ? fields.count - 1 : 1
@@ -2151,6 +2284,8 @@ private struct Footer: View {
   let command: BuiltinCommand?
   /// The extension's command the panel is in, named there the same way.
   var extensionCommand: (title: String, icon: URL?)?
+  /// The ⌘↵ button's title in an extension's form.
+  var submitTitle = "Submit"
   let pasteTarget: String?
   let onCommand: (SearchCommand) -> Void
 
@@ -2204,7 +2339,9 @@ private struct Footer: View {
             HStack(spacing: 6) {
               Text(
                 mode == .bookmarkForm
-                  ? "Save Bookmark" : mode == .quicklinkForm ? "Save Quicklink" : "Save Snippet")
+                  ? "Save Bookmark"
+                  : mode == .quicklinkForm
+                    ? "Save Quicklink" : mode == .extensionForm ? submitTitle : "Save Snippet")
               HStack(spacing: 2) {
                 Keycap("⌘")
                 Keycap("↵")
@@ -2769,7 +2906,7 @@ extension LauncherMode {
     case .bookmarks: "Search Bookmarks…"
     case .emoji: "Search Emoji & Symbols…"
     case .notes: "Search Notes…"
-    case .snippetForm, .bookmarkForm, .quicklinkForm: ""
+    case .snippetForm, .bookmarkForm, .quicklinkForm, .extensionForm: ""
     case .quicklinks: "Search Quicklinks…"
     case .scriptCommands: "Search Script Commands…"
     case .runningApps: "Search running apps…"

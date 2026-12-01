@@ -81,7 +81,7 @@ import Testing
       """
       {"apiVersion": 1, "name": "good", "title": "Good", "commands": [
         {"name": "a", "title": "A", "mode": "list", "run": "bin/a"},
-        {"name": "b", "title": "B", "mode": "form", "run": "bin/b"},
+        {"name": "b", "title": "B", "mode": "detail", "run": "bin/b"},
         {"name": "c", "title": "C", "mode": "run", "run": "bin/c"}]}
       """)
     try write("a-broken", "{")
@@ -311,6 +311,116 @@ import Testing
     #expect(nothing.hud == nil)
     #expect(nothing.list.sections[0].items.map(\.id) == ["a", "b"])
     #expect(throws: ExtensionRunner.Failure.failed(4, "no such book")) { try act("fail").get() }
+  }
+
+  @Test func aFormCommandIsScannedAndAnswersItsForm() throws {
+    let add = try #require(
+      ExtensionCommand.scan(extensions).first { $0.settingsKey == "extension:shelf/add" })
+    #expect(add.command.mode == "form")
+    let form = try ExtensionRunner.form(add, path: "/usr/bin:/bin", timeout: 10).get()
+    #expect(form.title == "Add Book")
+    #expect(form.submit == "Save Book")
+    #expect(form.data == .object(["id": .string("new")]))
+    #expect(form.fields.map(\.type) == ["text", "textarea", "separator", "dropdown", "checkbox"])
+    #expect(form.values == ["title": "", "notes": "", "shelf": "unread", "lent": "false"])
+    // A list command's answer holds no form.
+    #expect(throws: ExtensionRunner.Failure.badAnswer) {
+      try ExtensionRunner.form(try shelf(), path: "/usr/bin:/bin", timeout: 10).get()
+    }
+  }
+
+  @Test func aFormReadsItsFieldsLeavingOutWhatItCantDraw() throws {
+    let form = try JSONDecoder().decode(
+      ExtensionForm.self,
+      from: Data(
+        #"""
+        {"fields": [
+          {"name": "title", "type": "text", "title": "Title", "placeholder": "Optional", "value": "GitHub"},
+          {"name": "notes", "type": "textarea", "title": "Description"},
+          {"name": "group", "type": "dropdown", "title": "Group", "value": "Gone",
+           "options": [{"title": "No group", "value": ""}, {"title": "Docs", "value": "Docs"}]},
+          {"name": "kind", "type": "dropdown", "value": "b",
+           "options": [{"title": "A", "value": "a"}, {"title": "B", "value": "b"}]},
+          {"name": "pin", "type": "checkbox", "title": "Pinned", "label": "Keep at the top", "value": "true"},
+          {"name": "seen", "type": "checkbox", "value": "yes"},
+          {"type": "separator"},
+          {"name": "when", "type": "date"},
+          {"type": "text"},
+          {"name": 7, "type": "text"},
+          "text"]}
+        """#.utf8))
+    #expect(form.title == nil)
+    #expect(form.submit == nil)
+    #expect(form.data == nil)
+    // Another type, one without a name and one that doesn't read are left out.
+    #expect(
+      form.fields.map(\.name) == ["title", "notes", "group", "kind", "pin", "seen", nil])
+    #expect(form.fields[0].placeholder == "Optional")
+    #expect(form.fields[2].options?.map(\.title) == ["No group", "Docs"])
+    #expect(form.fields[4].label == "Keep at the top")
+    #expect(form.fields[6].type == "separator")
+    // A dropdown holds one of its choices, and a checkbox true or false.
+    #expect(
+      form.values == [
+        "title": "GitHub", "notes": "", "group": "", "kind": "b", "pin": "true", "seen": "false",
+      ])
+    // Nothing to fill in is no form.
+    for fields in [#"[]"#, #"[{"type": "separator"}]"#, #"[{"name": "when", "type": "date"}]"#] {
+      #expect(throws: DecodingError.self) {
+        try JSONDecoder().decode(ExtensionForm.self, from: Data(#"{"fields": \#(fields)}"#.utf8))
+      }
+    }
+  }
+
+  @Test func aSubmitsRequestCarriesTheFieldsAndTheFormsData() throws {
+    let request = try shelf().request(
+      query: "", arguments: ["title": "Dune", "lent": "false"], action: "submit",
+      data: .object(["line": .integer(12)]))
+    #expect(
+      String(decoding: request, as: UTF8.self)
+        == #"{"action":"submit","apiVersion":1,"arguments":{"lent":"false","title":"Dune"},"command":"books","data":{"line":12},"preferences":{},"query":""}"#
+    )
+  }
+
+  @Test func aSubmitAnswersErrorsAListALineOrNothing() throws {
+    func answer(_ output: String) -> Result<ExtensionRunner.SubmitAnswer, ExtensionRunner.Failure> {
+      ExtensionRunner.submitAnswer(Data(output.utf8))
+    }
+    #expect(
+      try answer(#"{"errors": {"url": "Enter a URL."}, "hud": "No"}"#).get()
+        == .errors(["url": "Enter a URL."]))
+    #expect(
+      try answer(#"{"hud": "Saved", "sections": [{"items": []}]}"#).get()
+        == .list(ExtensionList(sections: [.init(items: [])]), hud: "Saved"))
+    #expect(try answer(#"{"hud": "Saved"}"#).get() == .done(hud: "Saved"))
+    // No errors is none, and nothing at all is done.
+    #expect(try answer(#"{"errors": {}}"#).get() == .done(hud: nil))
+    #expect(try answer("\n").get() == .done(hud: nil))
+    #expect(throws: ExtensionRunner.Failure.badAnswer) { try answer("saved").get() }
+  }
+
+  @Test func aFormIsSubmittedToItsCommand() throws {
+    let command = try shelf()
+    func submit(_ title: String) -> Result<ExtensionRunner.SubmitAnswer, ExtensionRunner.Failure> {
+      ExtensionRunner.submit(
+        command, values: ["title": title, "notes": ""], data: .object(["id": .string("a")]),
+        path: "/usr/bin:/bin", timeout: 10)
+    }
+    #expect(try submit("").get() == .errors(["title": "Enter a title."]))
+    #expect(try submit("Dune").get() == .done(hud: "Saved Dune as a"))
+  }
+
+  @Test func aRunActionMayAnswerAForm() throws {
+    let answer = try ExtensionRunner.act(
+      try shelf(), action: "edit", data: .object(["id": .string("b")]), path: "/usr/bin:/bin",
+      timeout: 10
+    ).get()
+    let form = try #require(answer.form)
+    #expect(form.title == "Edit Book")
+    #expect(form.data == .object(["id": .string("b")]))
+    #expect(form.values["title"] == "Book b")
+    // The list isn't asked for: the open one stays under the form.
+    #expect(answer.list.sections.isEmpty)
   }
 
   @Test func aListCommandAnswersFromItsFolder() throws {
