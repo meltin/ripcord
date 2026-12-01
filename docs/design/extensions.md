@@ -1,8 +1,8 @@
-# Extensions (draft)
+# Extensions
 
 > [!NOTE]
-> A draft for review, not a contract yet. Nothing here is built. It reverses the earlier rule that
-> Ripcord has built-ins and Script Commands only, with no extension API.
+> The agreed shape, not built yet; step 1 below starts it. It reverses the earlier rule that Ripcord
+> has built-ins and Script Commands only, with no extension API.
 
 ## Goals
 
@@ -198,17 +198,29 @@ manifest.
 A built-in leaves the app only when its extension matches it in speed and looks, measured as #220
 does. Until then both exist and the built-in wins.
 
+## Compared with Raycast and dupin
+
+Neither lets an extension draw its own views either: Raycast's are React trees of its own components,
+dupin's are rows, details and forms it draws, and both keep the look and the speed that way. This
+contract is about as free as dupin's. Next to Raycast it lacks a Grid and an open view that the
+extension updates as it works (Raycast's React state); a command here answers once per run, and
+Ripcord shows a spinner while it runs. Both can come later as a new `apiVersion`, which leaves
+existing extensions working.
+
+## Decided
+
+- The manifest is `ripcord.json`, not a key in `package.json`, so an extension needs no npm.
+- Script Commands stay as they are; making them a kind of extension can wait.
+- No sandbox per extension yet; permissions are declarations, as above.
+- Emoji & Symbols, Pick Date and Script Commands stay in the app.
+- `privileged:<command>` is for first-party extensions only, until there is a rule for which
+  commands a third-party one may name.
+
 ## Open questions
 
-- `ripcord.json`, or a `ripcord` key in `package.json` as dupin and Raycast do? A separate file
-  keeps non-JavaScript extensions free of npm.
-- Should Script Commands become a kind of extension (a folder of scripts with `@raycast.*`
-  metadata), so there is one list in Settings?
 - How are first-party extensions installed: bundled with the app and on by default, or installed on
-  first run?
-- Is per-extension sandboxing worth doing before anyone else publishes extensions?
-- Which commands may `privileged:<command>` name? A rule is needed before a third-party repository
-  can ask for one, or a sudoers rule becomes an open door.
-- Where do Emoji & Symbols, Pick Date and Script Commands go? This draft puts them in neither list.
+  first run? Needed before a built-in is removed, not for step 1.
+- Lid Awake's cleanup runs `pmset -a disablesleep 0`, which also ends another app's hold on the same
+  setting (sidepulse keeps the Mac awake with the lid closed the same way). Settle before step 3.
 - The spawn times above were measured with Python's `subprocess`, not through Ripcord's
-  `ScriptRunner`; measure there before setting timeouts.
+  `ScriptRunner`; step 1 measures them there before setting timeouts.
