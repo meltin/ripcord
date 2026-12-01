@@ -308,14 +308,13 @@ private final class ResultCell: NSView {
     for (index, tag) in tags.enumerated() {
       tag.isHidden = index >= result.tags.count
       let text = tag.isHidden ? "" : result.tags[index]
-      // The Store's own extensions: the accent, where another's author is gray.
+      // The Store's own extensions: white on the near-black a tile's badge has, where another's
+      // author is gray.
       let official = result.kind == .storeExtension && text == Store.official
-      tag.pill = (
-        fill: official ? NSColor.controlAccentColor.withAlphaComponent(0.18) : Ink.quaternary,
-        radius: nil
-      )
+      tag.pill = (fill: official ? Ink.badge : Ink.quaternary, radius: nil)
       tag.show(
-        text, size: Metrics.rowTagFontSize, color: official ? .controlAccentColor : Ink.secondary)
+        text, size: Metrics.rowTagFontSize, weight: official ? .medium : .regular,
+        color: official ? Ink.badgeText : Ink.secondary)
     }
     status.isHidden = result.status == nil
     status.show(result.status ?? "", size: Metrics.rowTagFontSize, color: .systemGreen)
@@ -494,6 +493,16 @@ private enum Ink {
   static let primary = ink(alpha: 1, dark: 1)
   static let secondary = ink(alpha: 0.4, dark: 0.302)
   static let quaternary = ink(alpha: 0.078, dark: 0.078)
+  /// An Official chip's ground and text: near-black and white in Light, as a tile's badge is;
+  /// turned about in Dark, where near-black would sink into the panel.
+  static let badge = NSColor(name: nil) {
+    $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+      ? NSColor(white: 0.92, alpha: 1) : NSColor(white: 0.12, alpha: 1)
+  }
+  static let badgeText = NSColor(name: nil) {
+    $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+      ? NSColor(white: 0.1, alpha: 1) : NSColor.white
+  }
 
   /// Black in Light, white in Dark, at these opacities, as measured against SwiftUI's rows.
   private static func ink(alpha light: CGFloat, dark: CGFloat) -> NSColor {
