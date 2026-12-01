@@ -1,0 +1,18 @@
+#!/bin/sh
+# Opens CleanShot X's URL for the command named in $1 (cleanshot.com/docs-api), with what the
+# field holds as its action, or for Open Settings its tab. Left empty, CleanShot X does as it's
+# set to. Answers nothing.
+command=$1
+case $command in
+  "" | *[!a-z-]*) echo "unknown command: $command" >&2; exit 64 ;;
+esac
+
+# The request is one line of JSON from Ripcord; the field's value is one of the manifest's
+# choices, letters only.
+value=$(sed -nE 's/.*"arguments":\{[^}]*"(action|tab)":"([a-z]*)".*/\2/p')
+
+url="cleanshot://$command"
+if [ -n "$value" ]; then
+  if [ "$command" = open-settings ]; then url="$url?tab=$value"; else url="$url?action=$value"; fi
+fi
+exec open "$url"

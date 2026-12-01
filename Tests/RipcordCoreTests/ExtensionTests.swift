@@ -13,7 +13,7 @@ import Testing
     try #require(ExtensionCommand.scan(extensions).first { $0.manifest.name == "bookmarks" })
   }
 
-  @Test func scanListsListCommandsOnlyFromReadableManifests() throws {
+  @Test func scanListsListAndRunCommandsOnlyFromReadableManifests() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     func write(_ folder: String, _ json: String) throws {
@@ -26,7 +26,8 @@ import Testing
       """
       {"apiVersion": 1, "name": "good", "title": "Good", "commands": [
         {"name": "a", "title": "A", "mode": "list", "run": "bin/a"},
-        {"name": "b", "title": "B", "mode": "form", "run": "bin/b"}]}
+        {"name": "b", "title": "B", "mode": "form", "run": "bin/b"},
+        {"name": "c", "title": "C", "mode": "run", "run": "bin/c"}]}
       """)
     try write("a-broken", "{")
     try write(
@@ -34,7 +35,31 @@ import Testing
       #"{"apiVersion": 2, "name": "newer", "title": "N", "commands": [{"name": "a", "title": "A", "mode": "list", "run": "a"}]}"#
     )
     let scanned = ExtensionCommand.scan(root)
-    #expect(scanned.map(\.settingsKey) == ["extension:good/a"])
+    #expect(scanned.map(\.settingsKey) == ["extension:good/a", "extension:good/c"])
+  }
+
+  @Test func aRunCommandsFieldsGoUnderTheirNames() throws {
+    let json = #"""
+      {"name": "c", "title": "C", "mode": "run", "run": "bin/c", "arguments": [
+        {"name": "text", "type": "text", "placeholder": "Text"},
+        {"name": "how", "type": "dropdown", "placeholder": "How", "optional": true,
+         "data": [{"title": "Loud", "value": "loud"}, {"title": "Soft", "value": "soft"}]}]}
+      """#
+    let decoded = try JSONDecoder().decode(ExtensionManifest.Command.self, from: Data(json.utf8))
+    let manifest = ExtensionManifest(apiVersion: 1, name: "e", title: "E", commands: [decoded])
+    let command = ExtensionCommand(
+      folder: URL(fileURLWithPath: "/tmp/e"), manifest: manifest, command: decoded)
+    #expect(command.fields.map(\.placeholder) == ["Text", "How"])
+    #expect(command.fields[1].data?.map(\.value) == ["loud", "soft"])
+    // The required text left empty is asked for; a dropdown left alone is "", as it shows.
+    #expect(command.arguments(from: []).missing == 0)
+    let (named, missing) = command.arguments(from: ["hi"])
+    #expect(missing == nil)
+    #expect(named == ["text": "hi", "how": ""])
+    #expect(command.arguments(from: ["hi", "soft"]).named["how"] == "soft")
+    #expect(
+      String(decoding: command.request(query: "", arguments: named), as: UTF8.self)
+        .contains(#""arguments":{"how":"","text":"hi"}"#))
   }
 
   @Test func runStaysInsideTheExtensionsFolder() throws {
@@ -194,6 +219,34 @@ import Testing
     ).get()
   }
 
+  /// CleanShot X as an extension opens the URL the built-in opens, for every command and choice,
+  /// and lists the same commands with the same fields.
+  @Test func cleanShotExtensionMatchesTheBuiltIn() throws {
+    let commands = ExtensionCommand.scan(extensions).filter { $0.manifest.name == "cleanshot" }
+    #expect(commands.map(\.command.name) == CleanShotCommand.allCases.map(\.rawValue))
+    #expect(commands.map(\.command.title) == CleanShotCommand.allCases.map(\.title))
+    // A stand-in for open(1), first on PATH, that writes down the URL.
+    let bin = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: bin) }
+    let opened = bin.appending(path: "opened")
+    try Data("#!/bin/sh\nprintf '%s' \"$1\" > '\(opened.path)'\n".utf8)
+      .write(to: bin.appending(path: "open"))
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0o755], ofItemAtPath: bin.appending(path: "open").path)
+    for (command, builtIn) in zip(commands, CleanShotCommand.allCases) {
+      #expect(command.fields == builtIn.arguments ?? [], "\(builtIn)")
+      for choice in [""] + (builtIn.arguments?.first?.data?.map(\.value) ?? []) {
+        let (named, _) = command.arguments(from: [choice])
+        try ExtensionRunner.run(command, arguments: named, path: bin.path + ":/usr/bin:/bin")
+          .get()
+        #expect(
+          (try? String(contentsOf: opened, encoding: .utf8))
+            == builtIn.url(argument: choice)?
+            .absoluteString, "\(builtIn) \(choice)")
+      }
+    }
+  }
 }
 
 @Suite struct ExtensionRunnerTests {
@@ -262,6 +315,24 @@ import Testing
       #"awk 'BEGIN { printf "{\"sections\":[{\"items\":["; for (i = 0; i < 8000; i++) printf "%s{\"id\":\"%d\",\"title\":\"Row %d with some padding to make it long\"}", (i ? "," : ""), i, i; printf "]}]}" }'"#
     ).get()
     #expect(list.sections[0].items.count == 8000)
+  }
+
+  @Test func aRunCommandAnswersNothingOrALine() throws {
+    func run(_ script: String) throws -> Result<String?, ExtensionRunner.Failure> {
+      let (command, cleanup) = try command(script)
+      defer { cleanup() }
+      return ExtensionRunner.run(command, arguments: ["a": "1"], path: "/usr/bin:/bin")
+    }
+    #expect(try run("cat > /dev/null").get() == nil)
+    #expect(try run(#"printf '{"hud":"Done"}'"#).get() == "Done")
+    // Its fields reach it.
+    #expect(
+      try run(#"a=$(sed -n 's/.*"a":"\([^"]*\)".*/\1/p'); printf '{"hud":"%s"}' "$a""#).get()
+        == "1")
+    #expect(throws: ExtensionRunner.Failure.badAnswer) { try run("echo hello").get() }
+    #expect(throws: ExtensionRunner.Failure.failed(2, "no")) {
+      try run("echo no >&2; exit 2").get()
+    }
   }
 
   @Test func aMissingExecutableCantRun() throws {

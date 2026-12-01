@@ -17,7 +17,7 @@ public enum ExtensionRunner {
       case .cantRun(let reason): "Couldn't run it: \(reason)"
       case .timedOut: "It didn't answer in time"
       case .failed(let status, let line): line ?? "It exited with status \(status)"
-      case .badAnswer: "Its answer isn't a list Ripcord can read"
+      case .badAnswer: "Ripcord can't read its answer"
       }
     }
   }
@@ -31,6 +31,34 @@ public enum ExtensionRunner {
   public static func list(
     _ command: ExtensionCommand, query: String, path: String, timeout: TimeInterval = timeout
   ) -> Result<ExtensionList, Failure> {
+    answer(command, input: command.request(query: query), path: path, timeout: timeout)
+      .flatMap { data in
+        (try? JSONDecoder().decode(ExtensionList.self, from: data)).map { .success($0) }
+          ?? .failure(.badAnswer)
+      }
+  }
+
+  /// Runs a `run` command with its fields' values; its answer is nothing, or a line to show over
+  /// the screen (`{"hud": "Copied"}`).
+  public static func run(
+    _ command: ExtensionCommand, arguments: [String: String], path: String,
+    timeout: TimeInterval = timeout
+  ) -> Result<String?, Failure> {
+    let input = command.request(query: "", arguments: arguments)
+    return answer(command, input: input, path: path, timeout: timeout).flatMap { data in
+      if String(decoding: data, as: UTF8.self).allSatisfy(\.isWhitespace) { return .success(nil) }
+      return (try? JSONDecoder().decode(RunAnswer.self, from: data)).map { .success($0.hud) }
+        ?? .failure(.badAnswer)
+    }
+  }
+
+  private struct RunAnswer: Decodable {
+    var hud: String? = nil
+  }
+
+  private static func answer(
+    _ command: ExtensionCommand, input: Data, path: String, timeout: TimeInterval
+  ) -> Result<Data, Failure> {
     guard let (url, arguments) = command.executable else {
       return .failure(.cantRun("“run” names no file in the extension's folder"))
     }
@@ -38,12 +66,8 @@ public enum ExtensionRunner {
     environment["PATH"] = path
     environment["RIPCORD_EXTENSION"] = command.manifest.name
     return run(
-      url, arguments: arguments, in: command.folder, input: command.request(query: query),
-      environment: environment, timeout: timeout
-    ).flatMap { data in
-      (try? JSONDecoder().decode(ExtensionList.self, from: data)).map { .success($0) }
-        ?? .failure(.badAnswer)
-    }
+      url, arguments: arguments, in: command.folder, input: input, environment: environment,
+      timeout: timeout)
   }
 
   static func run(

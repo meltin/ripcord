@@ -1,0 +1,316 @@
+{
+  "apiVersion": 1,
+  "name": "cleanshot",
+  "title": "CleanShot X",
+  "icon": "icon.png",
+  "commands": [
+    {
+      "name": "all-in-one",
+      "title": "All in One",
+      "mode": "run",
+      "run": "bin/cleanshot all-in-one"
+    },
+    {
+      "name": "capture-area",
+      "title": "Capture Area",
+      "mode": "run",
+      "run": "bin/cleanshot capture-area",
+      "arguments": [
+        {
+          "name": "action",
+          "type": "dropdown",
+          "placeholder": "Action",
+          "optional": true,
+          "data": [
+            {
+              "title": "Copy",
+              "value": "copy"
+            },
+            {
+              "title": "Save",
+              "value": "save"
+            },
+            {
+              "title": "Annotate",
+              "value": "annotate"
+            },
+            {
+              "title": "Upload",
+              "value": "upload"
+            },
+            {
+              "title": "Pin",
+              "value": "pin"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "capture-previous-area",
+      "title": "Capture Previous Area",
+      "mode": "run",
+      "run": "bin/cleanshot capture-previous-area",
+      "arguments": [
+        {
+          "name": "action",
+          "type": "dropdown",
+          "placeholder": "Action",
+          "optional": true,
+          "data": [
+            {
+              "title": "Copy",
+              "value": "copy"
+            },
+            {
+              "title": "Save",
+              "value": "save"
+            },
+            {
+              "title": "Annotate",
+              "value": "annotate"
+            },
+            {
+              "title": "Upload",
+              "value": "upload"
+            },
+            {
+              "title": "Pin",
+              "value": "pin"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "capture-fullscreen",
+      "title": "Capture Fullscreen",
+      "mode": "run",
+      "run": "bin/cleanshot capture-fullscreen",
+      "arguments": [
+        {
+          "name": "action",
+          "type": "dropdown",
+          "placeholder": "Action",
+          "optional": true,
+          "data": [
+            {
+              "title": "Copy",
+              "value": "copy"
+            },
+            {
+              "title": "Save",
+              "value": "save"
+            },
+            {
+              "title": "Annotate",
+              "value": "annotate"
+            },
+            {
+              "title": "Upload",
+              "value": "upload"
+            },
+            {
+              "title": "Pin",
+              "value": "pin"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "capture-window",
+      "title": "Capture Window",
+      "mode": "run",
+      "run": "bin/cleanshot capture-window",
+      "arguments": [
+        {
+          "name": "action",
+          "type": "dropdown",
+          "placeholder": "Action",
+          "optional": true,
+          "data": [
+            {
+              "title": "Copy",
+              "value": "copy"
+            },
+            {
+              "title": "Save",
+              "value": "save"
+            },
+            {
+              "title": "Annotate",
+              "value": "annotate"
+            },
+            {
+              "title": "Upload",
+              "value": "upload"
+            },
+            {
+              "title": "Pin",
+              "value": "pin"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "self-timer",
+      "title": "Self Timer",
+      "mode": "run",
+      "run": "bin/cleanshot self-timer",
+      "arguments": [
+        {
+          "name": "action",
+          "type": "dropdown",
+          "placeholder": "Action",
+          "optional": true,
+          "data": [
+            {
+              "title": "Copy",
+              "value": "copy"
+            },
+            {
+              "title": "Save",
+              "value": "save"
+            },
+            {
+              "title": "Annotate",
+              "value": "annotate"
+            },
+            {
+              "title": "Upload",
+              "value": "upload"
+            },
+            {
+              "title": "Pin",
+              "value": "pin"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scrolling-capture",
+      "title": "Scrolling Capture",
+      "mode": "run",
+      "run": "bin/cleanshot scrolling-capture"
+    },
+    {
+      "name": "record-screen",
+      "title": "Record Screen",
+      "mode": "run",
+      "run": "bin/cleanshot record-screen"
+    },
+    {
+      "name": "capture-text",
+      "title": "Capture Text (OCR)",
+      "mode": "run",
+      "run": "bin/cleanshot capture-text"
+    },
+    {
+      "name": "pin",
+      "title": "Pin Screenshot",
+      "mode": "run",
+      "run": "bin/cleanshot pin"
+    },
+    {
+      "name": "open-annotate",
+      "title": "Annotate",
+      "mode": "run",
+      "run": "bin/cleanshot open-annotate"
+    },
+    {
+      "name": "open-from-clipboard",
+      "title": "Open from Clipboard",
+      "mode": "run",
+      "run": "bin/cleanshot open-from-clipboard"
+    },
+    {
+      "name": "open-history",
+      "title": "Open History",
+      "mode": "run",
+      "run": "bin/cleanshot open-history"
+    },
+    {
+      "name": "restore-recently-closed",
+      "title": "Restore Recently Closed",
+      "mode": "run",
+      "run": "bin/cleanshot restore-recently-closed"
+    },
+    {
+      "name": "toggle-desktop-icons",
+      "title": "Toggle Desktop Icons",
+      "mode": "run",
+      "run": "bin/cleanshot toggle-desktop-icons"
+    },
+    {
+      "name": "hide-desktop-icons",
+      "title": "Hide Desktop Icons",
+      "mode": "run",
+      "run": "bin/cleanshot hide-desktop-icons"
+    },
+    {
+      "name": "show-desktop-icons",
+      "title": "Show Desktop Icons",
+      "mode": "run",
+      "run": "bin/cleanshot show-desktop-icons"
+    },
+    {
+      "name": "open-settings",
+      "title": "Open Settings",
+      "mode": "run",
+      "run": "bin/cleanshot open-settings",
+      "arguments": [
+        {
+          "name": "tab",
+          "type": "dropdown",
+          "placeholder": "Tab",
+          "optional": true,
+          "data": [
+            {
+              "title": "General",
+              "value": "general"
+            },
+            {
+              "title": "Wallpaper",
+              "value": "wallpaper"
+            },
+            {
+              "title": "Shortcuts",
+              "value": "shortcuts"
+            },
+            {
+              "title": "Quick Access",
+              "value": "quickaccess"
+            },
+            {
+              "title": "Recording",
+              "value": "recording"
+            },
+            {
+              "title": "Screenshots",
+              "value": "screenshots"
+            },
+            {
+              "title": "Annotate",
+              "value": "annotate"
+            },
+            {
+              "title": "Cloud",
+              "value": "cloud"
+            },
+            {
+              "title": "Advanced",
+              "value": "advanced"
+            },
+            {
+              "title": "About",
+              "value": "about"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
