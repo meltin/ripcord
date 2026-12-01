@@ -2882,8 +2882,3 @@ enum AppIcon {
     return icon
   }
 }
-
-extension MenuAction {
-  /// Deletes, so its row is red, as Raycast draws those; Raycast leaves Quit black.
-  var isDestructive: Bool { ["trash", "trash.fill"].contains(symbol) }
-}
