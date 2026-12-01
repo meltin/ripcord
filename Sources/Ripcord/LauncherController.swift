@@ -468,11 +468,29 @@ final class LauncherController: NSObject, NSWindowDelegate {
       let shown = Search.lidAwakeSection(lidAwakeStatus)?.results.first?.subtitle
       guard shown != lidAwakeShown || (lidAwakeStatus == nil) != (oldValue == nil) else { return }
       lidAwakeShown = shown
-      guard panel.isVisible, model.mode == .root, model.query.isEmpty else { return }
-      refreshRows(selecting: model.selected?.id)
+      redrawRootSearch()
     }
   }
   private var lidAwakeShown: String?
+  /// While Coffee is on, for its pinned row, redrawn as Lid Awake's is.
+  var coffeeStatus: CoffeeStatus? {
+    didSet {
+      let shown = Search.coffeeSection(coffeeStatus)
+      guard shown != coffeeShown else { return }
+      coffeeShown = shown
+      redrawRootSearch()
+    }
+  }
+  private var coffeeShown: SearchSection?
+  /// Where the root search pins Lid Awake's and Coffee's rows.
+  var pinnedRows = PinnedRows.aboveFavorites {
+    didSet { if pinnedRows != oldValue { redrawRootSearch() } }
+  }
+  /// The empty query's rows again, if the panel shows them.
+  private func redrawRootSearch() {
+    guard panel.isVisible, model.mode == .root, model.query.isEmpty else { return }
+    refreshRows(selecting: model.selected?.id)
+  }
   /// Before Sleep puts the Mac to sleep: Lid Awake would keep it awake.
   var onBeforeSleep: () -> Void = {}
   /// Clean Keyboard: block the keyboard for this many seconds.
@@ -940,7 +958,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
     return rootSearch.sections(
       for: query, apps: apps, quicklinks: quicklinks, items: items,
       favorites: favorites, drafts: draftStore.drafts, scripts: scripts, lidAwake: lidAwakeStatus,
-      runningKeys: runningApps.keys, ranking: rankingStore.ranking)
+      coffee: coffeeStatus, pinnedRows: pinnedRows, runningKeys: runningApps.keys,
+      ranking: rankingStore.ranking)
   }
 
   private func handle(_ command: SearchCommand) {
@@ -2563,7 +2582,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       onCaffeinate(nil)
     case .caffeinate(let seconds):
       onCaffeinate(seconds)
-    case .run(.decaffeinate):
+    case .run(.decaffeinate), .decaffeinate:
       onDecaffeinate()
     case .run(.toggleCaffeinate):
       onToggleCaffeinate()

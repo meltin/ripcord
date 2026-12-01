@@ -24,6 +24,7 @@ the settings window opens. The settings window writes every change back to it.
     "warnBeforeQuittingOthers": true, "quitOthersExcluded": []
   },
   "favorites": ["com.apple.Safari", "command:search-snippets"],
+  "pinnedRows": "aboveFavorites",
   "snippetExpansion": {
     "enabled": true, "mode": "immediately", "withinWords": false,
     "disabledApps": ["com.1password.1password", "com.apple.keychainaccess"],
@@ -85,6 +86,10 @@ other non-Latin scripts. When Fast finds nothing in an image, Ripcord reads it a
 `items` holds the aliases, hotkeys and on/off switches set on the settings pages, for apps (by
 bundle ID) and Ripcord's commands; a Quicklink keeps its own `hotkey` and `disabled`, and its
 `keyword` is its alias.
+
+While Lid Awake or Coffee is on, the root search pins a row saying for how long, whose Return
+turns it off. `pinnedRows` puts those rows at the top (`aboveFavorites`, the default) or just under
+Favorites (`belowFavorites`); Drafts stay just above Favorites either way. Settings › General sets it too.
 
 `snippetExpansion` sets keyword expansion, as Settings › Snippets does: `mode` is `immediately`,
 `afterDelimiterKeeping` or `afterDelimiterDiscarding`, and `disabledApps` lists bundle IDs.

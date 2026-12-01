@@ -27,6 +27,7 @@ final class Caffeinator {
   var onChange: () -> Void = {}
 
   var remaining: TimeInterval? { endsAt.map { max(0, $0.timeIntervalSinceNow) } }
+  var status: CoffeeStatus? { isActive ? CoffeeStatus(endsAt: endsAt, whileApp: whileApp) : nil }
 
   /// Starts, or while running restarts the clock with the new time. False when macOS refused.
   @discardableResult

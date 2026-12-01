@@ -642,6 +642,9 @@ private enum SettingText {
   static let inputSource = SettingsSearch.Item(
     title: "Auto-switch Input Source",
     detail: "Switches to this input source while the panel is open, and back when it closes.")
+  static let pinnedRows = SettingsSearch.Item(
+    title: "Pinned Rows",
+    detail: "Where Lid Awake and Coffee show in the root search while they're on.")
   static let configFile = SettingsSearch.Item(
     title: "Config File",
     detail: "Every change here is saved to this file, and edits to the file show up here.")
@@ -849,7 +852,8 @@ extension SettingsPage {
       case .general:
         [SettingText.launchAtLogin] + (updates ? [SettingText.checkForUpdates] : [])
           + [
-            SettingText.hotkey, SettingText.inputSource, SettingText.appearance,
+            SettingText.hotkey, SettingText.inputSource, SettingText.pinnedRows,
+            SettingText.appearance,
             SettingText.backdrop, SettingText.configFile,
           ]
       case .colorPicker: [SettingText.colorFormat, SettingText.showColorName]
@@ -1624,6 +1628,15 @@ private struct GeneralPage: View {
         .fixedSize()
         // Read on each visit, so a source enabled meanwhile shows up.
         .onAppear { inputSources = InputSource.selectable() }
+      }
+      Divider()
+      SettingRow(title: SettingText.pinnedRows.title, description: SettingText.pinnedRows.detail) {
+        Picker(SettingText.pinnedRows.title, selection: $model.config.pinnedRows) {
+          Text("Above Favorites").tag(PinnedRows.aboveFavorites)
+          Text("Below Favorites").tag(PinnedRows.belowFavorites)
+        }
+        .labelsHidden()
+        .fixedSize()
       }
     }
     CardHeading(title: SettingText.appearance.title)
