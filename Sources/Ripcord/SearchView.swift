@@ -2212,10 +2212,8 @@ private struct Footer: View {
       if let command {
         // Names the command the panel is in, as Raycast's footer does.
         HStack(spacing: 8) {
-          Glyph(command.symbol, pointSize: 10)
-            .foregroundStyle(.white)
-            .frame(width: 18, height: 18)
-            .background(command.color.gradient, in: RoundedRectangle(cornerRadius: 5))
+          // The icon its row in the root search has, a picture included.
+          IconTile(art: command.art, side: 18, glyphSize: 10)
           // The emoji picked too, as Raycast names it beside the command.
           // Pick Date's text in its place: what Return pastes.
           Text(
