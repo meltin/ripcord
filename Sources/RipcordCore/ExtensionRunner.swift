@@ -40,22 +40,30 @@ public enum ExtensionRunner {
       }
   }
 
-  /// Runs a `run` command with its fields' values; its answer is nothing, or a line to show over
-  /// the screen (`{"hud": "Copied"}`).
+  /// Runs a `run` command with its fields' values; its answer is nothing, a line to show over
+  /// the screen (`{"hud": "Copied"}`), text to paste into the app you were in, or both.
   public static func run(
     _ command: ExtensionCommand, arguments: [String: String],
     preferences: [String: String] = [:], path: String, timeout: TimeInterval = timeout
-  ) -> Result<String?, Failure> {
+  ) -> Result<RunAnswer, Failure> {
     let input = command.request(query: "", arguments: arguments, preferences: preferences)
     return answer(command, input: input, path: path, timeout: timeout).flatMap { data in
-      if String(decoding: data, as: UTF8.self).allSatisfy(\.isWhitespace) { return .success(nil) }
-      return (try? JSONDecoder().decode(RunAnswer.self, from: data)).map { .success($0.hud) }
+      if String(decoding: data, as: UTF8.self).allSatisfy(\.isWhitespace) {
+        return .success(RunAnswer())
+      }
+      return (try? JSONDecoder().decode(RunAnswer.self, from: data)).map { .success($0) }
         ?? .failure(.badAnswer)
     }
   }
 
-  private struct RunAnswer: Decodable {
-    var hud: String? = nil
+  public struct RunAnswer: Decodable, Equatable, Sendable {
+    public var hud: String? = nil
+    public var paste: String? = nil
+
+    public init(hud: String? = nil, paste: String? = nil) {
+      self.hud = hud
+      self.paste = paste
+    }
   }
 
   private static func answer(

@@ -1468,7 +1468,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
   }
 
   /// An extension's `run` command, with what its fields hold: the panel closes, and its answer,
-  /// or why it failed, shows over the screen. A required field left empty opens to type in.
+  /// or why it failed, shows over the screen; text it answers to paste goes into the app you were
+  /// in, as Generate Dummy Text's does. A required field left empty opens to type in.
   private func runExtension(_ command: ExtensionCommand) {
     let key = command.settingsKey
     let (arguments, missing) = command.arguments(from: model.argumentValues[key] ?? [])
@@ -1486,8 +1487,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
         command, arguments: arguments, preferences: preferences, path: ScriptRunner.loginPath)
       DispatchQueue.main.async {
         switch result {
-        case .success(let line?): HUD.show(line)
-        case .success(nil): break
+        case .success(let answer):
+          if let text = answer.paste { self.clipboard.pasteSnippet(text) }
+          if let line = answer.hud { HUD.show(line) }
         case .failure(let failure): HUD.show("\(title): \(failure.message)", .failed)
         }
       }

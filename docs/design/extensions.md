@@ -106,11 +106,15 @@ A `list` response:
 }
 ```
 
-A `run` command answers nothing, or a line to show over the screen once the panel has closed:
+A `run` command answers nothing, a line to show over the screen once the panel has closed, text
+to paste into the app you were in (as Generate Dummy Text pastes), or both:
 
 ```json
 { "hud": "Copied" }
+{ "paste": "吾輩は猫である。" }
 ```
+
+A Ripcord older than `paste` ignores it.
 
 - **Filtering is Ripcord's.** By default the list is asked for once when the command opens and
   Ripcord filters it with its own fuzzy search, so typing runs nothing. A command that has to search
