@@ -6,7 +6,10 @@ import Testing
 @Suite struct ArcTests {
   let arc = AppEntry(
     url: URL(fileURLWithPath: "/Applications/Arc.app"), names: ["Arc"],
-    bundleID: ArcCommand.bundleID)
+    bundleID: ArcBrowser.arc.bundleID)
+  let cra = AppEntry(
+    url: URL(fileURLWithPath: "/Applications/Cra.app"), names: ["Cra"],
+    bundleID: ArcBrowser.cra.bundleID)
 
   @Test func listsItsCommandsOnlyWithArcInstalled() {
     #expect(
@@ -23,14 +26,40 @@ import Testing
   }
 
   @Test func takesAnAliasAndASettingsPage() throws {
-    let items = [ArcCommand.newWindow.settingsKey: ItemSettings(alias: "bz")]
+    let items = [ArcCommand.newWindow.settingsKey(in: .arc): ItemSettings(alias: "bz")]
     let row = try #require(
       Search.results(for: "bz", apps: [arc], quicklinks: [], items: items).first)
     #expect(row.action == .arc(.newWindow))
     #expect(row.subtitle == "Arc")
-    #expect(ArcCommand.newWindow.settingsKey == "arc:new-window")
+    #expect(ArcCommand.newWindow.settingsKey(in: .arc) == "arc:new-window")
     let section = Search.catalog(apps: [], quicklinks: []).first { $0.title == "Arc" }
     #expect(section?.entries.count == ArcCommand.allCases.count)
+  }
+
+  @Test func craGetsTheSameCommandsUnderItsOwnKeys() throws {
+    // Only with Cra installed, and kept apart from Arc's.
+    let both = Search.results(for: "incognito", apps: [arc, cra], quicklinks: [])
+    #expect(
+      both.contains { $0.action == .arc(.newIncognitoWindow, in: .cra) && $0.subtitle == "Cra" })
+    #expect(both.contains { $0.action == .arc(.newIncognitoWindow, in: .arc) })
+    #expect(
+      !Search.results(for: "incognito", apps: [arc], quicklinks: []).contains {
+        $0.action == .arc(.newIncognitoWindow, in: .cra)
+      })
+    #expect(ArcCommand.searchHistory.settingsKey(in: .cra) == "cra:search-history")
+    let items = [ArcCommand.newWindow.settingsKey(in: .cra): ItemSettings(alias: "cw")]
+    let row = try #require(
+      Search.results(for: "cw", apps: [arc, cra], quicklinks: [], items: items).first)
+    #expect(row.action == .arc(.newWindow, in: .cra))
+    #expect(ArcBrowser.command(forKey: "cra:new-window")! == (.newWindow, .cra))
+    #expect(ArcBrowser.command(forKey: "arc:new-window")! == (.newWindow, .arc))
+    #expect(ArcBrowser.command(forKey: "cra:nothing") == nil)
+    let section = Search.catalog(apps: [], quicklinks: []).first { $0.title == "Cra" }
+    #expect(section?.entries.count == ArcCommand.allCases.count)
+    // Its scripts tell Cra, and its front tab fills Add Bookmark.
+    let script = try #require(ArcCommand.newWindow.script(argument: "Work", in: .cra))
+    #expect(script.contains(#"tell application id "dk.kildahl.cra""#))
+    #expect(BrowserTab.script(forBundleID: ArcBrowser.cra.bundleID)?.contains("active tab") == true)
   }
 
   @Test func opensAWindowInTheSpaceTyped() throws {

@@ -165,7 +165,7 @@ final class SettingsModel {
       BuiltinCommand.allCases.first { $0.settingsKey == key }?.title
         ?? SystemAction.allCases.first { $0.settingsKey == key }?.title
         ?? CleanShotCommand.allCases.first { $0.settingsKey == key }?.title
-        ?? ArcCommand.allCases.first { $0.settingsKey == key }?.title
+        ?? ArcBrowser.command(forKey: key)?.0.title
         ?? WindowLayout.allCases.first { $0.settingsKey == key }?.title
         ?? apps.first { $0.settingsKey == key }?.names[0]
         // Before the Applications page has scanned the apps, ask Launch Services.
@@ -462,6 +462,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
   case emoji = "Emoji & Symbols"
   case cleanShot = "CleanShot X"
   case arc = "Arc"
+  case cra = "Cra"
   case repositories = "Git Repositories"
   case httpStatusCodes = "HTTP Status Codes"
   case ripcord = "Ripcord"
@@ -492,6 +493,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     switch self {
     case .cleanShot: .cleanShot
     case .arc: .arc
+    case .cra: .cra
     default: nil
     }
   }
@@ -519,7 +521,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .emoji: "face.smiling"
     case .scripts: "terminal"
     case .cleanShot: "camera.viewfinder"
-    case .arc: "safari"
+    case .arc, .cra: "safari"
     case .repositories: "arrow.triangle.branch"
     case .httpStatusCodes: "network"
     case .ripcord: "command"
@@ -546,7 +548,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .emoji: .orange
     case .scripts: .gray
     case .cleanShot: .purple
-    case .arc: .blue
+    case .arc, .cra: .blue
     case .repositories: .orange
     case .httpStatusCodes: .teal
     }
@@ -575,6 +577,8 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
       "Capture, record and annotate with CleanShot X, through its URL scheme. Shown in search when CleanShot X is installed."
     case .arc:
       "Open Arc windows: in a Space typed in the field, blank, or incognito with a page. Shown in search when Arc is installed."
+    case .cra:
+      "Open Cra windows: in a Space typed in the field, blank, or incognito with a page. Shown in search when Cra is installed."
     case .sleepTimer:
       "Sleep the Mac, or turn its display off, after a time typed after Sleep Timer, as in “sleep timer 30m”."
     case .coffee:
@@ -618,7 +622,8 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
         BuiltinCommand.allCases.filter { $0.settingsPage == self }.map(\.settingsKey))
     case .windowManagement: Set(WindowLayout.allCases.map(\.settingsKey))
     case .cleanShot: Set(CleanShotCommand.allCases.map(\.settingsKey))
-    case .arc: Set(ArcCommand.allCases.map(\.settingsKey))
+    case .arc: Set(ArcCommand.allCases.map { $0.settingsKey(in: .arc) })
+    case .cra: Set(ArcCommand.allCases.map { $0.settingsKey(in: .cra) })
     case .general, .permissions, .applications: nil
     }
   }

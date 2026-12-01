@@ -1,7 +1,7 @@
 import Foundation
 import SQLite3
 
-/// Arc's browsing history, read from its Chromium History file without writing to it.
+/// Arc's or Cra's browsing history, read from its Chromium History file without writing to it.
 public enum ArcHistory {
   public struct Entry: Equatable, Sendable {
     public let url: URL
@@ -15,17 +15,14 @@ public enum ArcHistory {
     }
   }
 
-  /// Where Arc keeps its default profile's history.
-  public static let defaultFile = FileManager.default.homeDirectoryForCurrentUser
-    .appending(path: "Library/Application Support/Arc/User Data/Default/History")
-
-  /// The `limit` pages visited last, newest first. Read in place, read-only; Arc can hold the
-  /// file locked while it runs, so a copy is read then.
-  public static func recent(from file: URL = defaultFile, limit: Int = 5000) throws -> [Entry] {
+  /// The `limit` pages visited last, newest first. Read in place, read-only; the browser can
+  /// hold the file locked while it runs, so a copy is read then.
+  public static func recent(from file: URL, limit: Int = 5000) throws -> [Entry] {
     do {
       return try read(file, limit: limit)
     } catch {
-      let copy = FileManager.default.temporaryDirectory.appending(path: "ripcord-arc-history")
+      let copy = FileManager.default.temporaryDirectory.appending(
+        path: "ripcord-history-\(UUID().uuidString)")
       try? FileManager.default.removeItem(at: copy)
       try FileManager.default.copyItem(at: file, to: copy)
       defer { try? FileManager.default.removeItem(at: copy) }
@@ -43,7 +40,7 @@ public enum ArcHistory {
     guard sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK
     else {
       sqlite3_close(db)
-      throw ReadError(message: "Couldn't open Arc's history.")
+      throw ReadError(message: "Couldn't open the history file.")
     }
     defer { sqlite3_close(db) }
     var statement: OpaquePointer?

@@ -11,7 +11,8 @@ public struct CommandApp: Sendable, Hashable {
   }
 
   public static let cleanShot = CommandApp(bundleID: CleanShotCommand.bundleID, scheme: "cleanshot")
-  public static let arc = CommandApp(bundleID: ArcCommand.bundleID)
+  public static let arc = CommandApp(bundleID: ArcBrowser.arc.bundleID)
+  public static let cra = CommandApp(bundleID: ArcBrowser.cra.bundleID)
 }
 
 extension SearchResult.Action {
@@ -19,7 +20,7 @@ extension SearchResult.Action {
   public var commandApp: CommandApp? {
     switch self {
     case .cleanShot: .cleanShot
-    case .arc: .arc
+    case .arc(_, let browser): CommandApp(bundleID: browser.bundleID)
     default: nil
     }
   }

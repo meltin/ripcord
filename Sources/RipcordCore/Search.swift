@@ -275,8 +275,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case system(SystemAction, confirmed: Bool = false)
     /// A CleanShot X command, through its URL scheme.
     case cleanShot(CleanShotCommand)
-    /// An Arc window command.
-    case arc(ArcCommand)
+    /// An Arc window command, in Arc or in Cra.
+    case arc(ArcCommand, in: ArcBrowser = .arc)
     case window(WindowLayout)
     /// A folder opened in a chosen app, as a repository is.
     case openWith(URL, app: URL)
@@ -542,7 +542,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case .run(let command): return [primary, .configure(command.settingsKey)]
     case .system(let system, _): return [primary, .configure(system.settingsKey)]
     case .cleanShot(let command): return [primary, .configure(command.settingsKey)]
-    case .arc(let command): return [primary, .configure(command.settingsKey)]
+    case .arc(let command, let browser):
+      return [primary, .configure(command.settingsKey(in: browser))]
     case .window(let layout): return [primary, .configure(layout.settingsKey)]
     case .runScript(let path): return [primary, .configure("script:\(path)")]
     default:
@@ -601,7 +602,7 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case .run(let command): return command.settingsKey
     case .system(let action, _): return action.settingsKey
     case .cleanShot(let command): return command.settingsKey
-    case .arc(let command): return command.settingsKey
+    case .arc(let command, let browser): return command.settingsKey(in: browser)
     case .window(let layout): return layout.settingsKey
     default: return kind == .quicklink ? id : nil
     }
@@ -892,10 +893,12 @@ public enum Search {
     return rows.isEmpty ? [] : [SearchSection(title: title, results: rows)]
   }
 
-  /// Arc's Search History: the pages visited last, newest first, kept to those whose title or
-  /// address holds what's typed. Return opens one in Arc (`arc`), as Raycast's does.
+  /// Arc's or Cra's Search History: the pages visited last, newest first, kept to those whose
+  /// title or address holds what's typed. Return opens one in that browser (`app`, named
+  /// `name`), as Raycast's does.
   public static func arcHistorySections(
-    for query: String, entries: [ArcHistory.Entry], arc: URL, limit: Int = 200
+    for query: String, entries: [ArcHistory.Entry], app: URL, name: String = "Arc",
+    limit: Int = 200
   ) -> [SearchSection] {
     let typed = query.trimmingCharacters(in: .whitespaces)
     let rows = entries.lazy
@@ -908,8 +911,8 @@ public enum Search {
         let title = entry.title.isEmpty ? entry.url.absoluteString : entry.title
         let menu = [
           MenuAction(
-            title: "Open in Arc", symbol: "arrow.up.forward.app", shortcut: "↵",
-            action: .openWith(entry.url, app: arc)),
+            title: "Open in \(name)", symbol: "arrow.up.forward.app", shortcut: "↵",
+            action: .openWith(entry.url, app: app)),
           MenuAction(
             title: "Copy URL", symbol: "doc.on.doc", shortcut: "⇧⌘C",
             action: .copy(entry.url.absoluteString), startsSection: true),
@@ -922,7 +925,7 @@ public enum Search {
         return SearchResult(
           id: "arc-history:\(entry.url.absoluteString)", title: title,
           subtitle: entry.url.host() ?? "", keyword: nil, kind: .page,
-          action: .openWith(entry.url, app: arc), menu: menu)
+          action: .openWith(entry.url, app: app), menu: menu)
       }
     return rows.isEmpty ? [] : [SearchSection(title: "History", results: Array(rows))]
   }
@@ -1202,12 +1205,19 @@ public enum Search {
         guard settings.isEnabled else { return nil }
         return ([command.title], settings.alias, result(for: command, alias: settings.alias))
       }
-    // Only with Arc installed, as CleanShot X's.
-    let hasArc = apps.contains { $0.bundleID == ArcCommand.bundleID }
-    let arcCandidates: [Candidate] = (hasArc ? ArcCommand.allCases : []).compactMap { command in
-      let settings = items[command.settingsKey] ?? ItemSettings()
-      guard settings.isEnabled else { return nil }
-      return ([command.title], settings.alias, result(for: command, alias: settings.alias))
+    // Only with the browser installed, as CleanShot X's.
+    let browsers = ArcBrowser.allCases.filter { browser in
+      apps.contains { $0.bundleID == browser.bundleID }
+    }
+    let arcCandidates: [Candidate] = browsers.flatMap { browser in
+      ArcCommand.allCases.compactMap { command -> Candidate? in
+        let settings = items[command.settingsKey(in: browser)] ?? ItemSettings()
+        guard settings.isEnabled else { return nil }
+        return (
+          [command.title], settings.alias,
+          result(for: command, in: browser, alias: settings.alias)
+        )
+      }
     }
     let systemCandidates: [Candidate] = SystemAction.allCases.compactMap { action in
       let settings = items[action.settingsKey] ?? ItemSettings()
@@ -1542,12 +1552,16 @@ public enum Search {
         entries: CleanShotCommand.allCases.map {
           CatalogEntry(target: .item($0.settingsKey), title: $0.title, kind: .command, appURL: nil)
         }),
-      CatalogSection(
-        title: "Arc",
-        entries: ArcCommand.allCases.map {
-          CatalogEntry(target: .item($0.settingsKey), title: $0.title, kind: .command, appURL: nil)
-        }),
     ]
+      + ArcBrowser.allCases.map { browser in
+        CatalogSection(
+          title: browser.name,
+          entries: ArcCommand.allCases.map {
+            CatalogEntry(
+              target: .item($0.settingsKey(in: browser)), title: $0.title, kind: .command,
+              appURL: nil)
+          })
+      }
   }
 
   /// The names, lowercased, that more than one of `apps` shows. Worked out once per list, not
@@ -1605,10 +1619,12 @@ public enum Search {
       kind: .command, action: .cleanShot(command))
   }
 
-  private static func result(for command: ArcCommand, alias: String?) -> SearchResult {
+  private static func result(
+    for command: ArcCommand, in browser: ArcBrowser, alias: String?
+  ) -> SearchResult {
     SearchResult(
-      id: command.settingsKey, title: command.title, subtitle: "Arc", keyword: alias,
-      kind: .command, action: .arc(command))
+      id: command.settingsKey(in: browser), title: command.title, subtitle: browser.name,
+      keyword: alias, kind: .command, action: .arc(command, in: browser))
   }
 
   private static func result(for action: SystemAction, alias: String?) -> SearchResult {

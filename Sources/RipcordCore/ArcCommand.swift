@@ -2,16 +2,13 @@ import Foundation
 
 /// Arc's commands, as Raycast's Arc extension has them: Open New Window and Open New Incognito
 /// Window through Arc's AppleScript, Open New Blank Window through its File menu, and Search
-/// History, a list of what Arc's history file holds.
+/// History, a list of what Arc's history file holds. Cra, built like Arc, gets the same four.
 public enum ArcCommand: String, CaseIterable, Sendable {
   // Raw values are the settings keys' stable part, spelled out so a rename never strands them.
   case newWindow = "new-window"
   case newBlankWindow = "new-blank-window"
   case newIncognitoWindow = "new-incognito-window"
   case searchHistory = "search-history"
-
-  /// Arc's bundle ID, for finding the app and hiding the commands without it.
-  public static let bundleID = "company.thebrowser.Browser"
 
   /// The File menu item Open New Blank Window presses: Arc has no script for it, and its menus
   /// keep this identifier whatever the language.
@@ -27,7 +24,8 @@ public enum ArcCommand: String, CaseIterable, Sendable {
     }
   }
 
-  public var settingsKey: String { "arc:\(rawValue)" }
+  /// `arc:new-window` for Arc's, `cra:new-window` for Cra's.
+  public func settingsKey(in browser: ArcBrowser) -> String { "\(browser.rawValue):\(rawValue)" }
 
   /// The error number Open New Window's script stops with when Arc has no Space by that name.
   public static let noSuchSpace = 1000
@@ -42,9 +40,9 @@ public enum ArcCommand: String, CaseIterable, Sendable {
     }
   }
 
-  /// The AppleScript opening the window, with `argument` as its Space or page; nil for Open New
-  /// Blank Window, which presses a menu item instead.
-  public func script(argument: String) -> String? {
+  /// The AppleScript opening the window in `browser`, with `argument` as its Space or page; nil
+  /// for Open New Blank Window, which presses a menu item instead.
+  public func script(argument: String, in browser: ArcBrowser = .arc) -> String? {
     let argument = argument.trimmingCharacters(in: .whitespacesAndNewlines)
     let then: String
     switch self {
@@ -73,7 +71,7 @@ public enum ArcCommand: String, CaseIterable, Sendable {
         } ?? ""
     }
     return """
-      tell application id "\(Self.bundleID)"
+      tell application id "\(browser.bundleID)"
         make new window with properties {incognito:\(self == .newIncognitoWindow)}
         activate
         \(then)
@@ -102,5 +100,47 @@ public enum ArcCommand: String, CaseIterable, Sendable {
       + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(
         of: "\"", with: "\\\"")
       + "\""
+  }
+}
+
+/// A browser Arc's commands work in: Arc, and Cra, which follows Arc's scripting dictionary,
+/// File menu and Chromium history file. The raw value starts its commands' settings keys.
+public enum ArcBrowser: String, CaseIterable, Sendable {
+  case arc
+  case cra
+
+  /// For finding the app and hiding its commands without it.
+  public var bundleID: String {
+    switch self {
+    case .arc: "company.thebrowser.Browser"
+    case .cra: "dk.kildahl.cra"
+    }
+  }
+
+  public var name: String {
+    switch self {
+    case .arc: "Arc"
+    case .cra: "Cra"
+    }
+  }
+
+  /// Its default profile's Chromium history.
+  public var historyFile: URL {
+    let support = FileManager.default.homeDirectoryForCurrentUser
+      .appending(path: "Library/Application Support")
+    return switch self {
+    case .arc: support.appending(path: "Arc/User Data/Default/History")
+    case .cra: support.appending(path: "Cra/Chromium/Default/History")
+    }
+  }
+
+  /// The browser and command a settings key names, as `settingsKey(in:)` writes it.
+  public static func command(forKey key: String) -> (ArcCommand, ArcBrowser)? {
+    for browser in allCases {
+      if let command = ArcCommand.allCases.first(where: { $0.settingsKey(in: browser) == key }) {
+        return (command, browser)
+      }
+    }
+    return nil
   }
 }

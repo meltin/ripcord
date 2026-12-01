@@ -104,8 +104,8 @@ them made to work as Raycast's do:
   </tr>
   <tr>
     <td><img src="./docs/icons/arc.svg" width="24" height="24" alt=""></td>
-    <td><b>Arc</b></td>
-    <td>Open Arc windows in a Space or incognito, and search its history.</td>
+    <td><b>Arc</b>, <b>Cra</b></td>
+    <td>Open Arc or Cra windows in a Space or incognito, and search their history.</td>
   </tr>
   <tr>
     <td><img src="./Resources/Icons/git-repos.png" width="24" height="24" alt=""></td>
