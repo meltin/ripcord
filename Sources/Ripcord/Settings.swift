@@ -162,11 +162,7 @@ final class SettingsModel {
     switch target {
     case .launcher: "the Ripcord hotkey"
     case .item(let key):
-      BuiltinCommand.allCases.first { $0.settingsKey == key }?.title
-        ?? SystemAction.allCases.first { $0.settingsKey == key }?.title
-        ?? CleanShotCommand.allCases.first { $0.settingsKey == key }?.title
-        ?? ArcBrowser.command(forKey: key)?.0.title
-        ?? WindowLayout.allCases.first { $0.settingsKey == key }?.title
+      commandName(key)
         ?? apps.first { $0.settingsKey == key }?.names[0]
         // Before the Applications page has scanned the apps, ask Launch Services.
         ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: key).map {
@@ -175,6 +171,22 @@ final class SettingsModel {
     case .quicklink(let index):
       config.quicklinks.indices.contains(index) ? config.quicklinks[index].name : "a Quicklink"
     }
+  }
+
+  /// A built-in command's title by its settings key. Apart from `name(of:)`, whose one chain of
+  /// `??` grew too long for the compiler to type-check in time.
+  private func commandName(_ key: String) -> String? {
+    if let title = BuiltinCommand.allCases.first(where: { $0.settingsKey == key })?.title {
+      return title
+    }
+    if let title = SystemAction.allCases.first(where: { $0.settingsKey == key })?.title {
+      return title
+    }
+    if let title = CleanShotCommand.allCases.first(where: { $0.settingsKey == key })?.title {
+      return title
+    }
+    if let (command, _) = ArcBrowser.command(forKey: key) { return command.title }
+    return WindowLayout.allCases.first { $0.settingsKey == key }?.title
   }
 
   /// The alias; a Quicklink's is its keyword.
