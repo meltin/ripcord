@@ -204,6 +204,8 @@ final class LauncherModel {
   var pickPlaceholder: String?
   /// The open extension's title, for the search field's "Search …".
   var extensionTitle: String?
+  /// The extension's command whose list is open, for the footer to name with its icon.
+  var extensionCommand: (title: String, icon: URL?)?
   /// The browser whose history Search History lists.
   var historyBrowser = ArcBrowser.arc
   /// Pick Date's calendar: the days picked and the month shown.
@@ -2278,6 +2280,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
           case .success(let list):
             openExtension = (command, list)
             model.extensionTitle = command.manifest.title
+            model.extensionCommand = (command.command.title, command.icon)
             open(.extensionList)
           case .failure(let failure):
             HUD.show("\(command.manifest.title): \(failure.message)", .failed)
