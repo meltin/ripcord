@@ -574,6 +574,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
   public var dot: String? = nil
   /// A snippet's tags, shown at the end of its row.
   public var tags: [String] = []
+  /// Its state in a word, as a Store row's "Installed": a chip apart from the tags, which name.
+  public var status: String? = nil
   /// Its ⌘K actions when they depend on settings, as a repository's apps do; nil works them out
   /// from `action`.
   public var menu: [MenuAction]? = nil

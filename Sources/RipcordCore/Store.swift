@@ -12,6 +12,8 @@ public enum Store {
   /// The repository at main, as one .tar.gz whose entries sit under `extensions-main/`.
   public static let archiveURL = URL(
     string: "https://codeload.github.com/ripcordapp/extensions/tar.gz/refs/heads/main")!
+  /// The chip an official extension's row has in place of an author.
+  public static let official = "Official"
   static let filesURL = "https://raw.githubusercontent.com/ripcordapp/extensions/main/"
   static let sourceURL = "https://github.com/ripcordapp/extensions/tree/main/"
 
@@ -86,6 +88,9 @@ public enum Store {
     private enum Key: String, CodingKey {
       case name, title, description, version, author, path, permissions, commands, icon, app
     }
+
+    /// Ripcord's own, as its author says: shown as "Official" where another's shows its author.
+    public var isOfficial: Bool { author == "Ripcord" }
 
     public var iconURL: URL? { icon.flatMap { URL(string: Store.filesURL + $0) } }
     /// Its folder on GitHub, to read before installing.
@@ -278,7 +283,7 @@ public enum Store {
 /// What the Store does to an extension, by name; a change asks first, then runs `confirmed`.
 public enum StoreAction: Equatable, Hashable, Sendable {
   case details(String)
-  case install(String, confirmed: Bool = false)
+  case install(String)
   case uninstall(String, confirmed: Bool = false)
   case viewSource(String)
 }
@@ -301,9 +306,8 @@ extension Search {
       var row = SearchResult(
         id: "store:\(entry.name)", title: entry.title, subtitle: entry.description, keyword: nil,
         kind: .storeExtension, action: .store(.details(entry.name)), thumbnail: icon(entry.name))
-      row.tags =
-        (installed[entry.name].map { [$0 == entry.version ? "Installed" : "Update"] } ?? [])
-        + (entry.author.isEmpty ? [] : [entry.author])
+      row.status = installed[entry.name].map { $0 == entry.version ? "Installed" : "Update" }
+      row.tags = entry.isOfficial ? [Store.official] : entry.author.isEmpty ? [] : [entry.author]
       row.menu = storeMenu(
         entry, installed: installed[entry.name], primary: "Show Details",
         action: .store(.details(entry.name)))

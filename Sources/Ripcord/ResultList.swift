@@ -214,6 +214,13 @@ private final class ResultCell: NSView {
   private let keyword = TextLine()
   private var keycaps: PassThroughHostingView<KeycapRow>?
   private var tags: [TextLine] = []
+  /// A state, as a Store row's Installed: outlined, where the tags are filled.
+  private let status: TextLine = {
+    let line = TextLine()
+    line.pill = (fill: .clear, radius: nil)
+    line.outline = .systemGreen
+    return line
+  }()
   /// The kind, or a repository's path.
   private let trailing = TextLine()
   /// Raycast's Draft label is green, a color SwiftUI doesn't blend.
@@ -234,7 +241,7 @@ private final class ResultCell: NSView {
     keyword.pill = (fill: Ink.quaternary, radius: 6)
     // Read as the title, once.
     titleAccent.setAccessibilityElement(false)
-    for view in [iconSlot, title, titleAccent, subtitle, keyword, trailing, draft] {
+    for view in [iconSlot, title, titleAccent, subtitle, keyword, status, trailing, draft] {
       addSubview(view)
     }
   }
@@ -300,8 +307,17 @@ private final class ResultCell: NSView {
     }
     for (index, tag) in tags.enumerated() {
       tag.isHidden = index >= result.tags.count
-      tag.show(tag.isHidden ? "" : result.tags[index], size: Metrics.rowTagFontSize)
+      let text = tag.isHidden ? "" : result.tags[index]
+      // The Store's own extensions: white on the near-black a tile's badge has, where another's
+      // author is gray.
+      let official = result.kind == .storeExtension && text == Store.official
+      tag.pill = (fill: official ? Ink.badge : Ink.quaternary, radius: nil)
+      tag.show(
+        text, size: Metrics.rowTagFontSize, weight: official ? .medium : .regular,
+        color: official ? Ink.badgeText : Ink.secondary)
     }
+    status.isHidden = result.status == nil
+    status.show(result.status ?? "", size: Metrics.rowTagFontSize, color: .systemGreen)
 
     pathShown = result.kind == .repository
     trailing.isHidden = !pathShown && (!showsKind || result.kind == .draft)
@@ -316,7 +332,8 @@ private final class ResultCell: NSView {
     title.isHidden = false
     // The title first, as its layoutPriority gave it in SwiftUI; then the pills and the kind; the
     // subtitle and a repository's path last, so they shrink first.
-    lines = ([title, keyword] + tags + [draft] + (pathShown ? [trailing] : [trailing, subtitle]))
+    lines =
+      ([title, keyword, status] + tags + [draft] + (pathShown ? [trailing] : [trailing, subtitle]))
       .filter { !$0.isHidden }
   }
 
@@ -368,7 +385,7 @@ private final class ResultCell: NSView {
     if let keycaps, let keycapsWidth { place(keycaps, x: x, width: keycapsWidth) }
     titleAccent.frame = title.frame
     x = bounds.width - 16
-    for line in (tags + [trailing, draft]).reversed() {
+    for line in ([status] + tags + [trailing, draft]).reversed() {
       guard let width = width(line) else { continue }
       x -= width
       place(line, x: x, width: width)
@@ -476,6 +493,16 @@ private enum Ink {
   static let primary = ink(alpha: 1, dark: 1)
   static let secondary = ink(alpha: 0.4, dark: 0.302)
   static let quaternary = ink(alpha: 0.078, dark: 0.078)
+  /// An Official chip's ground and text: near-black and white in Light, as a tile's badge is;
+  /// turned about in Dark, where near-black would sink into the panel.
+  static let badge = NSColor(name: nil) {
+    $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+      ? NSColor(white: 0.92, alpha: 1) : NSColor(white: 0.12, alpha: 1)
+  }
+  static let badgeText = NSColor(name: nil) {
+    $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+      ? NSColor(white: 0.1, alpha: 1) : NSColor.white
+  }
 
   /// Black in Light, white in Dark, at these opacities, as measured against SwiftUI's rows.
   private static func ink(alpha light: CGFloat, dark: CGFloat) -> NSColor {
@@ -495,6 +522,8 @@ private final class TextLine: NSView {
   private var font = NSFont.systemFont(ofSize: 13)
   /// A nil radius is a capsule.
   var pill: (fill: NSColor, radius: CGFloat?)?
+  /// The pill as a line in this color and no fill: a state, apart from the filled tags.
+  var outline: NSColor?
   private static let pillPadding = NSSize(width: 7, height: 2)
 
   init(vibrant: Bool = true) {
@@ -554,9 +583,16 @@ private final class TextLine: NSView {
     guard bounds.width > 0 else { return }
     var box = bounds
     if let pill {
-      pill.fill.setFill()
       let radius = pill.radius ?? bounds.height / 2
-      NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+      if let outline {
+        outline.setStroke()
+        NSBezierPath(
+          roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius
+        ).stroke()
+      } else {
+        pill.fill.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+      }
       box = bounds.insetBy(dx: Self.pillPadding.width, dy: Self.pillPadding.height)
     }
     text.draw(with: box, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])

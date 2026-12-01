@@ -173,8 +173,9 @@ gets what they allow only through these calls.
 
 ### Permissions
 
-Declared in the manifest and shown when you install or update; an update that asks for more asks
-again.
+Declared in the manifest and shown on the Store's details and the onboarding's cards, before you
+install. Installing and updating from there ask nothing more; `ripcord ext` and the MCP tools,
+asked from outside the panel, still show a question that names them.
 
 | Permission | Means |
 | --- | --- |
@@ -205,8 +206,11 @@ manifest.
   offers it only with the app installed, and everywhere its icon shows, the app's own icon is
   drawn while the app is installed, its icon file being what's left without it.
 - **The Store** is a panel command, as Raycast's is: its list, Return for an extension's details
-  (what it does, its commands, the permissions it declares, its source), Return again to install,
-  update or uninstall it after a question that names those permissions. It fetches the index and
+  (what it does, its commands, the permissions it declares, its source), Return again to install
+  or update it, with no question as Raycast's asks none: the details list what it declares, and
+  nothing in it runs until a command of its is used. Uninstalling asks first. A row says
+  "Installed" or "Update" in a green outline, and "Official" for Ripcord's own (author `Ripcord`)
+  where another's names its author. It fetches the index and
   icons only when it opens, or for the onboarding.
 - **Installing** downloads the repository's archive and unpacks it with `tar` into a fresh
   temporary folder; nothing in it runs. The extension's folder is put in

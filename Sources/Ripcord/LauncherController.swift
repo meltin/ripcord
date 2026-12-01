@@ -3336,24 +3336,20 @@ final class LauncherController: NSObject, NSWindowDelegate {
       }
       hide()
       NSWorkspace.shared.open(url)
-    case .install(let name, let confirmed):
+    case .install(let name):
       guard let entry = storeEntries.first(where: { $0.name == name }) else {
         return NSSound.beep()
       }
       let updating = storeInstalled[name] != nil
-      guard confirmed else {
-        model.menu = nil
-        model.confirmation = Self.installQuestion(
-          title: entry.title, permissions: entry.permissions, updating: updating,
-          action: .store(.install(name, confirmed: true)))
-        return
-      }
+      // No question, as Raycast's Store asks none: the details it's installed from list what it
+      // declares, and nothing in it runs until one of its commands is used.
+      model.menu = nil
       model.confirmation = nil
       HUD.show(updating ? "Updating \(entry.title)…" : "Installing \(entry.title)…")
       Task { [weak self] in
         do {
           try await Self.downloadAndInstall(entry)
-          HUD.show(updating ? "Updated \(entry.title)" : "Installed \(entry.title)")
+          HUD.show(updating ? "Updated \(entry.title)" : "Installed \(entry.title)", .on)
         } catch let failure as Store.Failure {
           HUD.show("\(entry.title): \(failure.message)", .failed)
         } catch {
@@ -3376,7 +3372,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       model.confirmation = nil
       do {
         try ExtensionCommand.uninstall(installed.folder)
-        HUD.show("Uninstalled \(installed.manifest.title)")
+        HUD.show("Uninstalled \(installed.manifest.title)", .on)
       } catch {
         HUD.show("\(installed.manifest.title): \(error.localizedDescription)", .failed)
       }

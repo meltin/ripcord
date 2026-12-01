@@ -354,14 +354,19 @@ private struct EmptyState: View {
 
   var body: some View {
     VStack(spacing: 10) {
-      Glyph("magnifyingglass", pointSize: 34)
-        .foregroundStyle(.tertiary)
-      // Search in Files lists nothing until a word is typed: that's no failed search.
-      Text(
-        mode == .filesContent && query.trimmingCharacters(in: .whitespaces).isEmpty
-          ? "Search in Files" : "No Results"
-      )
-      .font(.system(size: Metrics.emptyTitleFontSize, weight: .semibold))
+      // The Store being fetched isn't an empty one: a spinner, and no "No Results" over it.
+      if mode == .store, storeStatus == .loading {
+        ProgressView().controlSize(.small)
+      } else {
+        Glyph("magnifyingglass", pointSize: 34)
+          .foregroundStyle(.tertiary)
+        // Search in Files lists nothing until a word is typed: that's no failed search.
+        Text(
+          mode == .filesContent && query.trimmingCharacters(in: .whitespaces).isEmpty
+            ? "Search in Files" : "No Results"
+        )
+        .font(.system(size: Metrics.emptyTitleFontSize, weight: .semibold))
+      }
       Text(message)
         .font(.system(size: Metrics.emptyMessageFontSize))
         .foregroundStyle(.secondary)
@@ -1914,7 +1919,10 @@ private struct StoreDetailView: View {
   private var byline: String {
     let entry = detail.entry
     return
-      ([entry.author, entry.version.isEmpty ? "" : "Version \(entry.version)"]
+      ([
+        entry.isOfficial ? "Official" : entry.author,
+        entry.version.isEmpty ? "" : "Version \(entry.version)",
+      ]
       + ["\(entry.commands.count) command\(entry.commands.count == 1 ? "" : "s")"])
       .filter { !$0.isEmpty }.joined(separator: " · ")
   }
