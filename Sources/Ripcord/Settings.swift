@@ -465,9 +465,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     if !isSettingsOpen, welcomeWindow == nil {
       NSApp.setActivationPolicy(.accessory)
       // Switchers such as AltTab note the policy only as apps activate and deactivate; without
-      // this, Ripcord stays listed with no windows after Settings closes. Not under the panel,
-      // which the onboarding's last page opens as it closes: deactivating would hide it.
-      if !(NSApp.keyWindow is NSPanel) { NSApp.deactivate() }
+      // this, Ripcord stays listed with no windows after Settings closes.
+      NSApp.deactivate()
     }
   }
 

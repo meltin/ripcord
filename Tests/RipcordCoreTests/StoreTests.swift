@@ -96,6 +96,15 @@ import Testing
     #expect(entries.map(\.app) == ["company.thebrowser.Browser", nil])
   }
 
+  @Test func offersAnAppsExtensionOnlyWithTheApp() {
+    let entries = [
+      Store.Entry(name: "arc", title: "Arc", path: "extensions/arc", app: "arc.id"),
+      Store.Entry(name: "cra", title: "Cra", path: "extensions/cra", app: "cra.id"),
+      Store.Entry(name: "notes", title: "Notes", path: "extensions/notes"),
+    ]
+    #expect(Store.offered(entries) { $0 == "cra.id" }.map(\.name) == ["cra", "notes"])
+  }
+
   @Test func installsFromTheExtensionsFolder() throws {
     let scratch = try Scratch()
     let root = scratch.url.appending(path: "extensions")

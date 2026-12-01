@@ -168,7 +168,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     settings.onboarding = OnboardingActions(
       offered: { [launcher] in await launcher.offeredExtensions() },
       install: { [launcher] entries in await launcher.install(entries) },
-      openPanel: { [launcher] in if !launcher.isVisible { launcher.toggle() } })
+      openPanel: { [launcher] in if !launcher.isVisible { launcher.toggle() } },
+      isPanelVisible: { [launcher] in launcher.isVisible })
     settings.showWelcomeIfNew(firstLaunch: firstLaunch)
   }
 

@@ -129,6 +129,11 @@ public enum Store {
     }
   }
 
+  /// What the onboarding offers of `entries`: one for an app only with that app installed.
+  public static func offered(_ entries: [Entry], isInstalled: (String) -> Bool) -> [Entry] {
+    entries.filter { $0.app.map(isInstalled) ?? true }
+  }
+
   /// The entries of `data`, an index; one that doesn't read, or has a bad name, is left out.
   public static func entries(from data: Data) throws -> [Entry] {
     struct Index: Decodable {

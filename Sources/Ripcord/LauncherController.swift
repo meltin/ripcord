@@ -3296,9 +3296,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// only with the app installed; or why the Store couldn't be read.
   func offeredExtensions() async -> Result<[(entry: Store.Entry, icon: URL?)], Store.Failure> {
     do {
-      let entries = try await Self.fetchStoreIndex().filter { entry in
-        entry.app.map { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
-          ?? true
+      let entries = Store.offered(try await Self.fetchStoreIndex()) {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
       }
       await Self.fetchStoreIcons(of: entries)
       return .success(entries.map { ($0, storeIcon($0.name)) })

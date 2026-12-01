@@ -9,6 +9,7 @@ struct OnboardingActions {
   var install: ([Store.Entry]) async -> [String]
   /// Shows the panel, as the hotkey does: the last page's button.
   var openPanel: () -> Void = {}
+  var isPanelVisible: () -> Bool = { false }
 }
 
 /// The first launch's four pages, laid out as Raycast's onboarding is: a label, a heading and a
@@ -276,11 +277,12 @@ struct OnboardingView: View {
     celebrating = true
     Task {
       try? await Task.sleep(for: .seconds(1.6))
-      onDone()
       // The window closing takes the panel with it, as the app stops being a regular one: it's
-      // shown again, to end where the hotkey would leave you.
+      // shown again, to end where the hotkey would leave you. Not one dismissed meanwhile.
+      let wasVisible = actions.isPanelVisible()
+      onDone()
       try? await Task.sleep(for: .seconds(0.2))
-      actions.openPanel()
+      if wasVisible { actions.openPanel() }
     }
   }
 
