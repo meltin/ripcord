@@ -1540,8 +1540,8 @@ private struct ExtensionIcon: View {
   let size: CGFloat
 
   var body: some View {
-    if let url, ExtensionIconImage.image(url) != nil {
-      ExtensionIconImage(url: url, size: size)
+    if let url, let icon = ExtensionIconImage(url: url, size: size) {
+      icon
     } else {
       Glyph("square.grid.2x2.fill", pointSize: size * 0.55)
         .foregroundStyle(.white)

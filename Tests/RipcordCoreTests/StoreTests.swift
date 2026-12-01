@@ -105,6 +105,15 @@ import Testing
     #expect(Store.offered(entries) { $0 == "cra.id" }.map(\.name) == ["cra", "notes"])
   }
 
+  @Test func installsOnlyWhatIsntThereAtThatVersion() {
+    let other = Store.Entry(name: "other", title: "Other", version: "2.0.0", path: "other")
+    let new = Store.Entry(name: "new", title: "New", path: "new")
+    // Installed as listed, left; at another version or not at all, installed.
+    #expect(
+      Store.pending([demo, other, new], installed: ["demo": "1.0.0", "other": "1.0.0"])
+        .map(\.name) == ["other", "new"])
+  }
+
   @Test func installsFromTheExtensionsFolder() throws {
     let scratch = try Scratch()
     let root = scratch.url.appending(path: "extensions")
@@ -159,12 +168,19 @@ import Testing
       Search.storeSections(
         for: "", entries: [Store.Entry(name: "o", title: "O", author: "Ripcord", path: "o")],
         installed: ["o": "0.1"], icon: { _ in nil }
-      ).first?.results.first.map { [$0.status ?? ""] + $0.tags } == ["Update", "Official"])
+      ).first?.results.first.map { [$0.status ?? ""] + $0.tags + ["\($0.isOfficial)"] }
+        == ["Update", "Official", "true"])
     #expect(
       Search.storeSections(
         for: "", entries: [Store.Entry(name: "a", title: "A", author: "meltin", path: "a")],
         installed: [:], icon: { _ in nil }
       ).first?.results.first?.tags == ["meltin"])
+    // An author of that name has the word, not the chip.
+    #expect(
+      Search.storeSections(
+        for: "", entries: [Store.Entry(name: "a", title: "A", author: "Official", path: "a")],
+        installed: [:], icon: { _ in nil }
+      ).first?.results.first.map { $0.tags + ["\($0.isOfficial)"] } == ["Official", "false"])
     #expect(rows[0].action == .store(.details("other")))
     // Typed: by title or description.
     #expect(

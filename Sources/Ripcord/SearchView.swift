@@ -471,8 +471,8 @@ struct ResultIcon: View {
     case _ where result.kind == .extensionItem || result.kind == .storeExtension, .openExtension,
       .extensionRun, .store:
       // The extension's own icon, as Raycast draws an extension's on its commands and rows.
-      if let icon = result.thumbnail, ExtensionIconImage.image(icon) != nil {
-        ExtensionIconImage(url: icon, size: 24)
+      if let url = result.thumbnail, let icon = ExtensionIconImage(url: url, size: 24) {
+        icon
       } else {
         tile("square.grid.2x2.fill", .gray)
       }

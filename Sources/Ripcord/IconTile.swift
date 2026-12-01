@@ -150,8 +150,17 @@ extension WindowLayout {
 /// An extension's icon at `size`: its file, or the app it's for, drawn as large as a file's art by
 /// letting the margin every app icon carries spill, as an app's row does.
 struct ExtensionIconImage: View {
-  let url: URL
-  let size: CGFloat
+  private let image: NSImage
+  private let isApp: Bool
+  private let size: CGFloat
+
+  /// nil for a file that doesn't read, read here once: the caller draws its own tile then.
+  init?(url: URL, size: CGFloat) {
+    guard let image = Self.image(url) else { return nil }
+    self.image = image
+    isApp = url.pathExtension == "app"
+    self.size = size
+  }
 
   static func image(_ url: URL) -> NSImage? {
     url.pathExtension == "app"
@@ -159,8 +168,7 @@ struct ExtensionIconImage: View {
   }
 
   var body: some View {
-    let isApp = url.pathExtension == "app"
-    Image(nsImage: Self.image(url) ?? NSImage()).resizable()
+    Image(nsImage: image).resizable()
       .frame(width: isApp ? size * 1.25 : size, height: isApp ? size * 1.25 : size)
       .padding(isApp ? -size * 0.125 : 0)
   }

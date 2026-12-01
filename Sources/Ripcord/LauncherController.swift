@@ -417,6 +417,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// The Store's index, read each time it opens, and the versions installed, by name.
   private var storeEntries: [Store.Entry] = []
   private var storeInstalled: [String: String] = [:]
+  /// The extensions the Store is installing now, by name.
+  private var installing: Set<String> = []
   /// What was typed in the Store's list, put back on leaving an extension's details.
   private var storeQuery = ""
   /// The Store's icons, fetched with its index, as panel rows draw only files.
@@ -1475,7 +1477,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       command.settingsKey == key, let name = action.action
     else { return NSSound.beep() }
     // One at a time: a second Return before the answer would run it twice.
-    guard !isRunningExtensionAction else { return }
+    guard !isRunningExtensionAction else { return NSSound.beep() }
     if let question = action.confirm, !confirmed {
       model.confirmation = Confirmation(
         icon: .file(command.icon), title: question, message: "", confirmTitle: action.title,
@@ -1502,7 +1504,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
             let list = (model.query, model.selected?.id)
             return show(form, of: command, from: list)
           }
-          openExtension = (command, answer.list)
+          // Without one, the list couldn't be read again: what's shown stays.
+          if let list = answer.list { openExtension = (command, list) }
           if model.mode == .extensionList { refreshRows(selecting: model.selected?.id) }
         case .failure(let failure):
           HUD.show("\(command.manifest.title): \(failure.message)", .failed)
@@ -1536,16 +1539,23 @@ final class LauncherController: NSObject, NSWindowDelegate {
   private func show(
     _ form: ExtensionForm, of command: ExtensionCommand, from list: (query: String, row: String?)?
   ) {
+    // Its own hotkey closes its form, as open(_:) has it; another form command's takes its place.
+    let isSameCommand = openForm?.command.settingsKey == command.settingsKey
     openForm = (command, list)
     model.extensionForm = form
     model.extensionFormValues = form.values
     model.extensionFormErrors = [:]
-    model.extensionFormFocusRequest = nil
+    // A form taking another's place isn't drawn anew, so its first field is asked for the keys.
+    model.extensionFormFocusRequest =
+      panel.isVisible && model.mode == .extensionForm && !isSameCommand
+      ? form.fields.first { ["text", "textarea"].contains($0.type) }?.name : nil
     // The list's too, which a submit may answer.
     model.extensionTitle = command.manifest.title
     model.extensionCommand = (command.command.title, command.icon)
-    guard list != nil else { return open(.extensionForm) }
+    guard list != nil else { return open(.extensionForm, toggles: isSameCommand) }
     model.mode = .extensionForm
+    // Hidden meanwhile, the form is what the hotkey brings back, not the list it was left on.
+    leftOpen?.mode = .extensionForm
     update("")
   }
 
@@ -1558,7 +1568,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       return NSSound.beep()
     }
     // One at a time: a second ⌘Return before the answer would submit it twice.
-    guard !isRunningExtensionAction else { return }
+    guard !isRunningExtensionAction else { return NSSound.beep() }
     isRunningExtensionAction = true
     let values = model.extensionFormValues
     let preferences = extensionPreferences[command.manifest.name] ?? [:]
@@ -1583,7 +1593,13 @@ final class LauncherController: NSObject, NSWindowDelegate {
         case .failure(let failure): return HUD.show("\(title): \(failure.message)", .failed)
         }
         switch answer {
-        case .errors: break
+        case .errors(let errors):
+          // One for no field that's drawn has nowhere under the form to show.
+          if !errors.keys.contains(where: { form.values[$0] != nil }),
+            let first = errors.min(by: { $0.key < $1.key })
+          {
+            HUD.show("\(title): \(first.value)", .failed)
+          }
         case .list(_, let hud), .done(let hud): if let hud { HUD.show(hud, .on) }
         }
         // A form left meanwhile, or another's in its place, isn't this answer's to change.
@@ -1596,21 +1612,32 @@ final class LauncherController: NSObject, NSWindowDelegate {
           model.extensionFormFocusRequest =
             form.fields.filter { ["text", "textarea"].contains($0.type) }.compactMap(\.name)
             .first { errors[$0] != nil }
+          return
         case .list(let shown, _):
           openExtension = (command, shown)
           model.mode = .extensionList
           update(list?.query ?? "")
-        case .done:
-          guard let list else { return hide() }
-          switch fresh {
-          case .success(let shown)?: openExtension = (command, shown)
-          case .failure(let failure)?: HUD.show("\(title): \(failure.message)", .failed)
-          case nil: break
+        case .done(let hud):
+          if let list {
+            switch fresh {
+            case .success(let shown)?: openExtension = (command, shown)
+            // Not over the submit's own line: the list stays as it was either way.
+            case .failure(let failure)? where hud == nil:
+              HUD.show("\(title): \(failure.message)", .failed)
+            default: break
+            }
+            model.mode = .extensionList
+            update(list.query)
+            refreshRows(selecting: list.row)
+          } else {
+            hide()
           }
-          model.mode = .extensionList
-          update(list.query)
-          refreshRows(selecting: list.row)
         }
+        // Submitted: left filled in, a hotkey bringing the form back could submit it again.
+        model.extensionForm = nil
+        model.extensionFormValues = [:]
+        // Hidden meanwhile, the list is what the hotkey brings back, not the form.
+        leftOpen?.mode = model.mode
       }
     }
   }
@@ -3290,7 +3317,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
   }
 
   /// Opens a command's own list, from its row or its hotkey.
-  private func open(_ mode: LauncherMode) {
+  private func open(_ mode: LauncherMode, toggles: Bool = true) {
     // Another command's list in its place cancels a pick.
     if mode != .pick { finishPick(nil) }
     // A form left for another command's list keeps what was typed.
@@ -3299,7 +3326,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // A command's hotkey would change the list under Set Alias…'s card.
     closeEditor(backToMenu: false)
     // Its hotkey closes its own list, as the launcher hotkey closes the panel.
-    if panel.isVisible, model.mode == mode { return hide() }
+    if toggles, panel.isVisible, model.mode == mode { return hide() }
     closesOnCancel = !panel.isVisible
     guard panel.isVisible else { return show(mode) }
     model.mode = mode
@@ -3393,30 +3420,44 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// Installs `entries`, as the onboarding's Extensions page asks once its checks are set;
   /// answers the titles that couldn't be.
   func install(_ entries: [Store.Entry]) async -> [String] {
-    var failed: [String] = []
     refreshInstalled()
-    // Not again what's there at that version: a second Continue mustn't trash what the first put in.
-    for entry in entries where storeInstalled[entry.name] != entry.version {
-      do {
-        try await Self.downloadAndInstall(entry)
-      } catch {
-        failed.append(entry.title)
-      }
+    let pending = Store.pending(entries, installed: storeInstalled)
+    guard !pending.isEmpty else { return [] }
+    let failed: [String]
+    do {
+      // One download for them all.
+      let archive = try await Self.downloadArchive()
+      defer { try? FileManager.default.removeItem(at: archive) }
+      // Unpacked by tar, off the main thread.
+      failed = await Task.detached {
+        pending.filter {
+          (try? Store.install($0, archive: archive, into: ExtensionCommand.root())) == nil
+        }.map(\.title)
+      }.value
+    } catch {
+      failed = pending.map(\.title)
     }
     refreshInstalled()
     rescanScripts()
     return failed
   }
 
-  /// Downloads the extensions repository and installs `entry` from it, off the main thread.
-  private static func downloadAndInstall(_ entry: Store.Entry) async throws {
+  /// Downloads the extensions repository's archive to a temporary file, the caller's to remove.
+  private static func downloadArchive() async throws -> URL {
     let request = URLRequest(
       url: Store.archiveURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
     let (archive, response) = try await URLSession.shared.download(for: request)
-    defer { try? FileManager.default.removeItem(at: archive) }
     guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+      try? FileManager.default.removeItem(at: archive)
       throw Store.Failure.notInArchive
     }
+    return archive
+  }
+
+  /// Downloads the extensions repository and installs `entry` from it, off the main thread.
+  private static func downloadAndInstall(_ entry: Store.Entry) async throws {
+    let archive = try await downloadArchive()
+    defer { try? FileManager.default.removeItem(at: archive) }
     // Unpacked by tar, off the main thread.
     try await Task.detached {
       _ = try Store.install(entry, archive: archive, into: ExtensionCommand.root())
@@ -3467,6 +3508,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
       guard let entry = storeEntries.first(where: { $0.name == name }) else {
         return NSSound.beep()
       }
+      // One at a time: a second Return during the download would trash the copy just installed.
+      guard installing.insert(name).inserted else { return NSSound.beep() }
       let updating = storeInstalled[name] != nil
       // No question, as Raycast's Store asks none: the details it's installed from list what it
       // declares, and nothing in it runs until one of its commands is used.
@@ -3482,6 +3525,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
         } catch {
           HUD.show("\(entry.title): \(error.localizedDescription)", .failed)
         }
+        self?.installing.remove(name)
         self?.storeChanged(name)
       }
     case .uninstall(let name, let confirmed):
