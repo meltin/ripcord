@@ -51,7 +51,8 @@ struct SearchView: View {
               ? model.pickPlaceholder ?? model.mode.placeholder
               : model.mode == .extensionList
                 ? model.extensionTitle.map { "Search \($0)…" } ?? model.mode.placeholder
-                : model.mode.placeholder,
+                : model.mode == .arcHistory
+                  ? "Search \(model.historyBrowser.name) History…" : model.mode.placeholder,
             sidewaysArrows: model.mode == .emoji || model.mode == .datePicker,
             shiftArrows: model.mode == .datePicker,
             takesTab: model.argumentScript != nil,
@@ -131,7 +132,7 @@ struct SearchView: View {
       } else if model.mode == .datePicker {
         DateGrid(dates: model.dates, onCommand: onCommand)
       } else if model.sections.isEmpty {
-        EmptyState(query: model.query, mode: model.mode)
+        EmptyState(query: model.query, mode: model.mode, browser: model.historyBrowser.name)
       } else if model.mode == .emoji {
         EmojiGrid(model: model, onCommand: onCommand)
       } else if model.mode == .httpStatusCodes, model.httpStatusPicture != .none {
@@ -269,6 +270,8 @@ struct SearchView: View {
 private struct EmptyState: View {
   let query: String
   let mode: LauncherMode
+  /// The browser Search History reads.
+  let browser: String
 
   private var message: String {
     switch mode {
@@ -309,9 +312,9 @@ private struct EmptyState: View {
     case .runningApps:
       "No running app matches “\(query)”."
     case .arcHistory where query.trimmingCharacters(in: .whitespaces).isEmpty:
-      "Pages you visit in Arc show up here."
+      "Pages you visit in \(browser) show up here."
     case .arcHistory:
-      "No page in Arc's history matches “\(query)”."
+      "No page in \(browser)'s history matches “\(query)”."
     case .files where query.trimmingCharacters(in: .whitespaces).isEmpty:
       "Files you open show up here."
     case .files:

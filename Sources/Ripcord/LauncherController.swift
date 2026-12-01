@@ -184,6 +184,8 @@ final class LauncherModel {
   var pickPlaceholder: String?
   /// The open extension's title, for the search field's "Search …".
   var extensionTitle: String?
+  /// The browser whose history Search History lists.
+  var historyBrowser = ArcBrowser.arc
   /// Pick Date's calendar: the days picked and the month shown.
   var dates = DateSelection()
   var query = ""
@@ -261,7 +263,8 @@ final class LauncherModel {
     switch selected?.action {
     case .runScript(let path)?: scriptArguments[path]?.isEmpty == false ? path : nil
     case .cleanShot(let command)?: command.arguments == nil ? nil : command.settingsKey
-    case .arc(let command)?: command.arguments == nil ? nil : command.settingsKey
+    case .arc(let command, let browser)?:
+      command.arguments == nil ? nil : command.settingsKey(in: browser)
     case .run(let command)?: scriptArguments[command.settingsKey] != nil ? command.settingsKey : nil
     default: nil
     }
@@ -876,10 +879,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
     if model.mode == .httpStatusCodes { return Search.httpStatusSections(for: query) }
     if model.mode == .arcHistory {
-      let arc =
-        NSWorkspace.shared.urlForApplication(withBundleIdentifier: ArcCommand.bundleID)
-        ?? URL(fileURLWithPath: "/Applications/Arc.app")
-      return Search.arcHistorySections(for: query, entries: arcHistory, arc: arc)
+      let browser = model.historyBrowser
+      let app =
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.bundleID)
+        ?? URL(fileURLWithPath: "/Applications/\(browser.name).app")
+      return Search.arcHistorySections(
+        for: query, entries: arcHistory, app: app, name: browser.name)
     }
     if model.mode == .files || model.mode == .filesContent {
       let mode = model.mode
@@ -1202,9 +1207,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
         model.scriptArguments[command.settingsKey] = arguments
       }
     }
-    for command in ArcCommand.allCases {
-      if let arguments = command.arguments {
-        model.scriptArguments[command.settingsKey] = arguments
+    for browser in ArcBrowser.allCases {
+      for command in ArcCommand.allCases {
+        if let arguments = command.arguments {
+          model.scriptArguments[command.settingsKey(in: browser)] = arguments
+        }
       }
     }
   }
@@ -2067,20 +2074,21 @@ final class LauncherController: NSObject, NSWindowDelegate {
       if !(command.url(argument: chosen).map(NSWorkspace.shared.open) ?? false) { NSSound.beep() }
       return
     }
-    // Arc with its Space or URL field, read before hide() clears it.
-    if action == .arc(.searchHistory) {
+    // Arc or Cra with its Space or URL field, read before hide() clears it.
+    if case .arc(.searchHistory, let browser) = action {
       do {
-        arcHistory = try ArcHistory.recent()
+        arcHistory = try ArcHistory.recent(from: browser.historyFile)
       } catch {
-        return onError("Couldn't read Arc's history: \(error.localizedDescription)")
+        return onError("Couldn't read \(browser.name)'s history: \(error.localizedDescription)")
       }
+      model.historyBrowser = browser
       return open(.arcHistory)
     }
-    if case .arc(let command) = action {
-      let typed = model.argumentValues[command.settingsKey]?.first ?? ""
+    if case .arc(let command, let browser) = action {
+      let typed = model.argumentValues[command.settingsKey(in: browser)]?.first ?? ""
       if panel.isVisible { hide() }
       if let message = ArcWindows.run(
-        command, argument: typed, report: { [weak self] in self?.onError($0) })
+        command, in: browser, argument: typed, report: { [weak self] in self?.onError($0) })
       {
         onError(message)
       }
