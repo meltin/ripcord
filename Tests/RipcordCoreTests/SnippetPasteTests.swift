@@ -65,7 +65,7 @@ final class FakePasteboard: SnippetPasteboard {
 
   var text: String? { contents.text }
   var string: String? { contents.text }
-  var isConcealed: Bool { contents.concealed }
+  func isConcealed(in saved: Contents) -> Bool { saved.concealed }
   func snapshot() -> Contents { contents }
   func string(in saved: Contents) -> String? { saved.text }
 
@@ -352,13 +352,48 @@ struct SnippetPasteTests {
     #expect(harness.board.text == "A!")
   }
 
-  @Test func aWriteThatFailsBeepsAndPastesNothing() {
+  @Test func aWriteThatFailsBeepsPastesNothingAndPutsBackWhatWasCopied() {
     let board = FakePasteboard()
     board.writeFails = true
     let harness = PasteHarness(board)
     harness.paste("snippet")
+    // The failed write cleared the pasteboard; A is back at once, not left empty.
+    #expect(board.contents == .init(text: "A") && board.restores == 1)
     harness.clock.advance(by: 5)
-    #expect(harness.beeps == 1 && harness.presses.isEmpty && board.restores == 0)
+    #expect(harness.beeps == 1 && harness.presses.isEmpty && board.restores == 1)
+  }
+
+  @Test func aWriteThatFailsDuringAnEarlierPastesWaitPutsBackTheFirstCopy() {
+    let board = FakePasteboard()
+    let harness = PasteHarness(board)
+    harness.paste("one")
+    harness.clock.advance(to: 0.5)
+    board.writeFails = true
+    harness.paste("two")
+    #expect(board.contents == .init(text: "A"))
+    harness.clock.advance(to: 10)
+    // The first paste's put-back sees the second one's and leaves A alone.
+    #expect(board.contents == .init(text: "A") && board.restores == 1 && harness.beeps == 1)
+  }
+
+  @Test func aPasswordKeptForTheNextPasteStaysConcealed() {
+    let harness = PasteHarness(FakePasteboard("secret", concealed: true))
+    harness.paste("hello")
+    #expect(harness.board.contents == .init(text: "hello", transient: true))
+    harness.clock.advance(to: 0.5)
+    harness.paste("{clipboard}")
+    // Read from what was saved, not the first snippet on the pasteboard.
+    #expect(harness.board.contents == .init(text: "secret", transient: true, concealed: true))
+  }
+
+  @Test func aKeptCopyWithNoTextFillsInNothingRatherThanTheEarlierSnippet() {
+    let harness = PasteHarness(FakePasteboard(nil))
+    harness.paste("Hello")
+    harness.clock.advance(to: 0.5)
+    harness.paste("[{clipboard}]")
+    #expect(harness.board.text == "[]")
+    harness.clock.advance(to: 10)
+    #expect(harness.board.contents == .init(text: nil))
   }
 
   // MARK: Injection Delay

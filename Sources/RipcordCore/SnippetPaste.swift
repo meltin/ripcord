@@ -44,11 +44,11 @@ public protocol SnippetPasteboard: AnyObject {
   var changeCount: Int { get }
   /// The text copied now.
   var string: String? { get }
-  /// Whether what's copied now is a password manager's.
-  var isConcealed: Bool { get }
   func snapshot() -> Saved
   /// The text in what was saved, if any.
   func string(in saved: Saved) -> String?
+  /// Whether what was saved is a password manager's copy.
+  func isConcealed(in saved: Saved) -> Bool
   /// Writes `text` without recording it, marked as a paste that's undone right after.
   func writeTransient(_ text: String, concealed: Bool) -> Bool
   /// Puts back what was saved, again without recording it.
@@ -92,19 +92,30 @@ public final class SnippetPaster<Board: SnippetPasteboard> {
     restoringAfter restoreDelay: TimeInterval = 0.5
   ) {
     let saved: Board.Saved
+    let reused: Bool
     if let pendingRestore, pendingRestore.written == board.changeCount {
       saved = pendingRestore.saved
+      reused = true
     } else {
       // A copy the history's poll hasn't seen yet, since the last paste (#286) or just before the
       // first: recorded before this write moves the history past it. It's kept and put back too.
+      // shortcut: this runs the history's whole poll on the main thread before the paste, an
+      // image's read and save included; record after the paste if that ever delays expansion.
       board.recordUnseenCopy()
       saved = board.snapshot()
+      reused = false
     }
-    // Read before writing, which replaces what {clipboard} stands for.
-    let copied = board.string(in: saved) ?? board.string ?? ""
+    // Read before writing, which replaces what {clipboard} stands for. A kept copy with no text
+    // (an image) fills in nothing: the pasteboard holds the earlier snippet then.
+    let copied = board.string(in: saved) ?? (reused ? "" : board.string ?? "")
     let expansion = Snippet.expand(text, values: Snippet.values(at: .now), clipboard: copied)
-    let concealed = board.isConcealed && text.contains("{clipboard}")
+    // From what was copied, not the earlier snippet on the pasteboard, so a password pasted into
+    // the next one keeps its marker for other clipboard managers.
+    let concealed = board.isConcealed(in: saved) && text.contains("{clipboard}")
     guard board.writeTransient(expansion.text + trailing, concealed: concealed) else {
+      // The write cleared the pasteboard: put back what was copied.
+      pendingRestore = nil
+      board.restore(saved)
       return fail()
     }
     let written = board.changeCount

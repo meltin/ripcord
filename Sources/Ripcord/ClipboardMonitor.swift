@@ -310,6 +310,9 @@ extension ClipboardMonitor: SnippetPasteboard {
   func string(in saved: [NSPasteboardItem]) -> String? {
     saved.lazy.compactMap { $0.string(forType: .string) }.first
   }
+  func isConcealed(in saved: [NSPasteboardItem]) -> Bool {
+    saved.contains { $0.types.contains(.init("org.nspasteboard.ConcealedType")) }
+  }
   func writeTransient(_ text: String, concealed: Bool) -> Bool {
     write(text, transient: true, concealed: concealed)
   }
