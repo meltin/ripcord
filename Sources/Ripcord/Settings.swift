@@ -304,9 +304,15 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
   private var isSettingsOpen = false
   private static let welcomeShownKey = "welcomeShown"
 
-  /// The guide on a first launch (no config file before it), once; closing it counts as seen.
+  /// What the onboarding's Extensions page fetches and installs, set by the app.
+  var onboarding = OnboardingActions(offered: { .success([]) }, install: { _ in [] })
+
+  /// The onboarding on a first launch (no config file before it), once; closing it counts as
+  /// seen. `-showOnboarding YES` on the command line shows it again, to work on it.
   func showWelcomeIfNew(firstLaunch: Bool) {
-    guard firstLaunch, !UserDefaults.standard.bool(forKey: Self.welcomeShownKey) else { return }
+    let asked = UserDefaults.standard.bool(forKey: "showOnboarding")
+    guard asked || (firstLaunch && !UserDefaults.standard.bool(forKey: Self.welcomeShownKey))
+    else { return }
     model.load()
     let window = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 640, height: 640),
@@ -315,9 +321,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     window.titleVisibility = .hidden
     window.isReleasedWhenClosed = false
     let content = NSHostingView(
-      rootView: WelcomeView(model: model) { [weak window] in window?.performClose(nil) })
+      rootView: OnboardingView(model: model, actions: onboarding) { [weak window] in
+        window?.performClose(nil)
+      })
     window.contentView = content
-    window.setContentSize(content.fittingSize)
+    window.setContentSize(OnboardingView.size)
     window.delegate = self
     window.center()
     welcomeWindow = window
@@ -2259,7 +2267,7 @@ private struct Checkbox: View {
 }
 
 /// Click to record: the next key press with a modifier becomes the hotkey.
-private struct HotkeyRecorder: View {
+struct HotkeyRecorder: View {
   let target: HotkeyTarget
   @Bindable var model: SettingsModel
   var clearable = true
@@ -2927,7 +2935,7 @@ private struct PermissionsCard: View {
   }
 }
 
-private struct PermissionRow: View {
+struct PermissionRow: View {
   let permission: Permission
   let status: Permission.Status?
   let onChange: () async -> Void
@@ -2989,62 +2997,6 @@ private struct PermissionRow: View {
     .font(.system(size: Metrics.permissionStateFontSize))
     .foregroundStyle(color)
     .padding(.trailing, 4)
-  }
-}
-
-/// The first launch's guide: the hotkey, Launch at Login and the permissions, on one page.
-struct WelcomeView: View {
-  @Bindable var model: SettingsModel
-  let onDone: () -> Void
-
-  var body: some View {
-    // Sized to fit, no scrolling: the window takes this view's height.
-    VStack(alignment: .leading, spacing: 16) {
-      LoadErrorBanner(model: model)
-      HStack(spacing: 14) {
-        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56)
-        VStack(alignment: .leading, spacing: 3) {
-          Text("Welcome to Ripcord").font(
-            .system(size: Metrics.welcomeTitleFontSize, weight: .semibold))
-          Text(
-            "Open apps, search, paste from your clipboard history and snippets, and move windows, from one hotkey."
-          )
-          .font(.system(size: Metrics.welcomeBodyFontSize))
-          .foregroundStyle(.secondary)
-        }
-      }
-      Card {
-        SettingRow(
-          title: "Ripcord Hotkey",
-          description: "Shows the panel from any app. Free ⌘Space in System Settings to use it."
-        ) {
-          HotkeyRecorder(target: .launcher, model: model, clearable: false)
-        }
-        Divider()
-        SettingRow(title: "Launch at Login", description: "Start Ripcord when you log in.") {
-          Toggle("Launch at Login", isOn: $model.config.launchAtLogin)
-            .toggleStyle(.switch)
-            .labelsHidden()
-        }
-      }
-      Text("Permissions").font(.system(size: Metrics.welcomeHeadingFontSize, weight: .semibold))
-      PermissionsCard(showsReset: false)
-      HStack {
-        Text("Everything here is in Settings (⌘,) later.")
-          .font(.system(size: Metrics.welcomeFootnoteFontSize))
-          .foregroundStyle(.secondary)
-        Spacer()
-        Button("Get Started", action: onDone)
-          .buttonStyle(.borderedProminent)
-          .keyboardShortcut(.defaultAction)
-      }
-    }
-    .padding(.horizontal, 28)
-    .padding(.top, 36)
-    .padding(.bottom, 24)
-    .frame(width: 660)
-    .fixedSize(horizontal: false, vertical: true)
-    .onChange(of: model.config) { model.saveIfChanged() }
   }
 }
 

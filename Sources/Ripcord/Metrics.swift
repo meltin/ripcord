@@ -151,14 +151,17 @@ enum Metrics {
   static let permissionStateFontSize: CGFloat = 12
   /// An app picker's list and search.
   static let appPickerFontSize: CGFloat = 13
-  /// The first-run window's title.
-  static let welcomeTitleFontSize: CGFloat = 20
-  /// The first-run window's text.
-  static let welcomeBodyFontSize: CGFloat = 13
-  /// A heading in the first-run window.
-  static let welcomeHeadingFontSize: CGFloat = 13
-  /// The first-run window's closing line.
-  static let welcomeFootnoteFontSize: CGFloat = 12
+  /// A page's heading in the onboarding window, as large as Raycast's onboarding sets its own.
+  static let onboardingTitleFontSize: CGFloat = 30
+  /// The line under a page's heading, and a card's title.
+  static let onboardingBodyFontSize: CGFloat = 14
+  /// A page's label, a card's line and the bar's notes.
+  static let onboardingNoteFontSize: CGFloat = 12
+  /// An extension's card on the onboarding's Extensions page: its title, two lines on what it
+  /// does and three for what it declares.
+  static let onboardingCardHeight: CGFloat = 138
+  /// The glyph on a key of the hotkey, drawn large on the last page.
+  static let onboardingKeyFontSize: CGFloat = 24
   /// A note's title in the Notes window's bar.
   static let notesTitleFontSize: CGFloat = 13
   /// A note's problem line, as when it can't be saved.
