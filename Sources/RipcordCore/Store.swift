@@ -158,7 +158,9 @@ public enum Store {
     }
   ) throws -> URL {
     let files = FileManager.default
-    guard isValidName(entry.name), entry.path == entry.name else { throw Failure.badName }
+    // At the repository's top, or in its extensions folder, as Raycast's repository keeps them.
+    guard isValidName(entry.name), [entry.name, "extensions/\(entry.name)"].contains(entry.path)
+    else { throw Failure.badName }
     let work = files.temporaryDirectory.appending(path: "ripcord-store-\(UUID().uuidString)")
     try files.createDirectory(at: work, withIntermediateDirectories: true)
     defer { try? files.removeItem(at: work) }

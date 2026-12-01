@@ -185,7 +185,8 @@ manifest.
 
 ## Distribution
 
-- First-party extensions live in `ripcordapp/extensions`, one folder each, reviewed before merge.
+- First-party extensions live in `ripcordapp/extensions`, one folder each under `extensions/`, as
+  Raycast's repository keeps them, reviewed before merge.
   Its `index.json` (`"format": 1`), written from the manifests by a script that CI checks, is what
   the Store lists: each extension's name, title, description, version, author, permissions,
   commands and icon.
