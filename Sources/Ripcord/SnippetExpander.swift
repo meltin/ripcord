@@ -18,14 +18,13 @@ final class SnippetExpander {
 
   private var settings = SnippetExpansion()
   private var snippets: [Snippet] = []
-  private var matcher = KeywordMatcher()
   private var monitors: [Any] = []
   private var appObserver: NSObjectProtocol?
   private var windowObservers: [NSObjectProtocol] = []
   /// macOS's text replacement shortcuts, read again whenever another app comes forward.
   private var systemShortcuts: Set<String> = []
-  /// A match waiting out Injection Delay; any key or click cancels it.
-  private var pending: Task<Void, Never>?
+  /// What's typed, and a match waiting out Injection Delay; any key or click cancels it.
+  private let trigger = KeywordTrigger()
   /// Marks the Backspaces it sends, so the monitor doesn't take them for typing.
   private static let marker: Int64 = 0x5269_7063
 
@@ -92,9 +91,7 @@ final class SnippetExpander {
 
   /// Forgets what was typed, and a match still waiting, as when the caret moves.
   private func cancel() {
-    pending?.cancel()
-    pending = nil
-    matcher.reset()
+    trigger.reset()
   }
 
   /// Keys in Ripcord's panel and Notes; Settings and the like are left alone.
@@ -109,51 +106,30 @@ final class SnippetExpander {
 
   private func handle(_ event: NSEvent, inRipcord: Bool) {
     if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == Self.marker { return }
-    // Typed during Injection Delay: the keyword was part of something longer.
-    pending?.cancel()
-    pending = nil
     let app =
       inRipcord
       ? Bundle.main.bundleIdentifier : NSWorkspace.shared.frontmostApplication?.bundleIdentifier
     // Shortcuts, other apps' settings and kana input all leave the caret's text unknown.
     guard event.modifierFlags.isDisjoint(with: [.command, .control]), !IsSecureEventInputEnabled(),
       Self.isTypingASCII, let app, !settings.disabledApps.contains(app)
-    else { return matcher.reset() }
-    if event.keyCode == UInt16(kVK_Delete) { return matcher.deleteBackward() }
+    else { return trigger.reset() }
+    if event.keyCode == UInt16(kVK_Delete) { return trigger.deleteBackward() }
     guard let characters = event.characters, !characters.isEmpty,
       // Arrows, Home, Escape and the like move the caret or leave the text.
       !characters.unicodeScalars.contains(where: { (0xF700...0xF8FF).contains($0.value) }),
       event.keyCode != UInt16(kVK_Escape), event.keyCode != UInt16(kVK_ForwardDelete)
-    else { return matcher.reset() }
+    else { return trigger.reset() }
     let keywords = settings.keywords(
       snippets.compactMap(\.keyword), systemShortcuts: systemShortcuts)
-    for character in characters {
-      let before = matcher
-      guard
-        let match = matcher.type(
-          character, keywords: keywords, mode: settings.mode,
-          withinWords: settings.expandsWithinWords),
-        let snippet = snippets.first(where: { $0.keyword == match.keyword })
-      else { continue }
-      // Only as a keyword is typed: in the After Delimiter modes the delimiter already said the
-      // word ended, and the next word's first key would cancel it.
-      let delay = settings.mode == .immediately ? settings.injectionDelay.seconds : 0
-      guard delay > 0 else { return expand(snippet, taking: match) }
-      // Kept as typed until it expands, so typing on into a longer word or keyword still sees it.
-      matcher = before
-      matcher.keep(character)
-      let window = inRipcord ? event.window : nil
-      pending = Task { [weak self] in
-        try? await Task.sleep(for: .seconds(delay))
-        guard !Task.isCancelled, let self else { return }
-        pending = nil
-        // Still where the keyword was typed: focus can move without a key or click.
-        guard isStillTyping(in: app, window: window) else { return matcher.reset() }
-        matcher.reset()
+    let window = inRipcord ? event.window : nil
+    trigger.type(
+      characters, keywords: keywords, settings: settings,
+      isStillTyping: { [weak self] in self?.isStillTyping(in: app, window: window) ?? false },
+      expand: { [weak self] match in
+        guard let self, let snippet = snippets.first(where: { $0.keyword == match.keyword })
+        else { return }
         expand(snippet, taking: match)
-      }
-      return
-    }
+      })
   }
 
   /// Takes the keyword back with Backspaces, then pastes the snippet in its place.

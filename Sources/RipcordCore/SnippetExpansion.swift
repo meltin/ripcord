@@ -81,6 +81,10 @@ public struct SnippetExpansion: Codable, Equatable, Sendable {
   /// Delete Snippet asks first, as Raycast's "Show Warning Before Deleting Snippets"; on by default.
   public var showDeleteWarning: Bool
   public var injectionDelay: InjectionDelay
+  /// Seconds a typed keyword waits before it expands. Injection Delay counts only as a keyword is
+  /// typed: in the After Delimiter modes the delimiter already said the word ended, and the next
+  /// word's first key would cancel it.
+  public var expansionDelay: Double { mode == .immediately ? injectionDelay.seconds : 0 }
   public var responseTime: ResponseTime
   /// A sound after each automatic expansion; off by default.
   public var completionSound: Bool
@@ -220,5 +224,61 @@ public struct KeywordMatcher: Sendable {
       return withinWords || before.map { !$0.isLetter && !$0.isNumber } ?? true
     }
     .max { $0.count < $1.count }
+  }
+}
+
+/// Typed keys turned into the keywords they complete, expanded at once or after Injection Delay.
+/// Every key calls off a match still waiting.
+@MainActor
+public final class KeywordTrigger {
+  private var matcher = KeywordMatcher()
+  /// A match waiting out Injection Delay.
+  private let pending: DelayedAction
+
+  public init(schedule: @escaping Schedule = scheduleOnMain) {
+    pending = DelayedAction(schedule: schedule)
+  }
+
+  /// Forgets what was typed, and a match still waiting, as when the caret moves.
+  public func reset() {
+    pending.cancel()
+    matcher.reset()
+  }
+
+  public func deleteBackward() {
+    pending.cancel()
+    matcher.deleteBackward()
+  }
+
+  /// Takes typed `characters`. A keyword they complete goes to `expand` now, or after
+  /// `settings`' Injection Delay if `isStillTyping` then; characters after it are dropped.
+  public func type(
+    _ characters: String, keywords: [String], settings: SnippetExpansion,
+    isStillTyping: @escaping @MainActor () -> Bool,
+    expand: @escaping @MainActor (KeywordMatcher.Match) -> Void
+  ) {
+    // Typed during Injection Delay: the keyword was part of something longer.
+    pending.cancel()
+    for character in characters {
+      let before = matcher
+      guard
+        let match = matcher.type(
+          character, keywords: keywords, mode: settings.mode,
+          withinWords: settings.expandsWithinWords)
+      else { continue }
+      let delay = settings.expansionDelay
+      guard delay > 0 else { return expand(match) }
+      // Kept as typed until it expands, so typing on into a longer word or keyword still sees it.
+      matcher = before
+      matcher.keep(character)
+      pending.run(after: delay) { [weak self] in
+        guard let self else { return }
+        // Still where the keyword was typed: focus can move without a key or click.
+        guard isStillTyping() else { return matcher.reset() }
+        matcher.reset()
+        expand(match)
+      }
+      return
+    }
   }
 }

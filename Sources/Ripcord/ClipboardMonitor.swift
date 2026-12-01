@@ -11,10 +11,10 @@ final class ClipboardMonitor {
   /// Off while Clipboard History is switched off on the Shortcuts page; what's copied meanwhile
   /// is never recorded.
   var isEnabled = true {
-    didSet { if isEnabled != oldValue { changeCount = pasteboard.changeCount } }
+    didSet { if isEnabled != oldValue { seenChangeCount = pasteboard.changeCount } }
   }
   private let pasteboard: NSPasteboard
-  private var changeCount: Int
+  private var seenChangeCount: Int
   private var timer: Timer?
 
   init(directory: URL, pasteboard: NSPasteboard = .general) {
@@ -24,7 +24,7 @@ final class ClipboardMonitor {
     history.settings = ClipboardSettings(keepFor: .unlimited, maxEntries: .max)
     self.pasteboard = pasteboard
     // What was copied before launch isn't recorded, as it wasn't seen being copied.
-    changeCount = pasteboard.changeCount
+    seenChangeCount = pasteboard.changeCount
   }
 
   /// macOS posts nothing when the pasteboard changes, so poll its counter, as every clipboard
@@ -39,8 +39,8 @@ final class ClipboardMonitor {
   }
 
   private func poll() {
-    guard isEnabled, pasteboard.changeCount != changeCount else { return }
-    changeCount = pasteboard.changeCount
+    guard isEnabled, pasteboard.changeCount != seenChangeCount else { return }
+    seenChangeCount = pasteboard.changeCount
     guard let capture = ClipCapture.read(pasteboard) else { return }
     // shortcut: without the nspasteboard.org marker, a guess. A copy made while a menu bar app's
     // overlay is up (CleanShot X keeps one for seconds after a capture) is credited to that app,
@@ -188,7 +188,7 @@ final class ClipboardMonitor {
       written = pasteboard.writeObjects(urls)
     }
     // Ripcord's own write isn't a new copy; count it here instead of on the next poll.
-    changeCount = pasteboard.changeCount
+    seenChangeCount = pasteboard.changeCount
     if written, history.settings.updateAfterAction { update { try $0.touch(id) } }
     return written
   }
@@ -203,7 +203,7 @@ final class ClipboardMonitor {
       Bundle.main.bundleIdentifier ?? "", forType: .init("org.nspasteboard.source"))
     if transient { pasteboard.setString("", forType: .init("org.nspasteboard.TransientType")) }
     if concealed { pasteboard.setString("", forType: .init("org.nspasteboard.ConcealedType")) }
-    changeCount = pasteboard.changeCount
+    seenChangeCount = pasteboard.changeCount
     return written
   }
 
@@ -227,13 +227,12 @@ final class ClipboardMonitor {
   func restore(_ items: [NSPasteboardItem]) {
     pasteboard.clearContents()
     if !items.isEmpty { pasteboard.writeObjects(items) }
-    changeCount = pasteboard.changeCount
+    seenChangeCount = pasteboard.changeCount
   }
 
-  /// What was copied before a snippet's paste, put back once the app has read it. Kept while
-  /// another paste comes first, so the first snippet isn't taken for what was copied.
-  private var pendingRestore: [NSPasteboardItem]?
-  private var restoreRequest = 0
+  private lazy var paster = SnippetPaster(
+    board: self, press: { [unowned self] in pasteIntoFrontmostApp(thenLeft: $0) },
+    fail: { NSSound.beep() })
 
   /// Pastes a snippet into the frontmost app after `delay`, its placeholders filled, without
   /// recording it in the history; what was copied goes back once the app has read it.
@@ -242,43 +241,7 @@ final class ClipboardMonitor {
     _ text: String, trailing: String = "", after delay: TimeInterval = 0,
     restoringAfter restoreDelay: TimeInterval = 0.5
   ) {
-    let saved = pendingRestore ?? snapshot()
-    // Read before writing, which replaces what {clipboard} stands for.
-    let copied =
-      saved.lazy.compactMap { $0.string(forType: .string) }.first
-      ?? pasteboard.string(forType: .string) ?? ""
-    let expansion = Snippet.expand(text, values: Snippet.values(at: .now), clipboard: copied)
-    let concealed = isConcealed && text.contains("{clipboard}")
-    guard write(expansion.text + trailing, transient: true, concealed: concealed) else {
-      return NSSound.beep()
-    }
-    let written = pasteboard.changeCount
-    pendingRestore = saved
-    restoreRequest += 1
-    let request = restoreRequest
-    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [self] in
-      // The caret goes back to {cursor}, past the kept delimiter too; without one it stays at
-      // the end, after the delimiter.
-      let left = text.contains("{cursor}") ? expansion.charactersAfterCursor + trailing.count : 0
-      guard pasteIntoFrontmostApp(thenLeft: left) else {
-        // Not pasted (no Accessibility yet): put back what was copied, or the retry after
-        // granting it would fill {clipboard} with this snippet.
-        pendingRestore = nil
-        restore(saved)
-        return NSSound.beep()
-      }
-      // shortcut: the app reads the pasteboard when it handles ⌘V, which the default 0.5 s
-      // covers for ordinary apps; a hung app would paste what was copied before. Snippets'
-      // Response Time shortens or lengthens it for keyword expansion.
-      DispatchQueue.main.asyncAfter(deadline: .now() + restoreDelay) { [self] in
-        // A later paste puts it back instead.
-        guard request == restoreRequest else { return }
-        pendingRestore = nil
-        // Copied over meanwhile, which Response Time's longer waits make likelier: keep that.
-        guard pasteboard.changeCount == written else { return }
-        restore(saved)
-      }
-    }
+    paster.paste(text, trailing: trailing, after: delay, restoringAfter: restoreDelay)
   }
 
   /// Presses ⌘V in the frontmost app. Without the Accessibility permission, asks for it and
@@ -339,4 +302,16 @@ enum AccessibilityPermission {
       ["AXTrustedCheckOptionPrompt": asking] as CFDictionary)
     return (trusted, asking && !trusted)
   }
+}
+
+extension ClipboardMonitor: SnippetPasteboard {
+  var changeCount: Int { pasteboard.changeCount }
+  var string: String? { pasteboard.string(forType: .string) }
+  func string(in saved: [NSPasteboardItem]) -> String? {
+    saved.lazy.compactMap { $0.string(forType: .string) }.first
+  }
+  func writeTransient(_ text: String, concealed: Bool) -> Bool {
+    write(text, transient: true, concealed: concealed)
+  }
+  func recordUnseenCopy() { poll() }
 }
