@@ -23,6 +23,11 @@ final class Caffeinator {
   /// The app Caffeinate While waits on, by name; nil otherwise.
   private(set) var whileApp: String?
   private var whileObserver: NSObjectProtocol?
+  /// The bundle ID behind `whileApp`, saved with the session.
+  private var whileBundleID: String?
+  /// Coffee as it is, kept while it's on and removed by Decaffeinate and Quit, so a crash, a
+  /// force quit or a restart doesn't end it: its assertions end with the process.
+  private static let marker = URL.applicationSupportDirectory.appending(path: "Ripcord/coffee-on")
   /// After every change, and each second while timed, for the menu bar.
   var onChange: () -> Void = {}
 
@@ -48,6 +53,7 @@ final class Caffeinator {
       RunLoop.main.add(timer, forMode: .common)
       self.timer = timer
     }
+    save()
     onChange()
     return true
   }
@@ -60,6 +66,8 @@ final class Caffeinator {
       caffeinate(for: nil)
     else { return false }
     whileApp = app.localizedName ?? bundleID
+    whileBundleID = bundleID
+    save()
     whileObserver = NSWorkspace.shared.notificationCenter.addObserver(
       forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
     ) { [weak self] _ in
@@ -76,6 +84,35 @@ final class Caffeinator {
     whileObserver.map(NSWorkspace.shared.notificationCenter.removeObserver)
     whileObserver = nil
     whileApp = nil
+    whileBundleID = nil
+  }
+
+  private func save() {
+    let session = CoffeeSession(endsAt: endsAt, whileApp: whileBundleID)
+    guard let data = try? JSONEncoder().encode(session) else { return }
+    try? FileManager.default.createDirectory(
+      at: Self.marker.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? data.write(to: Self.marker, options: .atomic)
+  }
+
+  /// Coffee as it was when Ripcord last stopped without quitting, unless it has run out since;
+  /// whether it came back.
+  /// shortcut: a marker left by a crash or a power cut brings it back at the next launch even
+  /// days later; give it an age limit if that ever surprises anyone.
+  func resume() -> Bool {
+    let resumed: Bool = {
+      guard let data = try? Data(contentsOf: Self.marker),
+        let session = try? JSONDecoder().decode(CoffeeSession.self, from: data),
+        session.resumes(
+          at: .now,
+          isRunning: { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
+        )
+      else { return false }
+      if let app = session.whileApp { return caffeinate(whileRunning: app) }
+      return caffeinate(for: session.endsAt.map(\.timeIntervalSinceNow))
+    }()
+    if !resumed { try? FileManager.default.removeItem(at: Self.marker) }
+    return resumed
   }
 
   /// Takes the assertions the settings ask for; false, holding none, when macOS refused one.
@@ -101,6 +138,7 @@ final class Caffeinator {
 
   func decaffeinate() {
     release()
+    try? FileManager.default.removeItem(at: Self.marker)
     isActive = false
     endsAt = nil
     stopWaiting()

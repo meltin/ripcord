@@ -35,6 +35,20 @@ import Testing
     #expect(Coffee.format(.infinity) == "168h")
   }
 
+  @Test func aSessionComesBackUnlessItHasRunOut() throws {
+    let now = Date(timeIntervalSince1970: 1_000_000)
+    let running: (String) -> Bool = { $0 == "com.apple.Safari" }
+    #expect(CoffeeSession().resumes(at: now, isRunning: running))
+    #expect(CoffeeSession(endsAt: now + 60).resumes(at: now, isRunning: running))
+    #expect(!CoffeeSession(endsAt: now).resumes(at: now, isRunning: running))
+    #expect(CoffeeSession(whileApp: "com.apple.Safari").resumes(at: now, isRunning: running))
+    #expect(!CoffeeSession(whileApp: "com.apple.Music").resumes(at: now, isRunning: running))
+    // As saved and read back.
+    let session = CoffeeSession(endsAt: now + 60, whileApp: nil)
+    let data = try JSONEncoder().encode(session)
+    #expect(try JSONDecoder().decode(CoffeeSession.self, from: data) == session)
+  }
+
   @Test func filesItsCommandsUnderCoffee() {
     #expect(
       Search.results(for: "decaffeinate", apps: [], quicklinks: []).first?.subtitle == "Coffee")
