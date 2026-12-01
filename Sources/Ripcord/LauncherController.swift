@@ -1178,6 +1178,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
 
   private func rescanScripts() {
     extensions = ExtensionCommand.scan(ExtensionCommand.root())
+    // The login shell's PATH, read once, ahead of the first extension opened: up to 3 s.
+    if !extensions.isEmpty {
+      DispatchQueue.global(qos: .utility).async { _ = ScriptRunner.loginPath }
+    }
     let home = NSHomeDirectory()
     scripts = ScriptCommand.scan(
       scriptFolders.map {
@@ -2164,7 +2168,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
       // As it was when asked: a panel closed or moved on meanwhile mustn't come back for it,
       // while one run by a hotkey, the panel closed throughout, opens.
       let (wasVisible, mode) = (panel.isVisible, model.mode)
-      return ExtensionRunner.list(command, query: "") { result in
+      return DispatchQueue.global(qos: .userInitiated).async {
+        let result = ExtensionRunner.list(command, query: "", path: ScriptRunner.loginPath)
         DispatchQueue.main.async { [weak self] in
           guard let self, panel.isVisible == wasVisible, model.mode == mode else { return }
           switch result {

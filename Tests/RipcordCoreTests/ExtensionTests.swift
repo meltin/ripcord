@@ -103,7 +103,8 @@ import Testing
 
   /// The extension reads bookmarks.md as the built-in does: the same sections, rows, URLs and
   /// subtitles from a file with each case the built-in handles.
-  @Test func bookmarksExtensionMatchesTheBuiltIn() throws {
+  @Test(arguments: [false, true])
+  func bookmarksExtensionMatchesTheBuiltIn(windowsLines: Bool) throws {
     let text = """
       ---
       # front matter, not a heading
@@ -140,9 +141,11 @@ import Testing
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     let file = folder.appending(path: "bookmarks.md")
-    try Data(text.utf8).write(to: file)
+    // As a file saved on Windows: CRLF endings and a byte order mark.
+    let written = windowsLines ? "\u{FEFF}" + text.replacing("\n", with: "\r\n") : text
+    try Data(written.utf8).write(to: file)
 
-    let builtIn = Search.bookmarkSections(for: "", file: BookmarkFile(text: text))
+    let builtIn = Search.bookmarkSections(for: "", file: BookmarkFile(text: written))
     let command = try bookmarks()
     let list = try JSONDecoder().decode(
       ExtensionList.self, from: run(command, file: file.path))
@@ -154,6 +157,18 @@ import Testing
     }
     #expect(rows(extended) == rows(builtIn))
     #expect(extended.flatMap(\.results).count == 11)
+    // What's typed finds what the built-in finds, by title, URL or description; the fuzzy match
+    // may find more.
+    for query in ["git", "example", "wikipedia.org", "with a box", "日本", "tasks.ex"] {
+      let found = Set(
+        Search.extensionSections(for: query, list: list, command: command).flatMap(\.results)
+          .map(\.title))
+      let builtInFound = Set(
+        Search.bookmarkSections(for: query, file: BookmarkFile(text: written)).flatMap(\.results)
+          .map(\.title))
+      #expect(!builtInFound.isEmpty)
+      #expect(builtInFound.isSubset(of: found), "\(query)")
+    }
     // Copy URL and Copy Title, as the built-in's ⌘K has them.
     let github = try #require(extended.flatMap(\.results).first { $0.title == "GitHub" })
     #expect(
@@ -171,22 +186,94 @@ import Testing
 
   private func run(_ command: ExtensionCommand, file: String) throws -> Data {
     let (url, arguments) = try #require(command.executable)
-    let process = Process()
-    process.executableURL = url
-    process.arguments = arguments
-    process.currentDirectoryURL = command.folder
-    let input = Pipe()
-    let output = Pipe()
-    process.standardInput = input
-    process.standardOutput = output
-    try process.run()
     let request = String(decoding: command.request(query: ""), as: UTF8.self)
       .replacing(/"file":"[^"]*"/, with: #""file":"\#(file)""#)
-    try input.fileHandleForWriting.write(contentsOf: Data(request.utf8))
-    try input.fileHandleForWriting.close()
-    let data = output.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
-    #expect(process.terminationStatus == 0)
-    return data
+    return try ExtensionRunner.run(
+      url, arguments: arguments, in: command.folder, input: Data(request.utf8),
+      environment: ProcessInfo.processInfo.environment, timeout: 10
+    ).get()
+  }
+
+}
+
+@Suite struct ExtensionRunnerTests {
+  /// An extension whose one command runs `script` with sh.
+  private func command(_ script: String) throws -> (ExtensionCommand, cleanup: () -> Void) {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let file = folder.appending(path: "run")
+    try Data(("#!/bin/sh\n" + script + "\n").utf8).write(to: file)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+    let manifest = ExtensionManifest(
+      apiVersion: 1, name: "test", title: "Test",
+      commands: [.init(name: "c", title: "C", mode: "list", run: "run")])
+    return (
+      ExtensionCommand(folder: folder, manifest: manifest, command: manifest.commands[0]),
+      { try? FileManager.default.removeItem(at: folder) }
+    )
+  }
+
+  private func list(_ script: String, timeout: TimeInterval = 5) throws -> Result<
+    ExtensionList, ExtensionRunner.Failure
+  > {
+    let (command, cleanup) = try command(script)
+    defer { cleanup() }
+    return ExtensionRunner.list(command, query: "", path: "/usr/bin:/bin", timeout: timeout)
+  }
+
+  @Test func readsTheRequestAndAnswers() throws {
+    // The query comes back as the one row's title.
+    let list = try list(
+      #"q=$(sed -n 's/.*"query":"\([^"]*\)".*/\1/p'); printf '{"sections":[{"items":[{"id":"1","title":"%s"}]}]}' "[$q]""#
+    ).get()
+    #expect(list.sections[0].items[0].title == "[]")
+  }
+
+  @Test func givesUpAtTheDeadlineWhenAChildHoldsItsOutput() throws {
+    // Not exec'd: sh waits on sleep, and sleep keeps stdout open after sh is stopped.
+    let start = Date.now
+    #expect(throws: ExtensionRunner.Failure.timedOut) { try list("sleep 5", timeout: 0.5).get() }
+    #expect(Date.now.timeIntervalSince(start) < 2)
+    // Done itself, a child left in the background holding stdout.
+    #expect(throws: ExtensionRunner.Failure.timedOut) {
+      try list(#"printf '{"sections":[]}'; sleep 5 &"#, timeout: 0.5).get()
+    }
+  }
+
+  @Test func aFailureSaysWhatItWroteLast() throws {
+    #expect(throws: ExtensionRunner.Failure.failed(3, "no file there")) {
+      try list("echo starting >&2; echo 'no file there' >&2; exit 3").get()
+    }
+    #expect(throws: ExtensionRunner.Failure.failed(1, nil)) { try list("exit 1").get() }
+  }
+
+  @Test func anAnswerThatIsntAListIsSaidSo() throws {
+    #expect(throws: ExtensionRunner.Failure.badAnswer) { try list("echo hello").get() }
+  }
+
+  @Test func oneThatNeverReadsItsInputStillAnswers() throws {
+    let list = try list(#"printf '{"sections":[]}'"#).get()
+    #expect(list.sections.isEmpty)
+  }
+
+  @Test func aLongAnswerIsReadWhole() throws {
+    // About 400 KB, many times a pipe's buffer.
+    let list = try list(
+      #"awk 'BEGIN { printf "{\"sections\":[{\"items\":["; for (i = 0; i < 8000; i++) printf "%s{\"id\":\"%d\",\"title\":\"Row %d with some padding to make it long\"}", (i ? "," : ""), i, i; printf "]}]}" }'"#
+    ).get()
+    #expect(list.sections[0].items.count == 8000)
+  }
+
+  @Test func aMissingExecutableCantRun() throws {
+    let (command, cleanup) = try command("")
+    defer { cleanup() }
+    let missing = ExtensionCommand(
+      folder: command.folder, manifest: command.manifest,
+      command: .init(name: "c", title: "C", mode: "list", run: "nothing-here"))
+    let result = ExtensionRunner.list(missing, query: "", path: "/usr/bin:/bin")
+    guard case .failure(.cantRun) = result else {
+      Issue.record("\(result)")
+      return
+    }
   }
 }

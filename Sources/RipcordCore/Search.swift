@@ -990,8 +990,13 @@ public enum Search {
     let cut =
       actions.indices.dropFirst().first { actions[$0].startsSection }
       ?? actions.count - (configure == nil ? 0 : 1)
-    // Last and red, as Raycast's. Not on a script, which Settings lists only by its folder.
-    let disable = result.kind != .script ? [MenuAction.disable(key)] : []
+    // Last and red, as Raycast's. Not on a script, which Settings lists only by its folder, nor
+    // an extension's command, which it doesn't list yet: there'd be no turning either back on.
+    let listed: Bool = {
+      if case .openExtension = result.action { return false }
+      return result.kind != .script
+    }()
+    let disable = listed ? [MenuAction.disable(key)] : []
     var menu = Array(actions[..<cut]) + favorite + Array(actions[cut...])
     if ranking.uses[key] != nil {
       let configured = menu.firstIndex {

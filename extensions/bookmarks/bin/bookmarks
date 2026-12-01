@@ -13,7 +13,7 @@ if [ ! -r "$file" ]; then
 fi
 
 # Front matter only when a second --- closes it, as the built-in reads it.
-closed=$(awk 'NR > 1 && /^[ \t]*---[ \t]*$/ { print 1; exit }' "$file")
+closed=$(awk 'NR > 1 && /^[ \t]*---[ \t\r]*$/ { print 1; exit }' "$file")
 
 exec awk -v closed="$closed" '
 function json(s) {
@@ -49,7 +49,8 @@ function emit(title, url, description,    subtitle) {
     printf "%s{\"title\":%s,\"items\":[", (shown == "unset" ? "" : ","), json(group == "" ? "Bookmarks" : group)
     shown = groupLine; first = 1
   }
-  printf "%s{\"id\":\"%d\",\"title\":%s,\"subtitle\":%s,\"actions\":[", (first ? "" : ","), NR, json(title), json(subtitle)
+  # The URL as a keyword, so typing part of it finds the bookmark, as the built-in does.
+  printf "%s{\"id\":\"%d\",\"title\":%s,\"subtitle\":%s,\"keywords\":[%s],\"actions\":[", (first ? "" : ","), NR, json(title), json(subtitle), json(url)
   printf "{\"title\":\"Open in Browser\",\"type\":\"open\",\"target\":%s},", json(url)
   printf "{\"title\":\"Copy URL\",\"type\":\"copy\",\"text\":%s},", json(url)
   printf "{\"title\":\"Copy Title\",\"type\":\"copy\",\"text\":%s}]}", json(title)
