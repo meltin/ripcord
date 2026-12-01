@@ -13,6 +13,18 @@ import Testing
     try #require(ExtensionCommand.scan(extensions).first { $0.manifest.name == "links" })
   }
 
+  @Test func anExtensionForAnInstalledAppTakesTheAppsIcon() throws {
+    let links = try links()
+    var manifest = links.manifest
+    manifest.app = "some.app"
+    let command = ExtensionCommand(
+      folder: links.folder, manifest: manifest, command: links.command)
+    let app = URL(fileURLWithPath: "/Applications/Some.app")
+    #expect(command.icon { $0 == "some.app" ? app : nil } == app)
+    // Without the app, its own icon file, as one that names no app.
+    #expect(command.icon { _ in nil } == links.icon)
+  }
+
   @Test func scanListsListAndRunCommandsOnlyFromReadableManifests() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

@@ -323,9 +323,7 @@ private struct ExtensionCard: View {
     Button(action: onToggle) {
       VStack(alignment: .leading, spacing: 6) {
         HStack(spacing: 10) {
-          if let image = icon.flatMap(NSImage.init(contentsOf:)) {
-            Image(nsImage: image).resizable().frame(width: 26, height: 26)
-          }
+          if let icon { ExtensionIconImage(url: icon, size: 26) }
           Text(entry.title).font(.system(size: Metrics.onboardingBodyFontSize, weight: .semibold))
           Spacer(minLength: 4)
           Glyph("checkmark.circle.fill", pointSize: 16)

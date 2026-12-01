@@ -482,8 +482,8 @@ struct ResultIcon: View {
     case _ where result.kind == .extensionItem || result.kind == .storeExtension, .openExtension,
       .store:
       // The extension's own icon, as Raycast draws an extension's on its commands and rows.
-      if let icon = result.thumbnail.flatMap(NSImage.init(contentsOf:)) {
-        Image(nsImage: icon).resizable().frame(width: 24, height: 24)
+      if let icon = result.thumbnail, ExtensionIconImage.image(icon) != nil {
+        ExtensionIconImage(url: icon, size: 24)
       } else {
         tile("square.grid.2x2.fill", .gray)
       }
@@ -1887,7 +1887,7 @@ private struct StoreDetailView: View {
         VStack(alignment: .leading, spacing: 14) {
           HStack(spacing: 14) {
             Group {
-              if let icon = detail.icon.flatMap(NSImage.init(contentsOf:)) {
+              if let icon = detail.icon.flatMap(ExtensionIconImage.image) {
                 Image(nsImage: icon).resizable()
               } else {
                 Glyph("square.grid.2x2.fill", pointSize: 26).foregroundStyle(.white)
@@ -2233,9 +2233,7 @@ private struct Footer: View {
       if let extensionCommand {
         // An extension's command, with the extension's icon, as Raycast names it.
         HStack(spacing: 8) {
-          if let icon = extensionCommand.icon.flatMap(NSImage.init(contentsOf:)) {
-            Image(nsImage: icon).resizable().frame(width: 18, height: 18)
-          }
+          if let icon = extensionCommand.icon { ExtensionIconImage(url: icon, size: 18) }
           Text(extensionCommand.title).foregroundStyle(.secondary).lineLimit(1)
         }
         .padding(.horizontal, 10)

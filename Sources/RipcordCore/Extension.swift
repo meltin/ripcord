@@ -86,9 +86,16 @@ public struct ExtensionCommand: Equatable, Sendable {
     "extension:\(manifest.name)"
   }
 
-  /// The extension's icon file, when it names one that's there.
-  public var icon: URL? {
-    manifest.icon.map { folder.appending(path: $0) }.flatMap {
+  /// Where the app with a bundle identifier is; the app sets it, as only it can ask the system.
+  public nonisolated(unsafe) static var appURL: @Sendable (String) -> URL? = { _ in nil }
+
+  /// The app it's for, when that's installed, to draw the app's own icon; else the extension's
+  /// icon file, when it names one that's there.
+  public var icon: URL? { icon(appURL: Self.appURL) }
+
+  func icon(appURL: (String) -> URL?) -> URL? {
+    if let app = manifest.app.flatMap(appURL) { return app }
+    return manifest.icon.map { folder.appending(path: $0) }.flatMap {
       FileManager.default.fileExists(atPath: $0.path) ? $0 : nil
     }
   }

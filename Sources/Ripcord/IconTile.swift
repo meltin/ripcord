@@ -145,3 +145,22 @@ extension WindowLayout {
     }
   }
 }
+
+/// An extension's icon at `size`: its file, or the app it's for, drawn as large as a file's art by
+/// letting the margin every app icon carries spill, as an app's row does.
+struct ExtensionIconImage: View {
+  let url: URL
+  let size: CGFloat
+
+  static func image(_ url: URL) -> NSImage? {
+    url.pathExtension == "app"
+      ? NSWorkspace.shared.icon(forFile: url.path) : NSImage(contentsOf: url)
+  }
+
+  var body: some View {
+    let isApp = url.pathExtension == "app"
+    Image(nsImage: Self.image(url) ?? NSImage()).resizable()
+      .frame(width: isApp ? size * 1.25 : size, height: isApp ? size * 1.25 : size)
+      .padding(isApp ? -size * 0.125 : 0)
+  }
+}
