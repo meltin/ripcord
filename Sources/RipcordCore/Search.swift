@@ -3,7 +3,7 @@ import Foundation
 /// Commands Ripcord runs itself, listed alongside apps.
 public enum BuiltinCommand: CaseIterable, Sendable {
   case clipboardHistory, searchSnippets, createSnippet, exportSnippets, importSnippets
-  case searchRepositories, cloneRepo, removeRepo, httpStatusCodes, settings, store
+  case searchRepositories, cloneRepo, removeRepo, settings, store
   case caffeinate, decaffeinate, toggleCaffeinate, caffeinateFor, caffeinateUntil
   case caffeinateWhile, caffeinateStatus
   case sleepTimer, stopSleepTimer
@@ -16,7 +16,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
   case searchEmoji
   case searchScriptCommands
   case ripcordNotes, createNote, searchNotes
-  case generateDummyText
   case pickDate
   case runningApplications
   case searchFiles
@@ -41,7 +40,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .searchRepositories: "Search Repositories"
     case .cloneRepo: "Clone Repo"
     case .removeRepo: "Remove Repo"
-    case .httpStatusCodes: "HTTP Status Codes"
     case .createSnippet: "Create Snippet"
     case .exportSnippets: "Export Snippets"
     case .importSnippets: "Import Snippets"
@@ -79,7 +77,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .ripcordNotes: "Ripcord Notes"
     case .createNote: "Create Note"
     case .searchNotes: "Search Notes"
-    case .generateDummyText: "Generate Dummy Text"
     case .pickDate: "Pick Date"
     case .runningApplications: "Running Applications"
     case .searchFiles: "Search Files"
@@ -110,9 +107,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .searchEmoji: "Emoji & Symbols"
     case .searchScriptCommands: "Script Commands"
     case .ripcordNotes, .createNote, .searchNotes: "Notes"
-    // So "lorem" or "jp" finds the command too; Raycast's extension is "Japanese Lorem Ipsum
-    // Generator", shortened here.
-    case .generateDummyText: "Lorem Ipsum Generator JP"
     case .runningApplications: "System Actions"
     // Raycast's extension's name.
     case .searchFiles: "File Search"
@@ -129,7 +123,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .searchRepositories: "command:search-repositories"
     case .cloneRepo: "command:clone-repo"
     case .removeRepo: "command:remove-repo"
-    case .httpStatusCodes: "command:http-status-codes"
     case .createSnippet: "command:create-snippet"
     case .exportSnippets: "command:export-snippets"
     case .importSnippets: "command:import-snippets"
@@ -166,7 +159,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .ripcordNotes: "command:ripcord-notes"
     case .createNote: "command:create-note"
     case .searchNotes: "command:search-notes"
-    case .generateDummyText: "command:generate-dummy-text"
     case .pickDate: "command:pick-date"
     case .runningApplications: "command:running-applications"
     case .searchFiles: "command:search-files"
@@ -275,10 +267,6 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case snippet(Int, SnippetAction)
     /// `confirmed` once its warning has been answered, or for one with none.
     case system(SystemAction, confirmed: Bool = false)
-    /// A CleanShot X command, through its URL scheme.
-    case cleanShot(CleanShotCommand)
-    /// An Arc window command, in Arc or in Cra.
-    case arc(ArcCommand, in: ArcBrowser = .arc)
     case window(WindowLayout)
     /// A folder opened in a chosen app, as a repository is.
     case openWith(URL, app: URL)
@@ -377,8 +365,6 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case duplicateNote(URL)
     /// Moves every note to the Trash: always asked first, then done.
     case deleteAllNotes(confirmed: Bool)
-    /// Generate Dummy Text's ⌘↵: the text copied rather than pasted.
-    case copyDummyText
     /// `ripcord pick`'s line at this index, handed back to the command.
     case pick(Int)
   }
@@ -422,10 +408,7 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
 
   public enum Kind: Equatable, Sendable {
     case application, calculator, quicklink, command, text, image, file, snippet, repository
-    case statusCode
     case color, bookmark, emoji, draft, script, note, line
-    /// A page from a browser's history.
-    case page
     /// A row an extension's list answered.
     case extensionItem
     /// An extension in the Store's list.
@@ -438,7 +421,6 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
       case .application: "Open Application"
       case .quicklink, .command: "Open Command"
       case .repository: "Open"
-      case .statusCode: "Open in Browser"
       case .color: "Copy"
       case .bookmark: "Open in Browser"
       case .emoji: "Paste"
@@ -446,7 +428,6 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
       case .script: "Run Script"
       case .note: "Open Note"
       case .line: "Select"
-      case .page: "Open in Browser"
       case .extensionItem: "Open"
       case .storeExtension: "Show Details"
       }
@@ -548,9 +529,6 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
       ]
     case .run(let command): return [primary, .configure(command.settingsKey)]
     case .system(let system, _): return [primary, .configure(system.settingsKey)]
-    case .cleanShot(let command): return [primary, .configure(command.settingsKey)]
-    case .arc(let command, let browser):
-      return [primary, .configure(command.settingsKey(in: browser))]
     case .window(let layout): return [primary, .configure(layout.settingsKey)]
     case .runScript(let path): return [primary, .configure("script:\(path)")]
     case .openExtension(let key): return [primary, .configure(key)]
@@ -613,8 +591,6 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     switch action {
     case .run(let command): return command.settingsKey
     case .system(let action, _): return action.settingsKey
-    case .cleanShot(let command): return command.settingsKey
-    case .arc(let command, let browser): return command.settingsKey(in: browser)
     case .window(let layout): return layout.settingsKey
     default: return kind == .quicklink ? id : nil
     }
@@ -908,43 +884,6 @@ public enum Search {
     return rows.isEmpty ? [] : [SearchSection(title: title, results: rows)]
   }
 
-  /// Arc's or Cra's Search History: the pages visited last, newest first, kept to those whose
-  /// title or address holds what's typed. Return opens one in that browser (`app`, named
-  /// `name`), as Raycast's does.
-  public static func arcHistorySections(
-    for query: String, entries: [ArcHistory.Entry], app: URL, name: String = "Arc",
-    limit: Int = 200
-  ) -> [SearchSection] {
-    let typed = query.trimmingCharacters(in: .whitespaces)
-    let rows = entries.lazy
-      .filter {
-        typed.isEmpty || $0.title.localizedStandardContains(typed)
-          || $0.url.absoluteString.localizedStandardContains(typed)
-      }
-      .prefix(limit)
-      .map { entry -> SearchResult in
-        let title = entry.title.isEmpty ? entry.url.absoluteString : entry.title
-        let menu = [
-          MenuAction(
-            title: "Open in \(name)", symbol: "arrow.up.forward.app", shortcut: "↵",
-            action: .openWith(entry.url, app: app)),
-          MenuAction(
-            title: "Copy URL", symbol: "doc.on.doc", shortcut: "⇧⌘C",
-            action: .copy(entry.url.absoluteString), startsSection: true),
-          MenuAction(
-            title: "Copy Title", symbol: "doc.on.doc", shortcut: "⌥⌘C", action: .copy(title)),
-          MenuAction(
-            title: "Copy as Markdown", symbol: "doc.on.doc", shortcut: "⌥⇧⌘C",
-            action: .copy("[\(title)](\(entry.url.absoluteString))")),
-        ]
-        return SearchResult(
-          id: "arc-history:\(entry.url.absoluteString)", title: title,
-          subtitle: entry.url.host() ?? "", keyword: nil, kind: .page,
-          action: .openWith(entry.url, app: app), menu: menu)
-      }
-    return rows.isEmpty ? [] : [SearchSection(title: "History", results: Array(rows))]
-  }
-
   /// The favorites that can be listed, once each, in the user's order: one for an app that's
   /// gone, or a key written twice by hand, isn't shown and doesn't take a place.
   static func shownFavorites(_ favorites: [String], among listed: Set<String>) -> [String] {
@@ -1119,8 +1058,8 @@ public enum Search {
         // Not colored when the alias was typed whole and the title wasn't ("sf" for Safari).
         let aliasTyped = (alias ?? .min) >= Fuzzy.exactClass
         let byTitle = title.map { $0 == named && ($0 >= Fuzzy.exactClass || !aliasTyped) } ?? false
-        // As Raycast, a command is found by the name of what it belongs to too ("clean" lists
-        // CleanShot X's), below anything matched by its own name.
+        // As Raycast, a command is found by the name of what it belongs to too ("git" lists
+        // Git Repos'), below anything matched by its own name.
         let group =
           own == nil && [.command, .script].contains(candidate.result.kind)
           ? Fuzzy.match(needle, in: candidate.result.subtitle) : nil
@@ -1184,7 +1123,7 @@ public enum Search {
   typealias Candidate = (names: [String], alias: String?, result: SearchResult)
 
   /// Every item the root search can list, enabled ones only: apps, Quicklinks, Ripcord's
-  /// commands, System Actions, window layouts, and CleanShot X's commands when it's there.
+  /// commands, System Actions, window layouts, script commands and extensions' commands.
   static func candidates(
     apps: [AppEntry], quicklinks links: [Quicklink], items: [String: ItemSettings],
     scripts: [ScriptCommand] = [], extensions: [ExtensionCommand] = [],
@@ -1207,28 +1146,6 @@ public enum Search {
       let settings = items[command.settingsKey] ?? ItemSettings()
       guard settings.isEnabled else { return nil }
       return ([command.title], settings.alias, result(for: command, alias: settings.alias))
-    }
-    // Only with CleanShot X installed: its commands would open nothing otherwise.
-    let hasCleanShot = apps.contains { CleanShotCommand.isCleanShot(bundleID: $0.bundleID) }
-    let cleanShotCandidates: [Candidate] = (hasCleanShot ? CleanShotCommand.allCases : [])
-      .compactMap { command in
-        let settings = items[command.settingsKey] ?? ItemSettings()
-        guard settings.isEnabled else { return nil }
-        return ([command.title], settings.alias, result(for: command, alias: settings.alias))
-      }
-    // Only with the browser installed, as CleanShot X's.
-    let browsers = ArcBrowser.allCases.filter { browser in
-      apps.contains { $0.bundleID == browser.bundleID }
-    }
-    let arcCandidates: [Candidate] = browsers.flatMap { browser in
-      ArcCommand.allCases.compactMap { command -> Candidate? in
-        let settings = items[command.settingsKey(in: browser)] ?? ItemSettings()
-        guard settings.isEnabled else { return nil }
-        return (
-          [command.title], settings.alias,
-          result(for: command, in: browser, alias: settings.alias)
-        )
-      }
     }
     let systemCandidates: [Candidate] = SystemAction.allCases.compactMap { action in
       let settings = items[action.settingsKey] ?? ItemSettings()
@@ -1266,8 +1183,7 @@ public enum Search {
       )
     }
     return appCandidates + linkCandidates + commandCandidates + systemCandidates
-      + windowCandidates + cleanShotCandidates + arcCandidates + scriptCandidates
-      + extensionCandidates
+      + windowCandidates + scriptCandidates + extensionCandidates
   }
 
   /// Search Script Commands' list: the Script Commands alone, by name with nothing typed, best
@@ -1560,21 +1476,7 @@ public enum Search {
         entries: WindowLayout.allCases.map {
           CatalogEntry(target: .item($0.settingsKey), title: $0.title, kind: .command, appURL: nil)
         }),
-      CatalogSection(
-        title: "CleanShot X",
-        entries: CleanShotCommand.allCases.map {
-          CatalogEntry(target: .item($0.settingsKey), title: $0.title, kind: .command, appURL: nil)
-        }),
     ]
-      + ArcBrowser.allCases.map { browser in
-        CatalogSection(
-          title: browser.name,
-          entries: ArcCommand.allCases.map {
-            CatalogEntry(
-              target: .item($0.settingsKey(in: browser)), title: $0.title, kind: .command,
-              appURL: nil)
-          })
-      }
   }
 
   /// The names, lowercased, that more than one of `apps` shows. Worked out once per list, not
@@ -1626,20 +1528,6 @@ public enum Search {
       kind: .command, action: .window(layout))
   }
 
-  private static func result(for command: CleanShotCommand, alias: String?) -> SearchResult {
-    SearchResult(
-      id: command.settingsKey, title: command.title, subtitle: "CleanShot X", keyword: alias,
-      kind: .command, action: .cleanShot(command))
-  }
-
-  private static func result(
-    for command: ArcCommand, in browser: ArcBrowser, alias: String?
-  ) -> SearchResult {
-    SearchResult(
-      id: command.settingsKey(in: browser), title: command.title, subtitle: browser.name,
-      keyword: alias, kind: .command, action: .arc(command, in: browser))
-  }
-
   private static func result(for action: SystemAction, alias: String?) -> SearchResult {
     SearchResult(
       id: action.settingsKey, title: action.title, subtitle: "System Actions", keyword: alias,
@@ -1652,19 +1540,9 @@ public enum Search {
   }
 
   private static func result(for command: BuiltinCommand, alias: String?) -> SearchResult {
-    // Return pastes the text into the app you were in, and ⌘↵ copies it, as Search Emoji's do.
-    let menu: [MenuAction]? =
-      command == .generateDummyText
-      ? [
-        MenuAction(
-          title: "Paste Dummy Text", symbol: "return", shortcut: "↵", action: .run(command)),
-        MenuAction(
-          title: "Copy Dummy Text", symbol: "doc.on.doc", shortcut: "⌘↵", action: .copyDummyText),
-        .configure(command.settingsKey),
-      ] : nil
-    return SearchResult(
+    SearchResult(
       id: "command:\(command)", title: command.title, subtitle: command.group, keyword: alias,
-      kind: .command, action: .run(command), menu: menu)
+      kind: .command, action: .run(command))
   }
 }
 

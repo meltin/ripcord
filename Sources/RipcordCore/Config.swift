@@ -20,8 +20,6 @@ public struct Config: Codable, Equatable, Sendable {
   public var scriptFolders: [String]
   /// Typing a snippet's keyword in any app replaces it with the snippet.
   public var snippetExpansion: SnippetExpansion
-  /// Generate Dummy Text's language when its menu is left alone.
-  public var dummyTextLanguage: DummyText.Language
   /// How long and how many Clipboard History keeps.
   public var clipboardHistory: ClipboardSettings
   /// The panel's backdrop shader: "off", a built-in one's name, or a file in the shaders folder.
@@ -41,8 +39,6 @@ public struct Config: Codable, Equatable, Sendable {
   /// picking".
   public var showColorName: Bool
   public var emoji: EmojiSettings
-  /// HTTP Status Codes' picture beside each code.
-  public var httpStatusPicture: HTTPStatusPicture
   public var notes: NotesSettings
   public var quicklinkSettings: QuicklinkSettings
   public var systemActions: SystemActionSettings
@@ -61,13 +57,11 @@ public struct Config: Codable, Equatable, Sendable {
     repositories: RepositorySettings = RepositorySettings(), colorFormat: ColorFormat = .hex,
     favorites: [String] = [], scriptFolders: [String] = [],
     snippetExpansion: SnippetExpansion = SnippetExpansion(),
-    dummyTextLanguage: DummyText.Language = .japanese,
     clipboardHistory: ClipboardSettings = ClipboardSettings(),
     backdrop: String = Backdrop.off, cycleHalves: Bool = true, lidAwakeLowBattery: Int = 10,
     windowGap: Int = 0, screenGap: Int = 0, coffee: CoffeeSettings = CoffeeSettings(),
     cleanKeyboard: CleanKeyboardSettings = CleanKeyboardSettings(), showColorName: Bool = false,
-    emoji: EmojiSettings = EmojiSettings(), httpStatusPicture: HTTPStatusPicture = .none,
-    notes: NotesSettings = NotesSettings(),
+    emoji: EmojiSettings = EmojiSettings(), notes: NotesSettings = NotesSettings(),
     quicklinkSettings: QuicklinkSettings = QuicklinkSettings(),
     systemActions: SystemActionSettings = SystemActionSettings(), bookmarksFile: String? = nil,
     datePicker: DatePickerSettings = DatePickerSettings(), pinnedRows: PinnedRows = .aboveFavorites,
@@ -84,7 +78,6 @@ public struct Config: Codable, Equatable, Sendable {
     self.favorites = favorites
     self.scriptFolders = scriptFolders
     self.snippetExpansion = snippetExpansion
-    self.dummyTextLanguage = dummyTextLanguage
     self.clipboardHistory = clipboardHistory
     self.backdrop = backdrop
     self.cycleHalves = cycleHalves
@@ -95,7 +88,6 @@ public struct Config: Codable, Equatable, Sendable {
     self.cleanKeyboard = cleanKeyboard
     self.showColorName = showColorName
     self.emoji = emoji
-    self.httpStatusPicture = httpStatusPicture
     self.notes = notes
     self.quicklinkSettings = quicklinkSettings
     self.systemActions = systemActions
@@ -111,7 +103,8 @@ public struct Config: Codable, Equatable, Sendable {
     hotkey = try container.decodeIfPresent(String.self, forKey: .hotkey) ?? Config.default.hotkey
     launchAtLogin = try container.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? false
     quicklinks = try container.decodeIfPresent([Quicklink].self, forKey: .quicklinks) ?? []
-    items = try container.decodeIfPresent([String: ItemSettings].self, forKey: .items) ?? [:]
+    items = (try container.decodeIfPresent([String: ItemSettings].self, forKey: .items) ?? [:])
+      .filter { !Config.isRetired($0.key) }
     inputSource = try container.decodeIfPresent(String.self, forKey: .inputSource)
     snippets = try container.decodeIfPresent([Snippet].self, forKey: .snippets) ?? []
     repositories =
@@ -120,14 +113,12 @@ public struct Config: Codable, Equatable, Sendable {
     // An unknown value (say "SwiftUI", as Settings titles it) reads as HEX rather than leaving
     // the whole file unreadable.
     colorFormat = (try? container.decodeIfPresent(ColorFormat.self, forKey: .colorFormat)) ?? .hex
-    favorites = try container.decodeIfPresent([String].self, forKey: .favorites) ?? []
+    favorites = (try container.decodeIfPresent([String].self, forKey: .favorites) ?? [])
+      .filter { !Config.isRetired($0) }
     scriptFolders = try container.decodeIfPresent([String].self, forKey: .scriptFolders) ?? []
     snippetExpansion =
       try container.decodeIfPresent(SnippetExpansion.self, forKey: .snippetExpansion)
       ?? SnippetExpansion()
-    dummyTextLanguage =
-      (try? container.decodeIfPresent(DummyText.Language.self, forKey: .dummyTextLanguage))
-      ?? .japanese
     clipboardHistory =
       try container.decodeIfPresent(ClipboardSettings.self, forKey: .clipboardHistory)
       ?? ClipboardSettings()
@@ -143,8 +134,6 @@ public struct Config: Codable, Equatable, Sendable {
       ?? CleanKeyboardSettings()
     showColorName = try container.decodeIfPresent(Bool.self, forKey: .showColorName) ?? false
     emoji = try container.decodeIfPresent(EmojiSettings.self, forKey: .emoji) ?? EmojiSettings()
-    httpStatusPicture =
-      (try? container.decodeIfPresent(HTTPStatusPicture.self, forKey: .httpStatusPicture)) ?? .none
     notes = try container.decodeIfPresent(NotesSettings.self, forKey: .notes) ?? NotesSettings()
     quicklinkSettings =
       try container.decodeIfPresent(QuicklinkSettings.self, forKey: .quicklinkSettings)
@@ -160,6 +149,13 @@ public struct Config: Codable, Equatable, Sendable {
       (try? container.decodeIfPresent(PinnedRows.self, forKey: .pinnedRows)) ?? .aboveFavorites
     extensionPreferences = try container.decodeIfPresent(
       [String: [String: String]].self, forKey: .extensionPreferences)
+  }
+
+  /// Whether `key` is the settings key of a command an extension from the Store replaced: its
+  /// alias, hotkey and place in Favorites are dropped when a config is read.
+  public static func isRetired(_ key: String) -> Bool {
+    ["cleanshot:", "arc:", "cra:"].contains { key.hasPrefix($0) }
+      || ["command:generate-dummy-text", "command:http-status-codes"].contains(key)
   }
 
   public static let `default` = Config(

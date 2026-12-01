@@ -51,8 +51,7 @@ struct SearchView: View {
               ? model.pickPlaceholder ?? model.mode.placeholder
               : model.mode == .extensionList
                 ? model.extensionTitle.map { "Search \($0)…" } ?? model.mode.placeholder
-                : model.mode == .arcHistory
-                  ? "Search \(model.historyBrowser.name) History…" : model.mode.placeholder,
+                : model.mode.placeholder,
             sidewaysArrows: model.mode == .emoji || model.mode == .datePicker,
             shiftArrows: model.mode == .datePicker,
             // At the root too: Tab opens a command that has no fields.
@@ -136,25 +135,16 @@ struct SearchView: View {
         DateGrid(dates: model.dates, onCommand: onCommand)
       } else if model.sections.isEmpty {
         EmptyState(
-          query: model.query, mode: model.mode, browser: model.historyBrowser.name,
+          query: model.query, mode: model.mode,
           storeStatus: model.storeStatus)
       } else if model.mode == .emoji {
         EmojiGrid(model: model, onCommand: onCommand)
-      } else if model.mode == .httpStatusCodes, model.httpStatusPicture != .none {
-        // Raycast's detail pane: the selected code's picture.
-        HStack(spacing: 0) {
-          resultList.frame(width: 300)
-          Divider().opacity(0.5)
-          HTTPStatusPictureView(
-            url: model.selected.flatMap { Int($0.id.dropFirst("http:".count)) }.flatMap(
-              model.httpStatusPicture.url(for:)))
-        }
       } else if [
-        .repositories, .removeRepos, .httpStatusCodes, .colors, .colorNames, .convertColor,
+        .repositories, .removeRepos, .colors, .colorNames, .convertColor,
         .favoriteColors,
         .bookmarks, .notes, .pick, .quicklinks, .scriptCommands, .runningApps, .files,
         .extensionList, .store,
-        .filesContent, .arcHistory,
+        .filesContent,
       ].contains(
         model.mode)
       {
@@ -276,8 +266,6 @@ struct SearchView: View {
 private struct EmptyState: View {
   let query: String
   let mode: LauncherMode
-  /// The browser Search History reads.
-  let browser: String
   var storeStatus = StoreStatus.ready
 
   private var message: String {
@@ -314,14 +302,8 @@ private struct EmptyState: View {
       "Notes you write with Create Note show up here."
     case .notes:
       "No note contains “\(query)”."
-    case .httpStatusCodes:
-      "No status code matches “\(query)”."
     case .runningApps:
       "No running app matches “\(query)”."
-    case .arcHistory where query.trimmingCharacters(in: .whitespaces).isEmpty:
-      "Pages you visit in \(browser) show up here."
-    case .arcHistory:
-      "No page in \(browser)'s history matches “\(query)”."
     case .files where query.trimmingCharacters(in: .whitespaces).isEmpty:
       "Files you open show up here."
     case .files:
@@ -457,12 +439,7 @@ struct ResultIcon: View {
   let result: SearchResult
 
   var body: some View {
-    // The app's own icon for its commands, as Raycast shows an extension's.
-    if let icon = result.action.commandApp.flatMap(AppIcon.of) {
-      Image(nsImage: icon).resizable().frame(width: 30, height: 30).padding(-3)
-    } else {
-      symbol
-    }
+    symbol
   }
 
   private static func dotColor(_ name: String) -> Color {
@@ -507,10 +484,6 @@ struct ResultIcon: View {
         )
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.15)))
         .frame(width: 24, height: 24)
-    case _ where result.kind == .statusCode:
-      // Colored by its hundred, so a 5xx stands apart from a 2xx at a glance.
-      let colors: [Character: Color] = ["1": .gray, "2": .green, "3": .blue, "4": .orange]
-      tile("number", result.title.first.flatMap { colors[$0] } ?? .red)
     case _ where result.kind == .repository:
       // Whichever app it opens in, a repository looks like one: a diamond in Git's red-orange,
       // as Raycast shows Git's logo.
@@ -537,8 +510,6 @@ struct ResultIcon: View {
         .padding(-3)
     case .copy:
       tile("plus.forwardslash.minus", .orange)
-    case .copyDummyText:
-      IconTile(art: BuiltinCommand.generateDummyText.art)
     case .searchFiles:
       IconTile(art: BuiltinCommand.searchFiles.art)
     case .searchSnippets:
@@ -568,11 +539,6 @@ struct ResultIcon: View {
       tile("info.circle", .gray)
     case .pasteText, .setQuery:
       tile("plus.forwardslash.minus", .orange)
-    // Without the app installed.
-    case .cleanShot:
-      tile("camera.viewfinder", .purple)
-    case .arc:
-      tile("safari", .blue)
     case .toggleFavoriteColor:
       tile("star", .yellow)
     case .setVolume:
@@ -739,7 +705,6 @@ extension BuiltinCommand {
     case .searchRepositories: "arrow.triangle.branch"
     case .cloneRepo: "square.and.arrow.down"
     case .removeRepo: "trash"
-    case .httpStatusCodes: "network"
     case .createSnippet: "doc.badge.plus"
     case .exportSnippets: "square.and.arrow.up"
     case .importSnippets: "square.and.arrow.down"
@@ -769,7 +734,6 @@ extension BuiltinCommand {
     case .searchEmoji: "face.smiling"
     case .searchScriptCommands: "terminal"
     case .ripcordNotes, .searchNotes: "note.text"
-    case .generateDummyText: "textformat"
     case .pickDate: "calendar.fill"
     case .runningApplications: "square.grid.2x2.fill"
     case .searchFiles: "doc.text.magnifyingglass"
@@ -801,11 +765,9 @@ extension BuiltinCommand {
     case .searchEmoji: .orange
     case .searchScriptCommands: .gray
     case .ripcordNotes, .createNote, .searchNotes: .orange
-    case .generateDummyText: .purple
     case .pickDate: .red
     case .runningApplications: .blue
     case .searchFiles: .gray
-    case .httpStatusCodes: .teal
     case .settings, .resetWindowPosition, .checkForUpdates: .gray
     case .store: .red
     }
@@ -819,7 +781,6 @@ extension BuiltinCommand {
     case .clipboardHistory: .picture("clipboard-history")
     case .searchSnippets, .createSnippet, .exportSnippets, .importSnippets: .picture("snippets")
     case .searchRepositories, .cloneRepo, .removeRepo: .picture("git-repos")
-    case .httpStatusCodes: .picture("http-status-codes")
     case .sleepTimer, .stopSleepTimer, .sleepTimer15, .sleepTimer30, .sleepTimer45, .sleepTimer60,
       .sleepTimer90:
       .picture("sleep-timer")
@@ -827,7 +788,6 @@ extension BuiltinCommand {
       .picture("color-picker")
     case .cleanKeyboard: .picture("clean-keyboard")
     case .ripcordNotes, .searchNotes, .createNote: .picture("notes")
-    case .generateDummyText: .picture("lorem-ipsum")
     case .runningApplications: .picture("applications")
     case .resetWindowPosition: .picture("window")
     // Ripcord's own, as Raycast shows its logo on its settings.
@@ -2069,40 +2029,6 @@ private struct FilterMenu<Item: Hashable>: View {
   }
 }
 
-/// http.cat's or http.dog's picture of the selected status code. Read by hand rather than with
-/// AsyncImage: for a code it has no picture of, http.cat answers 404 with its own 404 picture.
-private struct HTTPStatusPictureView: View {
-  let url: URL?
-  @State private var loaded: (url: URL, image: NSImage?)?
-
-  var body: some View {
-    Group {
-      if let loaded, loaded.url == url {
-        if let image = loaded.image {
-          Image(nsImage: image).resizable().scaledToFit()
-        } else {
-          Text("No picture for this code.").foregroundStyle(.secondary)
-        }
-      } else {
-        ProgressView().controlSize(.small)
-      }
-    }
-    .padding(12)
-    // Clear of the floating footer, where these pictures print the code.
-    .padding(.bottom, LauncherController.footerHeight)
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .task(id: url) {
-      guard let url else { return }
-      let response = try? await URLSession.shared.data(from: url)
-      guard !Task.isCancelled else { return }
-      let image = response.flatMap { data, response in
-        (response as? HTTPURLResponse)?.statusCode == 200 ? NSImage(data: data) : nil
-      }
-      loaded = (url, image)
-    }
-  }
-}
-
 /// The selected snippet's text as saved, placeholders and all, then its details.
 private struct SnippetPreview: View {
   let result: SearchResult
@@ -2668,7 +2594,6 @@ extension SearchResult.Kind {
     case .file: "File"
     case .snippet: "Snippet"
     case .repository: "Repository"
-    case .statusCode: "Status Code"
     case .color: "Color"
     case .bookmark: "Bookmark"
     case .emoji: "Emoji"
@@ -2676,7 +2601,6 @@ extension SearchResult.Kind {
     case .script: "Script Command"
     case .note: "Note"
     case .line: "Line"
-    case .page: "Page"
     case .extensionItem: "Item"
     case .storeExtension: "Extension"
     }
@@ -2842,7 +2766,6 @@ extension LauncherMode {
     case .snippets: "Search Snippets…"
     case .repositories: "Search Repositories…"
     case .removeRepos: "Search repositories to remove…"
-    case .httpStatusCodes: "Search HTTP Status Codes…"
     case .colors: "Search Colors…"
     case .colorNames: "Search HEX (#00ff00)"
     case .convertColor: "Type or paste a color..."
@@ -2857,7 +2780,6 @@ extension LauncherMode {
     case .runningApps: "Search running apps…"
     case .files: "Search Files…"
     case .filesContent: "Search inside files…"
-    case .arcHistory: "Search Arc History…"
     case .datePicker: "Pick Date"
     case .scriptOutput: "Script Output"
     case .pick: "Pick a Line…"
@@ -3033,24 +2955,5 @@ private struct ColorWheel: View {
       )
       .frame(width: 300, height: 300)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-  }
-}
-
-/// An app's icon, found once per app rather than on every redraw: by its bundle ID, or by the
-/// URL scheme it opens when another edition of it is installed.
-@MainActor
-enum AppIcon {
-  private static var found: [CommandApp: NSImage?] = [:]
-
-  /// Nil when the app isn't installed.
-  static func of(_ app: CommandApp) -> NSImage? {
-    if let icon = found[app] { return icon }
-    let url =
-      NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID)
-      ?? app.scheme.flatMap { URL(string: "\($0)://") }
-      .flatMap(NSWorkspace.shared.urlForApplication(toOpen:))
-    let icon = url.map { NSWorkspace.shared.icon(forFile: $0.path) }
-    found[app] = icon
-    return icon
   }
 }

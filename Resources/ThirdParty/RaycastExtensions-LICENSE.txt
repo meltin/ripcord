@@ -4,10 +4,8 @@ resized to 128 pixels:
 - sleep-timer.png: Sleep Timer, by dtmzr
 - color-picker.png: Color Picker, by thomas
 - clean-keyboard.png: Clean Keyboard, by ike-gg
-- lorem-ipsum.png: Japanese Lorem Ipsum Generator, by seita1996
 - git-repos.png: Git Repos, by moored. It shows the Git logo by Jason Long, licensed under the
   Creative Commons Attribution 3.0 Unported License (https://git-scm.com/downloads/logos).
-- http-status-codes.png: HTTP Status Codes, by Alex_
 
 They are released under the MIT License of that repository:
 

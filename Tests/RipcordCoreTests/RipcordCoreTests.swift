@@ -165,12 +165,10 @@ import Testing
     let first = Search.results(for: "s", apps: apps, quicklinks: [], items: items)
     #expect(first.first { $0.title == "Safari" }?.matched == [0])
     // A command found only by its group's name.
-    let cleanShot = AppEntry(
-      url: URL(fileURLWithPath: "/Applications/CleanShot X.app"), names: ["CleanShot X"],
-      bundleID: CleanShotCommand.bundleID)
-    let clean = Search.results(for: "clean", apps: [cleanShot], quicklinks: [])
-    #expect(clean.first { $0.action == .cleanShot(.captureArea) }?.matched == [])
-    #expect(clean.first?.matched == [0, 1, 2, 3, 4])
+    let gitUp = AppEntry(url: URL(fileURLWithPath: "/Applications/GitUp.app"), names: ["GitUp"])
+    let git = Search.results(for: "git", apps: [gitUp], quicklinks: [])
+    #expect(git.first { $0.action == .run(.searchRepositories) }?.matched == [])
+    #expect(git.first?.matched == [0, 1, 2])
   }
 
   @Test func emptyQueryShowsStartSections() {

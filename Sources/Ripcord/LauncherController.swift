@@ -129,7 +129,7 @@ enum NotesRequest {
 
 /// What the panel lists: apps and commands, or one command's own list.
 enum LauncherMode: CaseIterable {
-  case root, clipboard, snippets, snippetForm, repositories, httpStatusCodes, colors, colorNames
+  case root, clipboard, snippets, snippetForm, repositories, colors, colorNames
   case convertColor, favoriteColors, colorWheel, removeRepos
   case bookmarks
   case bookmarkForm, emoji, scriptOutput, notes, quicklinks, quicklinkForm, scriptCommands
@@ -137,7 +137,6 @@ enum LauncherMode: CaseIterable {
   case files
   /// Search in Files: `in` and Space at the root, files by the text inside them.
   case filesContent
-  case arcHistory
   case datePicker
   /// `ripcord pick`: lines handed in, one to choose.
   case pick
@@ -157,7 +156,6 @@ enum LauncherMode: CaseIterable {
     case .snippets: .searchSnippets
     case .snippetForm: .createSnippet
     case .repositories: .searchRepositories
-    case .httpStatusCodes: .httpStatusCodes
     case .colors: .colorHistory
     case .colorNames: .colorNames
     case .convertColor: .convertColor
@@ -171,7 +169,6 @@ enum LauncherMode: CaseIterable {
     case .scriptCommands: .searchScriptCommands
     case .runningApps: .runningApplications
     case .files, .filesContent: .searchFiles
-    case .arcHistory: nil
     case .datePicker: .pickDate
     case .emoji: .searchEmoji
     case .scriptOutput: nil
@@ -188,8 +185,6 @@ final class LauncherModel {
   var mode = LauncherMode.root
   /// Search Emoji & Symbols' grid width.
   var emojiColumns = 8
-  /// HTTP Status Codes' picture of the selected code, beside the list.
-  var httpStatusPicture = HTTPStatusPicture.none
   /// The history the clipboard rows were built from, for the preview of the selected one.
   var clipboard: ClipboardHistory?
   /// Clipboard History's type filter; nil lists every type.
@@ -206,8 +201,6 @@ final class LauncherModel {
   var extensionTitle: String?
   /// The extension's command whose list is open, for the footer to name with its icon.
   var extensionCommand: (title: String, icon: URL?)?
-  /// The browser whose history Search History lists.
-  var historyBrowser = ArcBrowser.arc
   /// Pick Date's calendar: the days picked and the month shown.
   var dates = DateSelection()
   var query = ""
@@ -282,13 +275,10 @@ final class LauncherModel {
     return menu.filter.isEmpty ? [(value: "", title: "-")] + matched : matched
   }
   /// The selected row's key in `scriptArguments` when it takes arguments: a script's path, or
-  /// Generate Dummy Text's settings key.
+  /// a command's settings key.
   var argumentScript: String? {
     switch selected?.action {
     case .runScript(let path)?: scriptArguments[path]?.isEmpty == false ? path : nil
-    case .cleanShot(let command)?: command.arguments == nil ? nil : command.settingsKey
-    case .arc(let command, let browser)?:
-      command.arguments == nil ? nil : command.settingsKey(in: browser)
     case .run(let command)?: scriptArguments[command.settingsKey] != nil ? command.settingsKey : nil
     case .openExtension(let key)?: scriptArguments[key]?.isEmpty == false ? key : nil
     default: nil
@@ -426,8 +416,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// Search Files' Spotlight query, kept while its list is open.
   private let fileSearch = FileSearch()
   private let runningApps = RunningApps()
-  /// Arc's Search History, read when the list opens.
-  private var arcHistory: [ArcHistory.Entry] = []
   /// Which toast is showing, so an older one doesn't clear a newer.
   private var scriptRun = 0
   /// The fullOutput run the output view waits for, so an earlier one's result never shows there.
@@ -585,10 +573,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
   private var emojiCatalog: EmojiCatalog?
   private var emojiHistory = EmojiHistory(
     fileURL: URL.applicationSupportDirectory.appending(path: "Ripcord/emoji.json"))
-  /// HTTP Status Codes' cat or dog picture, from the settings.
-  var httpStatusPicture = HTTPStatusPicture.none {
-    didSet { model.httpStatusPicture = httpStatusPicture }
-  }
   /// Search Emoji & Symbols' grid: rows of this many.
   /// Search Emoji & Symbols' columns and Return, from the settings.
   var emojiSettings = EmojiSettings() {
@@ -918,7 +902,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
       return Search.clipboardSections(
         for: query, history: clipboard.history, type: model.clipType)
     }
-    if model.mode == .httpStatusCodes { return Search.httpStatusSections(for: query) }
     if model.mode == .store {
       return Search.storeSections(
         for: query, entries: storeEntries, installed: storeInstalled, icon: storeIcon)
@@ -931,14 +914,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
             Search.storeDetailRow(detail.entry, installed: detail.installed, icon: detail.icon)
           ])
       ]
-    }
-    if model.mode == .arcHistory {
-      let browser = model.historyBrowser
-      let app =
-        NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.bundleID)
-        ?? URL(fileURLWithPath: "/Applications/\(browser.name).app")
-      return Search.arcHistorySections(
-        for: query, entries: arcHistory, app: app, name: browser.name)
     }
     if model.mode == .files || model.mode == .filesContent {
       let mode = model.mode
@@ -1267,33 +1242,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // A folder listed twice gives its scripts twice.
     model.scriptArguments = Dictionary(
       scripts.map { ($0.url.path, $0.arguments) }, uniquingKeysWith: { first, _ in first })
-    model.scriptArguments[BuiltinCommand.generateDummyText.settingsKey] = DummyText.arguments(
-      preferred: dummyTextLanguage)
     refreshCoffeeArguments()
     model.scriptArguments[BuiltinCommand.cloneRepo.settingsKey] = CloneRepo.arguments(
       folders: RepositoryIndex.roots(repositorySettings.folders))
-    for command in CleanShotCommand.allCases {
-      if let arguments = command.arguments {
-        model.scriptArguments[command.settingsKey] = arguments
-      }
-    }
-    for browser in ArcBrowser.allCases {
-      for command in ArcCommand.allCases {
-        if let arguments = command.arguments {
-          model.scriptArguments[command.settingsKey(in: browser)] = arguments
-        }
-      }
-    }
     for command in extensions where !command.fields.isEmpty {
       model.scriptArguments[command.settingsKey] = command.fields
-    }
-  }
-
-  /// Generate Dummy Text's language when its menu is left alone, first in that menu.
-  var dummyTextLanguage = DummyText.Language.japanese {
-    didSet {
-      model.scriptArguments[BuiltinCommand.generateDummyText.settingsKey] = DummyText.arguments(
-        preferred: dummyTextLanguage)
     }
   }
 
@@ -1422,20 +1375,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
   }
 
-  /// Generate Dummy Text: the length and language from the fields beside the search bar, pasted
-  /// into the app you were in, or copied. Run from a hotkey, the fields' defaults.
-  private func generateDummyText(copyOnly: Bool) {
-    let key = BuiltinCommand.generateDummyText.settingsKey
-    let values = model.argumentValues[key] ?? []
-    // Typed for this run, as a script's fields empty once it runs; the language stays chosen.
-    forgetTyped(key)
-    let length = DummyText.length(from: values.first ?? "")
-    let language =
-      values.count > 1
-      ? DummyText.Language(rawValue: values[1]) ?? dummyTextLanguage : dummyTextLanguage
-    paste(DummyText.generate(language, length: length), copyOnly: copyOnly)
-  }
-
   /// Asks before running a script that wants it, on the card System Actions ask on; its
   /// arguments stay typed meanwhile.
   private func askToRun(_ script: ScriptCommand) {
@@ -1480,7 +1419,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
 
   /// An extension's `run` command, with what its fields hold: the panel closes, and its answer,
   /// or why it failed, shows over the screen; text it answers to paste goes into the app you were
-  /// in, as Generate Dummy Text's does. A required field left empty opens to type in.
+  /// in. A required field left empty opens to type in.
   private func runExtension(_ command: ExtensionCommand) {
     let key = command.settingsKey
     let (arguments, missing) = command.arguments(from: model.argumentValues[key] ?? [])
@@ -1667,12 +1606,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
   }
 
   /// Whether Return on `row` only opens a list of its own in the panel, to be left again with Esc:
-  /// a command a mode belongs to, Search History, or an extension's `list` command. Anything that
+  /// a command a mode belongs to, or an extension's `list` command. Anything that
   /// acts at once (an app, a system action, a `run` command) isn't, so Tab never sets one off.
   private func opensItsList(_ row: SearchResult) -> Bool {
     switch row.action {
     case .run(let command): LauncherMode.allCases.contains { !$0.isForm && $0.command == command }
-    case .arc(.searchHistory, _): true
     case .openExtension(let key):
       extensions.first { $0.settingsKey == key }?.command.mode == "list"
     default: false
@@ -1774,7 +1712,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       }
       return true
     }
-    // ⌘ and ⌃ keys stay shortcuts, as ⌘↵ for Generate Dummy Text's copy.
+    // ⌘ and ⌃ keys stay shortcuts, as ⌘K for the actions.
     guard event.modifierFlags.isDisjoint(with: [.command, .control]) else { return false }
     let key = Int(event.keyCode)
     let back = event.modifierFlags.contains(.shift)
@@ -1826,7 +1764,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
   }
 
   /// A space typed right after the alias of a command that takes arguments goes into its first
-  /// field instead, as Raycast's: "lorem" then a space, and the number of characters is next.
+  /// field instead, as Raycast's: Clone Repo's alias then a space, and the repository is next.
   private func spaceAfterAlias(_ event: NSEvent) -> Bool {
     guard event.keyCode == UInt16(kVK_Space),
       event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]),
@@ -1943,8 +1881,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
   private func rank(_ row: SearchResult, running action: SearchResult.Action? = nil) {
     guard model.mode == .root, let key = row.rankingKey else { return }
     let action = action ?? row.action
-    // Copy Dummy Text runs Dummy Text, copying instead of pasting.
-    guard action == row.action || action == .copyDummyText else { return }
+    guard action == row.action else { return }
     // A typed Quicklink's or a fallback's query is what it searches for, not a name it was
     // picked for: counted without it.
     let query = row.itemKey == key ? model.query : ""
@@ -2175,37 +2112,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
       finishPick(pickItems[index])
       return hide()
     }
-    if action == .run(.generateDummyText) || action == .copyDummyText {
-      return generateDummyText(copyOnly: action == .copyDummyText)
-    }
-    // CleanShot X with what its field holds, read before hide() clears it.
-    if case .cleanShot(let command) = action {
-      let chosen = model.argumentValues[command.settingsKey]?.first ?? ""
-      hide()
-      // After hide(), so a capture doesn't include the panel.
-      if !(command.url(argument: chosen).map(NSWorkspace.shared.open) ?? false) { NSSound.beep() }
-      return
-    }
-    // Arc or Cra with its Space or URL field, read before hide() clears it.
-    if case .arc(.searchHistory, let browser) = action {
-      do {
-        arcHistory = try ArcHistory.recent(from: browser.historyFile)
-      } catch {
-        return onError("Couldn't read \(browser.name)'s history: \(error.localizedDescription)")
-      }
-      model.historyBrowser = browser
-      return open(.arcHistory)
-    }
-    if case .arc(let command, let browser) = action {
-      let typed = model.argumentValues[command.settingsKey(in: browser)]?.first ?? ""
-      if panel.isVisible { hide() }
-      if let message = ArcWindows.run(
-        command, in: browser, argument: typed, report: { [weak self] in self?.onError($0) })
-      {
-        onError(message)
-      }
-      return
-    }
     if action == .run(.cloneRepo) { return cloneRepo() }
     if action == .run(.removeRepo) {
       if !(panel.isVisible && model.mode == .removeRepos) { scanRepositories() }
@@ -2237,7 +2143,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
       return open(.clipboard)
     }
     if action == .run(.searchSnippets) { return open(.snippets) }
-    if action == .run(.httpStatusCodes) { return open(.httpStatusCodes) }
     if action == .run(.store) { return openStore() }
     if case .store(let storeAction) = action { return store(storeAction) }
     if action == .run(.runningApplications) { return open(.runningApps) }
@@ -2722,8 +2627,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
       board.clearContents()
       board.writeObjects([url as NSURL])
       if !NSPerformService("Finder/Show Info", board) { NSSound.beep() }
-    case .cleanShot, .arc:
-      break  // Run with its field, above.
     case .run(.settings), .configure, .configureMenu, .setHotkey, .setAlias, .deleteHotkey,
       .deleteAlias, .disableCommand, .pasteText, .setQuery:
       break  // Opened, saved or pasted before hide(), above.
@@ -2777,7 +2680,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     case .cleanKeyboard(let seconds):
       onCleanKeyboard(seconds)
     case .run(.resetWindowPosition), .run(.clipboardHistory), .run(.searchSnippets),
-      .run(.searchRepositories), .run(.httpStatusCodes), .run(.runningApplications),
+      .run(.searchRepositories), .run(.runningApplications),
       .run(.searchFiles), .searchFiles, .searchSnippets,
       .run(.pickDate),
       .run(.sleepTimer), .run(.colorHistory),
@@ -2800,8 +2703,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
       break  // Handled above, without hiding the panel.
     case .run(.checkForUpdates):
       onCheckForUpdates()
-    case .run(.generateDummyText), .copyDummyText:
-      break  // Handled above, where it reads the fields before hide() empties them.
     case .pick:
       break  // Handled above, before hide() would cancel it.
     case .run(.quit):

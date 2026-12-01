@@ -46,15 +46,15 @@ struct ArgumentFieldNavigationTests {
   @Test func aSpaceAfterAnAliasEntersTheFields() {
     #expect(
       ArgumentFieldNavigation.spaceEntersFields(
-        previous: "lorem", query: "lorem ", alias: "Lorem", takesArguments: true))
+        previous: "clone", query: "clone ", alias: "Clone", takesArguments: true))
     #expect(
       !ArgumentFieldNavigation.spaceEntersFields(
-        previous: "lorem", query: "lorem ", alias: "lorem", takesArguments: false))
+        previous: "clone", query: "clone ", alias: "clone", takesArguments: false))
     #expect(
       !ArgumentFieldNavigation.spaceEntersFields(
-        previous: "lore", query: "lore ", alias: "lorem", takesArguments: true))
+        previous: "clon", query: "clon ", alias: "clone", takesArguments: true))
     #expect(
       !ArgumentFieldNavigation.spaceEntersFields(
-        previous: "lorem", query: "lorem x", alias: "lorem", takesArguments: true))
+        previous: "clone", query: "clone x", alias: "clone", takesArguments: true))
   }
 }
