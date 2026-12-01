@@ -4,6 +4,19 @@ import RipcordControl
 import RipcordCore
 import SwiftUI
 
+/// The Store's list while it loads, or why it couldn't.
+enum StoreStatus: Equatable {
+  case loading, ready
+  case failed(String)
+}
+
+/// The extension whose details the Store shows, and the version of it installed, if any.
+struct StoreDetail {
+  let entry: Store.Entry
+  let installed: String?
+  let icon: URL?
+}
+
 /// Raycast's in-panel alert: Return runs `action`, Esc cancels.
 struct Confirmation {
   /// Whose icon the card shows.
@@ -18,6 +31,8 @@ struct Confirmation {
   let message: String
   let confirmTitle: String
   let action: SearchResult.Action
+  /// A red confirm button, for what can't be undone; installing isn't.
+  var isDestructive = true
 }
 
 /// Configure Command's Set Hotkey… or Set Alias…, open over the panel as Raycast's are.
@@ -126,6 +141,8 @@ enum LauncherMode {
   case pick
   /// An extension's `list` command.
   case extensionList
+  /// The Store's list, and one extension's details.
+  case store, storeDetail
 
   /// A form, with no query or rows: the footer names it, and ⌘↵ saves it.
   var isForm: Bool { [.snippetForm, .bookmarkForm, .quicklinkForm].contains(self) }
@@ -158,6 +175,7 @@ enum LauncherMode {
     case .scriptOutput: nil
     case .notes: .searchNotes
     case .pick, .extensionList: nil
+    case .store, .storeDetail: .store
     }
   }
 }
@@ -197,6 +215,8 @@ final class LauncherModel {
   var menu: OpenMenu?
   /// A question asked over the panel before something that can't be undone.
   var confirmation: Confirmation?
+  var storeStatus = StoreStatus.loading
+  var storeDetail: StoreDetail?
   var configureEditor: ConfigureEditor?
   /// Each row's hotkey by `SearchResult.itemKey`, shown on the selected row as Raycast does.
   var hotkeys: [String: String] = [:]
@@ -386,6 +406,14 @@ final class LauncherController: NSObject, NSWindowDelegate {
   private var scripts: [ScriptCommand] = []
   /// Installed extensions' commands, their manifests read again each time the panel shows.
   private var extensions: [ExtensionCommand] = []
+  /// The Store's index, read each time it opens, and the versions installed, by name.
+  private var storeEntries: [Store.Entry] = []
+  private var storeInstalled: [String: String] = [:]
+  /// What was typed in the Store's list, put back on leaving an extension's details.
+  private var storeQuery = ""
+  /// The Store's icons, fetched with its index, as panel rows draw only files.
+  private static let storeIcons = URL.cachesDirectory.appending(
+    path: "io.github.meltin.ripcord/store-icons", directoryHint: .isDirectory)
   /// Each extension's preferences as set in Settings, by extension name; unset ones run with
   /// their defaults.
   var extensionPreferences: [String: [String: String]] = [:]
@@ -882,6 +910,19 @@ final class LauncherController: NSObject, NSWindowDelegate {
         for: query, history: clipboard.history, type: model.clipType)
     }
     if model.mode == .httpStatusCodes { return Search.httpStatusSections(for: query) }
+    if model.mode == .store {
+      return Search.storeSections(
+        for: query, entries: storeEntries, installed: storeInstalled, icon: storeIcon)
+    }
+    if model.mode == .storeDetail, let detail = model.storeDetail {
+      return [
+        SearchSection(
+          title: detail.entry.title,
+          results: [
+            Search.storeDetailRow(detail.entry, installed: detail.installed, icon: detail.icon)
+          ])
+      ]
+    }
     if model.mode == .arcHistory {
       let browser = model.historyBrowser
       let app =
@@ -1087,8 +1128,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
         model.mode = list
         return update(model.returnQuery)
       }
-      // An edit always goes back to its list, even one its hotkey opened.
+      // An edit always goes back to its list, even one its hotkey opened; so do the Store's
+      // details.
       if model.mode == .snippetForm, model.formSource != nil { return goBack() }
+      if model.mode == .storeDetail { return goBack() }
       if model.mode == .bookmarkForm, model.bookmarkDraft.original != nil { return goBack() }
       if model.mode == .quicklinkForm, model.quicklinkDraft.fromList { return goBack() }
       // Like Raycast: Esc leaves a command's list for the root search first; a pick is left.
@@ -2157,6 +2200,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
     if action == .run(.searchSnippets) { return open(.snippets) }
     if action == .run(.httpStatusCodes) { return open(.httpStatusCodes) }
+    if action == .run(.store) { return openStore() }
+    if case .store(let storeAction) = action { return store(storeAction) }
     if action == .run(.runningApplications) { return open(.runningApps) }
     if action == .run(.searchFiles) { return open(.files) }
     // "f report" at the root: Search Files, looking for what was typed after its alias.
@@ -2706,7 +2751,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
       .editBookmark, .moveBookmarkMenu, .moveBookmark,
       .run(.searchEmoji), .emoji, .emojiSkinToneMenu, .togglePinnedEmoji, .resetEmojiRanking,
       .toggleFavorite,
-      .openDraft, .discardDraft, .runScript, .openExtension, .run(.searchNotes), .deleteNote,
+      .openDraft, .discardDraft, .runScript, .openExtension, .store, .run(.store),
+      .run(.searchNotes), .deleteNote,
       .copyNoteAsMenu,
       .duplicateNote, .deleteAllNotes,
       .moveFavorite, .resetRanking,
@@ -3146,6 +3192,158 @@ final class LauncherController: NSObject, NSWindowDelegate {
     update("")
   }
 
+  // MARK: Store
+
+  private func storeIcon(_ name: String) -> URL? {
+    let url = Self.storeIcons.appending(path: "\(name).png")
+    return FileManager.default.fileExists(atPath: url.path) ? url : nil
+  }
+
+  private func refreshInstalled() {
+    storeInstalled = Dictionary(
+      InstalledExtension.scan(ExtensionCommand.root()).map { ($0.id, $0.manifest.version ?? "") },
+      uniquingKeysWith: { first, _ in first })
+  }
+
+  /// Opens the Store's list at once, and fills it when its index and icons have come; only now
+  /// is anything fetched, so the root search never waits on the network.
+  private func openStore() {
+    storeEntries = []
+    storeQuery = ""
+    refreshInstalled()
+    model.storeStatus = .loading
+    open(.store)
+    Task { [weak self] in
+      let status: StoreStatus
+      var entries: [Store.Entry] = []
+      do {
+        let request = URLRequest(
+          url: Store.indexURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+          throw Store.Failure.badIndex
+        }
+        entries = try Store.entries(from: data)
+        try? FileManager.default.createDirectory(
+          at: Self.storeIcons, withIntermediateDirectories: true)
+        for entry in entries {
+          guard let url = entry.iconURL,
+            let (icon, response) = try? await URLSession.shared.data(from: url),
+            (response as? HTTPURLResponse)?.statusCode == 200, icon.count < 1_000_000
+          else { continue }
+          try? icon.write(to: Self.storeIcons.appending(path: "\(entry.name).png"))
+        }
+        status = .ready
+      } catch let failure as Store.Failure {
+        status = .failed(failure.message)
+      } catch {
+        status = .failed(error.localizedDescription)
+      }
+      guard let self, model.mode == .store || model.mode == .storeDetail else { return }
+      storeEntries = entries
+      model.storeStatus = status
+      if model.mode == .store { refreshRows(selecting: model.selected?.id) }
+    }
+  }
+
+  private func store(_ action: StoreAction) {
+    switch action {
+    case .details(let name):
+      guard let entry = storeEntries.first(where: { $0.name == name }) else {
+        return NSSound.beep()
+      }
+      storeQuery = model.query
+      model.storeDetail = StoreDetail(
+        entry: entry, installed: storeInstalled[name], icon: storeIcon(name))
+      model.mode = .storeDetail
+      update("")
+    case .viewSource(let name):
+      guard let url = storeEntries.first(where: { $0.name == name })?.sourceURL else {
+        return NSSound.beep()
+      }
+      hide()
+      NSWorkspace.shared.open(url)
+    case .install(let name, let confirmed):
+      guard let entry = storeEntries.first(where: { $0.name == name }) else {
+        return NSSound.beep()
+      }
+      let updating = storeInstalled[name] != nil
+      guard confirmed else {
+        model.menu = nil
+        let declared =
+          entry.permissions.isEmpty
+          ? "It declares no permissions."
+          : "It declares: \(entry.permissions.joined(separator: ", "))."
+        model.confirmation = Confirmation(
+          icon: .command(.store),
+          title: updating ? "Update “\(entry.title)”?" : "Install “\(entry.title)”?",
+          message: declared + " Nothing in it runs until you use one of its commands.",
+          confirmTitle: updating ? "Update" : "Install",
+          action: .store(.install(name, confirmed: true)),
+          isDestructive: false)
+        return
+      }
+      model.confirmation = nil
+      HUD.show(updating ? "Updating \(entry.title)…" : "Installing \(entry.title)…")
+      Task { [weak self] in
+        do {
+          let request = URLRequest(
+            url: Store.archiveURL, cachePolicy: .reloadIgnoringLocalCacheData,
+            timeoutInterval: 60)
+          let (archive, response) = try await URLSession.shared.download(for: request)
+          defer { try? FileManager.default.removeItem(at: archive) }
+          guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw Store.Failure.notInArchive
+          }
+          // Unpacked by tar, off the main thread.
+          try await Task.detached {
+            try Store.install(entry, archive: archive, into: ExtensionCommand.root())
+          }.value
+          HUD.show(updating ? "Updated \(entry.title)" : "Installed \(entry.title)")
+        } catch let failure as Store.Failure {
+          HUD.show("\(entry.title): \(failure.message)", .failed)
+        } catch {
+          HUD.show("\(entry.title): \(error.localizedDescription)", .failed)
+        }
+        self?.storeChanged(name)
+      }
+    case .uninstall(let name, let confirmed):
+      guard
+        let installed = InstalledExtension.scan(ExtensionCommand.root()).first(where: {
+          $0.id == name
+        })
+      else { return NSSound.beep() }
+      guard confirmed else {
+        model.menu = nil
+        model.confirmation = Confirmation(
+          icon: .command(.store), title: "Uninstall “\(installed.manifest.title)”?",
+          message: "Its folder moves to the Trash; a linked one loses only its link.",
+          confirmTitle: "Uninstall", action: .store(.uninstall(name, confirmed: true)))
+        return
+      }
+      model.confirmation = nil
+      do {
+        try ExtensionCommand.uninstall(installed.folder)
+        HUD.show("Uninstalled \(installed.manifest.title)")
+      } catch {
+        HUD.show("\(installed.manifest.title): \(error.localizedDescription)", .failed)
+      }
+      storeChanged(name)
+    }
+  }
+
+  /// After an install, update or uninstall: what's installed is read again, and the list or
+  /// details shown say so.
+  private func storeChanged(_ name: String) {
+    refreshInstalled()
+    rescanScripts()
+    if model.mode == .storeDetail, let detail = model.storeDetail, detail.entry.name == name {
+      model.storeDetail = StoreDetail(
+        entry: detail.entry, installed: storeInstalled[name], icon: detail.icon)
+    }
+    if model.mode == .store || model.mode == .storeDetail { refreshRows() }
+  }
+
   /// An edit goes back to Search Snippets, where it started; anything else to the root search.
   private func goBack() {
     // Where a borrowed form goes back to, read before its own draft is put back in its place.
@@ -3153,6 +3351,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
       putBackSetAside()
       model.mode = list
       return update(model.returnQuery)
+    }
+    if model.mode == .storeDetail {
+      let name = model.storeDetail?.entry.name
+      model.mode = .store
+      update(storeQuery)
+      return refreshRows(selecting: name.map { "store:\($0)" })
     }
     let quicklinkDraft = model.quicklinkDraft
     stashDraft()

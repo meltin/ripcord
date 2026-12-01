@@ -23,6 +23,9 @@ let package = Package(
         .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])
       ]
     ),
-    .testTarget(name: "RipcordCoreTests", dependencies: ["RipcordCore", "RipcordControl"]),
+    // Fixtures are read from disk by path, an extension's folder as installed ones sit.
+    .testTarget(
+      name: "RipcordCoreTests", dependencies: ["RipcordCore", "RipcordControl"],
+      exclude: ["Fixtures"]),
   ]
 )

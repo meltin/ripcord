@@ -4,13 +4,13 @@ import Testing
 @testable import RipcordCore
 
 @Suite struct ExtensionTests {
-  /// The repository's extensions/ folder, as installed extensions sit in theirs.
-  private let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-    .deletingLastPathComponent().deletingLastPathComponent()
-  private var extensions: URL { repository.appending(path: "extensions") }
+  /// A folder of extensions for the tests, as installed ones sit in theirs; the real ones live in
+  /// ripcordapp/extensions, tested there.
+  private let extensions = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .appending(path: "Fixtures/extensions")
 
-  private func bookmarks() throws -> ExtensionCommand {
-    try #require(ExtensionCommand.scan(extensions).first { $0.manifest.name == "bookmarks" })
+  private func links() throws -> ExtensionCommand {
+    try #require(ExtensionCommand.scan(extensions).first { $0.manifest.name == "links" })
   }
 
   @Test func scanListsListAndRunCommandsOnlyFromReadableManifests() throws {
@@ -87,47 +87,47 @@ import Testing
   }
 
   @Test func storedPreferencesOverrideTheirDefaults() throws {
-    let request = try bookmarks().request(
+    let request = try links().request(
       query: "", preferences: ["file": "~/notes/links.md"], home: "/Users/me")
     #expect(
       String(decoding: request, as: UTF8.self).contains(#""file":"/Users/me/notes/links.md""#))
   }
 
   @Test func aDisabledExtensionHidesItsCommands() throws {
-    let command = try bookmarks()
+    let command = try links()
     let items = [ExtensionCommand.settingsKey(of: command.manifest): ItemSettings(disabled: true)]
     #expect(
-      !Search.results(for: "search bookmarks", apps: [], quicklinks: [], extensions: [command])
+      !Search.results(for: "search links", apps: [], quicklinks: [], extensions: [command])
         .isEmpty)
     #expect(
       !Search.results(
-        for: "search bookmarks", apps: [], quicklinks: [], items: items, extensions: [command]
+        for: "search links", apps: [], quicklinks: [], items: items, extensions: [command]
       ).contains { $0.id == command.settingsKey })
     // Its ⌘K configures it, and turns it off.
     let row = try #require(
-      Search.results(for: "search bookmarks", apps: [], quicklinks: [], extensions: [command])
+      Search.results(for: "search links", apps: [], quicklinks: [], extensions: [command])
         .first { $0.id == command.settingsKey })
     #expect(row.actions.contains { $0.action == .configureMenu(command.settingsKey) })
   }
 
   @Test func runStaysInsideTheExtensionsFolder() throws {
-    let command = try bookmarks()
-    #expect(command.executable?.url.path == extensions.path + "/bookmarks/bin/bookmarks")
+    let command = try links()
+    #expect(command.executable?.url.path == extensions.path + "/links/bin/links")
     let escaping = ExtensionCommand(
       folder: command.folder, manifest: command.manifest,
       command: .init(name: "x", title: "X", mode: "list", run: "../../etc/thing --flag"))
     #expect(escaping.executable == nil)
     let withArguments = ExtensionCommand(
       folder: command.folder, manifest: command.manifest,
-      command: .init(name: "x", title: "X", mode: "list", run: "bin/bookmarks search  all"))
+      command: .init(name: "x", title: "X", mode: "list", run: "bin/links search  all"))
     #expect(withArguments.executable?.arguments == ["search", "all"])
   }
 
   @Test func theRequestCarriesPreferencesAtTheirDefaults() throws {
-    let request = try bookmarks().request(query: "gi", home: "/Users/me")
+    let request = try links().request(query: "gi", home: "/Users/me")
     #expect(
       String(decoding: request, as: UTF8.self)
-        == #"{"apiVersion":1,"arguments":{},"command":"search","preferences":{"file":"/Users/me/.config/ripcord/bookmarks.md"},"query":"gi"}"#
+        == #"{"apiVersion":1,"arguments":{},"command":"search","preferences":{"file":"/Users/me/.config/ripcord/links.md"},"query":"gi"}"#
     )
   }
 
@@ -150,11 +150,11 @@ import Testing
               {"title": "Open", "type": "open", "target": "~/Documents"}]}]}
         ]}
         """#.utf8))
-    let command = try bookmarks()
+    let command = try links()
     let all = Search.extensionSections(for: "", list: list, command: command)
     // A row with no action Ripcord runs yet is left out; an untitled section takes the
     // extension's title.
-    #expect(all.map(\.title) == ["Work", "Bookmarks"])
+    #expect(all.map(\.title) == ["Work", "Links"])
     #expect(all.flatMap(\.results).map(\.title) == ["GitHub", "Home"])
     let github = all[0].results[0]
     #expect(github.action == .open(URL(string: "https://github.com")!))
@@ -174,127 +174,11 @@ import Testing
     #expect(Search.extensionSections(for: "zzz", list: list, command: command).isEmpty)
   }
 
-  /// The extension reads bookmarks.md as the built-in does: the same sections, rows, URLs and
-  /// subtitles from a file with each case the built-in handles.
-  @Test(arguments: [false, true])
-  func bookmarksExtensionMatchesTheBuiltIn(windowsLines: Bool) throws {
-    let text = """
-      ---
-      # front matter, not a heading
-      ---
-      - [Before Any Heading](https://first.example/path) - At the top
-
-      # Work ##
-      - [GitHub](https://github.com/meltin/ripcord)
-      * [ ] [Task](https://tasks.example) - With a box
-        - [x] [Done](https://done.example/a?b=c#d)
-      - [Wiki](https://en.wikipedia.org/wiki/Swift_(programming_language)) - With "quotes" and \\ too
-      - [Tip](https://tip.example "A link title")
-      - [Mail](mailto:me@example.com)
-      - [Port](https://user@port.example:8080/x)
-      - not a bookmark
-      ```
-      - [In a Fence](https://fence.example)
-      ```
-
-      ## Work
-      - [Second Work](https://second.example) -
-      ~~~
-      - [Tilde Fence](https://tilde.example)
-      ~~~
-      ### Empty
-
-      #NotAHeading
-      - [Under Second](https://under.example)
-      - [No Scheme](example.com)
-      - [](https://untitled.example)
-      - [日本語](https://日本.example/パス) - 説明
-      """
-    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let file = folder.appending(path: "bookmarks.md")
-    // As a file saved on Windows: CRLF endings and a byte order mark.
-    let written = windowsLines ? "\u{FEFF}" + text.replacing("\n", with: "\r\n") : text
-    try Data(written.utf8).write(to: file)
-
-    let builtIn = Search.bookmarkSections(for: "", file: BookmarkFile(text: written))
-    let command = try bookmarks()
-    let list = try JSONDecoder().decode(
-      ExtensionList.self, from: run(command, file: file.path))
-    let extended = Search.extensionSections(for: "", list: list, command: command)
-
-    #expect(extended.map(\.title) == builtIn.map(\.title))
-    let rows = { (sections: [SearchSection]) in
-      sections.flatMap(\.results).map { [$0.title, $0.subtitle, "\($0.action)"] }
-    }
-    #expect(rows(extended) == rows(builtIn))
-    #expect(extended.flatMap(\.results).count == 11)
-    // What's typed finds what the built-in finds, by title, URL or description; the fuzzy match
-    // may find more.
-    for query in ["git", "example", "wikipedia.org", "with a box", "日本", "tasks.ex"] {
-      let found = Set(
-        Search.extensionSections(for: query, list: list, command: command).flatMap(\.results)
-          .map(\.title))
-      let builtInFound = Set(
-        Search.bookmarkSections(for: query, file: BookmarkFile(text: written)).flatMap(\.results)
-          .map(\.title))
-      #expect(!builtInFound.isEmpty)
-      #expect(builtInFound.isSubset(of: found), "\(query)")
-    }
-    // Copy URL and Copy Title, as the built-in's ⌘K has them.
-    let github = try #require(extended.flatMap(\.results).first { $0.title == "GitHub" })
-    #expect(
-      github.actions.map(\.action) == [
-        .open(URL(string: "https://github.com/meltin/ripcord")!),
-        .copy("https://github.com/meltin/ripcord"), .copy("GitHub"),
-      ])
-  }
-
-  @Test func bookmarksExtensionAnswersAnEmptyListWithoutTheFile() throws {
-    let list = try JSONDecoder().decode(
-      ExtensionList.self, from: run(try bookmarks(), file: "/nonexistent/bookmarks.md"))
-    #expect(list.sections.isEmpty)
-  }
-
-  private func run(_ command: ExtensionCommand, file: String) throws -> Data {
-    let (url, arguments) = try #require(command.executable)
-    let request = String(decoding: command.request(query: ""), as: UTF8.self)
-      .replacing(/"file":"[^"]*"/, with: #""file":"\#(file)""#)
-    return try ExtensionRunner.run(
-      url, arguments: arguments, in: command.folder, input: Data(request.utf8),
-      environment: ProcessInfo.processInfo.environment, timeout: 10
-    ).get()
-  }
-
-  /// CleanShot X as an extension opens the URL the built-in opens, for every command and choice,
-  /// and lists the same commands with the same fields.
-  @Test func cleanShotExtensionMatchesTheBuiltIn() throws {
-    let commands = ExtensionCommand.scan(extensions).filter { $0.manifest.name == "cleanshot" }
-    #expect(commands.map(\.command.name) == CleanShotCommand.allCases.map(\.rawValue))
-    #expect(commands.map(\.command.title) == CleanShotCommand.allCases.map(\.title))
-    // A stand-in for open(1), first on PATH, that writes down the URL.
-    let bin = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-    try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: bin) }
-    let opened = bin.appending(path: "opened")
-    try Data("#!/bin/sh\nprintf '%s' \"$1\" > '\(opened.path)'\n".utf8)
-      .write(to: bin.appending(path: "open"))
-    try FileManager.default.setAttributes(
-      [.posixPermissions: 0o755], ofItemAtPath: bin.appending(path: "open").path)
-    for (command, builtIn) in zip(commands, CleanShotCommand.allCases) {
-      #expect(command.fields == builtIn.arguments ?? [], "\(builtIn)")
-      for choice in [""] + (builtIn.arguments?.first?.data?.map(\.value) ?? []) {
-        let (named, _) = command.arguments(from: [choice])
-        try ExtensionRunner.run(
-          command, arguments: named, path: bin.path + ":/usr/bin:/bin", timeout: 10
-        ).get()
-        #expect(
-          (try? String(contentsOf: opened, encoding: .utf8))
-            == builtIn.url(argument: choice)?
-            .absoluteString, "\(builtIn) \(choice)")
-      }
-    }
+  @Test func aListCommandAnswersFromItsFolder() throws {
+    let command = try links()
+    let list = try ExtensionRunner.list(command, query: "", path: "/usr/bin:/bin", timeout: 10)
+      .get()
+    #expect(list.sections[0].items.map(\.title) == ["Example"])
   }
 }
 

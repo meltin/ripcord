@@ -1,0 +1,12 @@
+{
+  "apiVersion": 1,
+  "name": "links",
+  "title": "Links",
+  "preferences": [
+    { "name": "file", "type": "file", "default": "~/.config/ripcord/links.md" }
+  ],
+  "commands": [
+    { "name": "search", "title": "Search Links", "keyword": "lnk", "mode": "list",
+      "run": "bin/links" }
+  ]
+}

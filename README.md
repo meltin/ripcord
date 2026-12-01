@@ -124,8 +124,10 @@ them made to work as Raycast's do:
   </tr>
 </table>
 
-These extensions are built in for now. Once an extension format is settled, they'll move to a
-repository of their own.
+These are built in for now; they're moving to
+[ripcordapp/extensions](https://github.com/ripcordapp/extensions), whose extensions the **Store**
+command lists and installs (Bookmarks and CleanShot X so far). Each installed one gets a page under
+Settings › Extensions. How they work is in [Extensions](./docs/design/extensions.md).
 
 ## Quick start
 

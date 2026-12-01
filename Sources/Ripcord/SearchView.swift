@@ -127,12 +127,16 @@ struct SearchView: View {
         QuicklinkForm(model: model)
       } else if model.mode == .scriptOutput {
         ScriptOutputView(output: model.scriptOutput)
+      } else if model.mode == .storeDetail, let detail = model.storeDetail {
+        StoreDetailView(detail: detail)
       } else if model.mode == .colorWheel {
         ColorWheel()
       } else if model.mode == .datePicker {
         DateGrid(dates: model.dates, onCommand: onCommand)
       } else if model.sections.isEmpty {
-        EmptyState(query: model.query, mode: model.mode, browser: model.historyBrowser.name)
+        EmptyState(
+          query: model.query, mode: model.mode, browser: model.historyBrowser.name,
+          storeStatus: model.storeStatus)
       } else if model.mode == .emoji {
         EmojiGrid(model: model, onCommand: onCommand)
       } else if model.mode == .httpStatusCodes, model.httpStatusPicture != .none {
@@ -148,7 +152,7 @@ struct SearchView: View {
         .repositories, .removeRepos, .httpStatusCodes, .colors, .colorNames, .convertColor,
         .favoriteColors,
         .bookmarks, .notes, .pick, .quicklinks, .scriptCommands, .runningApps, .files,
-        .extensionList,
+        .extensionList, .store,
         .filesContent, .arcHistory,
       ].contains(
         model.mode)
@@ -272,6 +276,7 @@ private struct EmptyState: View {
   let mode: LauncherMode
   /// The browser Search History reads.
   let browser: String
+  var storeStatus = StoreStatus.ready
 
   private var message: String {
     switch mode {
@@ -351,6 +356,15 @@ private struct EmptyState: View {
       "Nothing to show."
     case .extensionList:
       "Nothing matches “\(query)”."
+    case .store:
+      switch storeStatus {
+      case .loading: "Loading the Store…"
+      case .failed(let reason): "Couldn't load the Store: \(reason)"
+      case .ready where query.trimmingCharacters(in: .whitespaces).isEmpty:
+        "The Store lists no extensions yet."
+      case .ready: "No extension matches “\(query)”."
+      }
+    case .storeDetail: ""
     }
   }
 
@@ -446,7 +460,8 @@ struct ResultIcon: View {
 
   @ViewBuilder private var symbol: some View {
     switch result.action {
-    case _ where result.kind == .extensionItem, .openExtension:
+    case _ where result.kind == .extensionItem || result.kind == .storeExtension, .openExtension,
+      .store:
       // The extension's own icon, as Raycast draws an extension's on its commands and rows.
       if let icon = result.thumbnail.flatMap(NSImage.init(contentsOf:)) {
         Image(nsImage: icon).resizable().frame(width: 24, height: 24)
@@ -705,6 +720,7 @@ extension BuiltinCommand {
     case .exportSnippets: "square.and.arrow.up"
     case .importSnippets: "square.and.arrow.down"
     case .settings: "gearshape.fill"
+    case .store: "bag"
     // Raycast's Coffee draws every command with its cup.
     case .caffeinate, .toggleCaffeinate, .caffeinateFor, .caffeinateUntil, .caffeinateWhile:
       "cup.and.saucer.fill"
@@ -767,6 +783,7 @@ extension BuiltinCommand {
     case .searchFiles: .gray
     case .httpStatusCodes: .teal
     case .settings, .resetWindowPosition, .checkForUpdates: .gray
+    case .store: .red
     }
   }
 }
@@ -1838,6 +1855,101 @@ private struct ScriptOutputView: View {
   }
 }
 
+/// An extension's details in the Store, as Raycast's Store shows one: its icon, title and
+/// author, what it does and its commands, and beside them what it declares it uses, where its
+/// source is, and its version. Return installs it; the panel's footer and ⌘K say so.
+private struct StoreDetailView: View {
+  let detail: StoreDetail
+
+  var body: some View {
+    let entry = detail.entry
+    HStack(alignment: .top, spacing: 20) {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 14) {
+          HStack(spacing: 14) {
+            Group {
+              if let icon = detail.icon.flatMap(NSImage.init(contentsOf:)) {
+                Image(nsImage: icon).resizable()
+              } else {
+                Glyph("square.grid.2x2.fill", pointSize: 26).foregroundStyle(.white)
+                  .frame(maxWidth: .infinity, maxHeight: .infinity)
+                  .background(Color.gray.gradient, in: RoundedRectangle(cornerRadius: 12))
+              }
+            }
+            .frame(width: 52, height: 52)
+            VStack(alignment: .leading, spacing: 3) {
+              Text(entry.title).font(.system(size: 22, weight: .bold))
+              Text(byline).font(.system(size: 13)).foregroundStyle(.secondary)
+            }
+          }
+          if !entry.description.isEmpty {
+            section("Description") { Text(entry.description).font(.system(size: 14)) }
+          }
+          if !entry.commands.isEmpty {
+            section("Commands") {
+              VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(entry.commands.enumerated()), id: \.offset) { _, command in
+                  VStack(alignment: .leading, spacing: 1) {
+                    Text(command.title).font(.system(size: 14, weight: .medium))
+                    if !command.description.isEmpty {
+                      Text(command.description).font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 14)
+        .padding(.bottom, LauncherController.footerHeight + 12)
+      }
+      .thinScroller()
+      VStack(alignment: .leading, spacing: 14) {
+        section("Permissions") {
+          if entry.permissions.isEmpty {
+            Text("None declared").font(.system(size: 13)).foregroundStyle(.secondary)
+          } else {
+            VStack(alignment: .leading, spacing: 4) {
+              ForEach(entry.permissions, id: \.self) {
+                Text($0).font(.system(size: 13, design: .monospaced))
+              }
+            }
+          }
+        }
+        section("Installed") {
+          Text(detail.installed.map { $0.isEmpty ? "Yes" : $0 } ?? "No").font(.system(size: 13))
+        }
+        section("Source") {
+          Text("ripcordapp/extensions/\(entry.path)").font(.system(size: 13))
+            .foregroundStyle(.secondary)
+        }
+      }
+      .frame(width: 210, alignment: .leading)
+      .padding(.top, 14)
+    }
+    .padding(.horizontal, 22)
+  }
+
+  private var byline: String {
+    let entry = detail.entry
+    return
+      ([entry.author, entry.version.isEmpty ? "" : "Version \(entry.version)"]
+      + ["\(entry.commands.count) command\(entry.commands.count == 1 ? "" : "s")"])
+      .filter { !$0.isEmpty }.joined(separator: " · ")
+  }
+
+  private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content)
+    -> some View
+  {
+    VStack(alignment: .leading, spacing: 5) {
+      Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+      content()
+    }
+  }
+}
+
 /// Search Emoji & Symbols' grid, as Raycast lays it out: each section's name and count over
 /// rows of rounded tiles.
 private struct EmojiGrid: View {
@@ -2215,7 +2327,8 @@ private struct ConfirmationCard: View {
       AlertCard(
         art: .glyph(icon.symbol, icon.color), title: confirmation.title,
         message: confirmation.message, confirmTitle: confirmation.confirmTitle,
-        isDestructive: true, onCancel: { onCommand(.cancel) }, onConfirm: { onCommand(.submit) })
+        isDestructive: confirmation.isDestructive, onCancel: { onCommand(.cancel) },
+        onConfirm: { onCommand(.submit) })
     }
   }
 }
@@ -2529,6 +2642,7 @@ extension SearchResult.Kind {
     case .line: "Line"
     case .page: "Page"
     case .extensionItem: "Item"
+    case .storeExtension: "Extension"
     }
   }
 }
@@ -2712,6 +2826,8 @@ extension LauncherMode {
     case .scriptOutput: "Script Output"
     case .pick: "Pick a Line…"
     case .extensionList: "Search…"
+    case .store: "Search Store for Extensions…"
+    case .storeDetail: ""
     }
   }
 }

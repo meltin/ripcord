@@ -1,0 +1,163 @@
+import Foundation
+import Testing
+
+@testable import RipcordCore
+
+@Suite struct StoreTests {
+  /// A folder that's removed when the test ends.
+  private final class Scratch {
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    init() throws {
+      try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    }
+    deinit { try? FileManager.default.removeItem(at: url) }
+  }
+
+  private let demo = Store.Entry(
+    name: "demo", title: "Demo", version: "1.0.0", path: "demo", permissions: ["exec"])
+
+  /// An archive as GitHub serves the repository: one top folder holding the extensions.
+  private func archive(
+    in scratch: Scratch, name: String = "demo", manifestName: String = "demo",
+    permissions: [String] = ["exec"], link: Bool = false
+  ) throws -> URL {
+    let source = scratch.url.appending(path: "src-\(UUID().uuidString)")
+    let top = source.appending(path: "extensions-main")
+    let folder = top.appending(path: name)
+    try FileManager.default.createDirectory(
+      at: folder.appending(path: "bin"), withIntermediateDirectories: true)
+    let manifest: [String: Any] = [
+      "apiVersion": 1, "name": manifestName, "title": "Demo", "permissions": permissions,
+      "commands": [["name": "go", "title": "Go", "mode": "run", "run": "bin/go"]],
+    ]
+    try JSONSerialization.data(withJSONObject: manifest).write(
+      to: folder.appending(path: "ripcord.json"))
+    let script = folder.appending(path: "bin/go")
+    try Data("#!/bin/sh\n".utf8).write(to: script)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+    if link {
+      try FileManager.default.createSymbolicLink(
+        atPath: folder.appending(path: "escape").path, withDestinationPath: "/etc")
+    }
+    let archive = scratch.url.appending(path: "\(UUID().uuidString).tar.gz")
+    let tar = Process()
+    tar.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+    tar.arguments = [
+      "-czf", archive.path, "-C", source.path,
+      "extensions-main",
+    ]
+    try tar.run()
+    tar.waitUntilExit()
+    return archive
+  }
+
+  @Test func readsTheIndexLeavingOutWhatItCant() throws {
+    let index = #"""
+      {"format": 1, "extensions": [
+        {"name": "demo", "title": "Demo", "path": "demo", "permissions": ["exec"],
+         "commands": [{"title": "Go"}], "icon": "demo/icon.png"},
+        {"name": "Bad Name", "title": "Bad", "path": "x"},
+        {"title": "No Name"}]}
+      """#
+    let entries = try Store.entries(from: Data(index.utf8))
+    #expect(entries.map(\.name) == ["demo"])
+    #expect(entries[0].iconURL?.absoluteString.hasSuffix("/main/demo/icon.png") == true)
+    #expect(throws: Store.Failure.newerIndex(2)) {
+      try Store.entries(from: Data(#"{"format": 2, "extensions": []}"#.utf8))
+    }
+    #expect(throws: Store.Failure.badIndex) { try Store.entries(from: Data("<html>".utf8)) }
+  }
+
+  @Test func installsTheFolderWithItsExecutables() throws {
+    let scratch = try Scratch()
+    let root = scratch.url.appending(path: "extensions")
+    let installed = try Store.install(demo, archive: archive(in: scratch), into: root)
+    #expect(installed.lastPathComponent == "demo")
+    #expect(FileManager.default.isExecutableFile(atPath: installed.appending(path: "bin/go").path))
+    // Run again, it's an update: the old folder goes through trash.
+    var trashed: [String] = []
+    try Store.install(
+      demo, archive: archive(in: scratch), into: root,
+      trash: {
+        trashed.append($0.lastPathComponent)
+        try FileManager.default.removeItem(at: $0)
+      })
+    #expect(trashed == ["demo"])
+  }
+
+  @Test func refusesWhatDoesntMatchTheIndex() throws {
+    let scratch = try Scratch()
+    let root = scratch.url.appending(path: "extensions")
+    #expect(throws: Store.Failure.nameMismatch) {
+      try Store.install(demo, archive: archive(in: scratch, manifestName: "other"), into: root)
+    }
+    #expect(throws: Store.Failure.permissionsChanged) {
+      try Store.install(demo, archive: archive(in: scratch, permissions: ["network"]), into: root)
+    }
+    #expect(throws: Store.Failure.holdsLink) {
+      try Store.install(demo, archive: archive(in: scratch, link: true), into: root)
+    }
+    #expect(throws: Store.Failure.notInArchive) {
+      try Store.install(demo, archive: archive(in: scratch, name: "elsewhere"), into: root)
+    }
+    var badPath = demo
+    badPath = Store.Entry(name: "demo", title: "Demo", path: "../demo")
+    #expect(throws: Store.Failure.badName) {
+      try Store.install(badPath, archive: archive(in: scratch), into: root)
+    }
+    // Nothing was put in place.
+    #expect(!FileManager.default.fileExists(atPath: root.appending(path: "demo").path))
+  }
+
+  @Test func listsAndDetailsSayWhatsInstalled() throws {
+    let other = Store.Entry(
+      name: "other", title: "Another", description: "Does more", path: "other")
+    let entries = [other, demo]
+    let installed = ["demo": "1.0.0"]
+    let rows = Search.storeSections(
+      for: "", entries: entries, installed: installed, icon: { _ in nil }
+    ).flatMap(\.results)
+    #expect(rows.map(\.title) == ["Another", "Demo"])
+    #expect(rows.map(\.tags) == [[], ["Installed"]])
+    #expect(
+      Search.storeSections(
+        for: "", entries: [Store.Entry(name: "a", title: "A", author: "meltin", path: "a")],
+        installed: [:], icon: { _ in nil }
+      ).first?.results.first?.tags == ["meltin"])
+    #expect(rows[0].action == .store(.details("other")))
+    // Typed: by title or description.
+    #expect(
+      Search.storeSections(for: "more", entries: entries, installed: [:], icon: { _ in nil })
+        .flatMap(\.results).map(\.title) == ["Another"])
+    // Details: install, update, or for one installed as listed, uninstall.
+    #expect(
+      Search.storeDetailRow(other, installed: nil, icon: nil).action
+        == .store(.install("other")))
+    #expect(
+      Search.storeDetailRow(demo, installed: "0.9.0", icon: nil).action
+        == .store(.install("demo")))
+    #expect(
+      Search.storeDetailRow(demo, installed: "0.9.0", icon: nil).menu?.map(\.title)
+        == ["Update Extension", "View Source", "Uninstall Extension…"])
+    // Installed as listed: Return opens its page in Settings; ⌘K still uninstalls it.
+    let current = Search.storeDetailRow(demo, installed: "1.0.0", icon: nil)
+    #expect(current.action == .configure("extension:demo"))
+    #expect(
+      current.menu?.map(\.title)
+        == ["Open Extension Settings", "View Source", "Uninstall Extension…"])
+  }
+
+  @Test func neverReplacesALinkedFolder() throws {
+    let scratch = try Scratch()
+    let root = scratch.url.appending(path: "extensions")
+    let mine = scratch.url.appending(path: "work/demo")
+    try FileManager.default.createDirectory(at: mine, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(
+      at: root.appending(path: "demo"), withDestinationURL: mine)
+    #expect(throws: Store.Failure.linkedInstead) {
+      try Store.install(demo, archive: archive(in: scratch), into: root, trash: { _ in })
+    }
+    #expect(FileManager.default.fileExists(atPath: mine.path))
+  }
+}

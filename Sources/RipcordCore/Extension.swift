@@ -11,12 +11,15 @@ public struct ExtensionManifest: Decodable, Equatable, Sendable {
   public var version: String? = nil
   public var author: String? = nil
   public var icon: String? = nil
+  /// What it says it does (`network`, `exec`, `files:<path>`…), shown before it's installed.
+  public var permissions: [String]? = nil
   public var preferences: [Preference]? = nil
   public let commands: [Command]
 
   public struct Command: Decodable, Equatable, Sendable {
     public let name: String
     public let title: String
+    public var description: String? = nil
     public var keyword: String? = nil
     public let mode: String
     /// The executable, relative to the extension's folder, and its arguments, split at spaces.

@@ -1,0 +1,296 @@
+import Foundation
+
+/// The Store: the extensions ripcordapp/extensions lists in its index.json, and installing one
+/// from that repository's archive into the extensions folder. The index and the archive come
+/// from the network, so neither is trusted: an entry that doesn't read is left out, and an
+/// archive is checked against its entry before anything of it is put in place.
+public enum Store {
+  /// The index format this Ripcord reads; an index of another is refused whole.
+  public static let format = 1
+  public static let indexURL = URL(
+    string: "https://raw.githubusercontent.com/ripcordapp/extensions/main/index.json")!
+  /// The repository at main, as one .tar.gz whose entries sit under `extensions-main/`.
+  public static let archiveURL = URL(
+    string: "https://codeload.github.com/ripcordapp/extensions/tar.gz/refs/heads/main")!
+  static let filesURL = "https://raw.githubusercontent.com/ripcordapp/extensions/main/"
+  static let sourceURL = "https://github.com/ripcordapp/extensions/tree/main/"
+
+  /// One extension in the index, as its manifest describes it.
+  public struct Entry: Decodable, Equatable, Identifiable, Sendable {
+    public let name: String
+    public let title: String
+    public var description: String = ""
+    public var version: String = ""
+    public var author: String = ""
+    public let path: String
+    public var permissions: [String] = []
+    public var commands: [Command] = []
+    /// Its icon's path in the repository.
+    public var icon: String?
+
+    public var id: String { name }
+
+    public struct Command: Decodable, Equatable, Sendable {
+      public let title: String
+      public var description: String = ""
+
+      public init(title: String, description: String = "") {
+        self.title = title
+        self.description = description
+      }
+
+      public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: Key.self)
+        title = try container.decode(String.self, forKey: .title)
+        description = try container.decodeIfPresent(String.self, forKey: .description) ?? ""
+      }
+
+      private enum Key: String, CodingKey { case title, description }
+    }
+
+    public init(
+      name: String, title: String, description: String = "", version: String = "",
+      author: String = "", path: String, permissions: [String] = [], commands: [Command] = [],
+      icon: String? = nil
+    ) {
+      self.name = name
+      self.title = title
+      self.description = description
+      self.version = version
+      self.author = author
+      self.path = path
+      self.permissions = permissions
+      self.commands = commands
+      self.icon = icon
+    }
+
+    /// Only its name, title and path must be there; synthesized decoding would require every key.
+    public init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: Key.self)
+      name = try container.decode(String.self, forKey: .name)
+      title = try container.decode(String.self, forKey: .title)
+      path = try container.decode(String.self, forKey: .path)
+      description = try container.decodeIfPresent(String.self, forKey: .description) ?? ""
+      version = try container.decodeIfPresent(String.self, forKey: .version) ?? ""
+      author = try container.decodeIfPresent(String.self, forKey: .author) ?? ""
+      permissions = try container.decodeIfPresent([String].self, forKey: .permissions) ?? []
+      commands = try container.decodeIfPresent([Command].self, forKey: .commands) ?? []
+      icon = try container.decodeIfPresent(String.self, forKey: .icon)
+    }
+
+    private enum Key: String, CodingKey {
+      case name, title, description, version, author, path, permissions, commands, icon
+    }
+
+    public var iconURL: URL? { icon.flatMap { URL(string: Store.filesURL + $0) } }
+    /// Its folder on GitHub, to read before installing.
+    public var sourceURL: URL? { URL(string: Store.sourceURL + path) }
+  }
+
+  public enum Failure: Error, Equatable {
+    /// The index is of a format this Ripcord doesn't read.
+    case newerIndex(Int)
+    case badIndex
+    /// A name other than lowercase letters, digits and hyphens.
+    case badName
+    case cantExtract(String)
+    case notInArchive
+    /// The archive's manifest names another extension than the index does.
+    case nameMismatch
+    /// The archive's manifest asks for other permissions than the index showed.
+    case permissionsChanged
+    /// The archive's folder holds a link, which could point outside it.
+    case holdsLink
+    /// What's installed under that name is a link, a folder being worked on: never replaced.
+    case linkedInstead
+
+    /// For the HUD.
+    public var message: String {
+      switch self {
+      case .newerIndex: "The Store needs a newer Ripcord"
+      case .badIndex: "The Store's list can't be read"
+      case .badName: "Its name isn't one an extension can have"
+      case .cantExtract(let reason): "Couldn't unpack it: \(reason)"
+      case .notInArchive: "It isn't in the download"
+      case .nameMismatch: "The download holds another extension"
+      case .permissionsChanged: "The download asks for other permissions than the Store showed"
+      case .holdsLink: "The download holds a link, which extensions can't"
+      case .linkedInstead:
+        "A linked folder is installed under its name; uninstall it in Settings first"
+      }
+    }
+  }
+
+  /// The entries of `data`, an index; one that doesn't read, or has a bad name, is left out.
+  public static func entries(from data: Data) throws -> [Entry] {
+    struct Index: Decodable {
+      let format: Int
+      let extensions: [Lenient]
+    }
+    struct Lenient: Decodable {
+      let entry: Entry?
+      init(from decoder: Decoder) throws { entry = try? Entry(from: decoder) }
+    }
+    guard let index = try? JSONDecoder().decode(Index.self, from: data) else {
+      throw Failure.badIndex
+    }
+    guard index.format == format else { throw Failure.newerIndex(index.format) }
+    return index.extensions.compactMap(\.entry).filter { isValidName($0.name) }
+  }
+
+  public static func isValidName(_ name: String) -> Bool {
+    name.wholeMatch(of: /[a-z0-9]+(-[a-z0-9]+)*/) != nil
+  }
+
+  /// Installs `entry` from `archive`, a downloaded .tar.gz of the repository, into `root`, as
+  /// `root/<name>`, and returns that folder. Unpacked into a fresh temporary folder first, its
+  /// folder is checked against the entry (name, permissions, no links) before it's put in place.
+  /// One installed already under that name is an update, the old folder going through `trash`;
+  /// a link there is refused, being someone's own folder.
+  @discardableResult
+  public static func install(
+    _ entry: Entry, archive: URL, into root: URL,
+    trash: (URL) throws -> Void = {
+      try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
+    }
+  ) throws -> URL {
+    let files = FileManager.default
+    guard isValidName(entry.name), entry.path == entry.name else { throw Failure.badName }
+    let work = files.temporaryDirectory.appending(path: "ripcord-store-\(UUID().uuidString)")
+    try files.createDirectory(at: work, withIntermediateDirectories: true)
+    defer { try? files.removeItem(at: work) }
+    try untar(archive, into: work)
+    // The archive's one top folder (extensions-main), and the extension's folder in it.
+    let tops = (try? files.contentsOfDirectory(atPath: work.path)) ?? []
+    guard tops.count == 1 else { throw Failure.notInArchive }
+    let folder = work.appending(path: tops[0]).appending(path: entry.path)
+    var isFolder: ObjCBool = false
+    guard files.fileExists(atPath: folder.path, isDirectory: &isFolder), isFolder.boolValue,
+      folder.standardizedFileURL.path.hasPrefix(work.standardizedFileURL.path + "/")
+    else { throw Failure.notInArchive }
+    guard let data = try? Data(contentsOf: folder.appending(path: "ripcord.json")),
+      let manifest = try? JSONDecoder().decode(ExtensionManifest.self, from: data)
+    else { throw Failure.notInArchive }
+    guard manifest.name == entry.name else { throw Failure.nameMismatch }
+    guard (manifest.permissions ?? []) == entry.permissions else {
+      throw Failure.permissionsChanged
+    }
+    if try holdsLink(folder) { throw Failure.holdsLink }
+    try files.createDirectory(at: root, withIntermediateDirectories: true)
+    let destination = root.appending(path: entry.name)
+    if let type = try? files.attributesOfItem(atPath: destination.path)[.type]
+      as? FileAttributeType
+    {
+      if type == .typeSymbolicLink { throw Failure.linkedInstead }
+      try trash(destination)
+    }
+    try files.moveItem(at: folder, to: destination)
+    return destination
+  }
+
+  private static func untar(_ archive: URL, into folder: URL) throws {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+    // No absolute paths or "..": bsdtar refuses them unless -P is given.
+    process.arguments = ["-xzf", archive.path, "-C", folder.path]
+    let errors = Pipe()
+    process.standardError = errors
+    do {
+      try process.run()
+    } catch {
+      throw Failure.cantExtract(error.localizedDescription)
+    }
+    let output = errors.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    guard process.terminationStatus == 0 else {
+      let line = String(decoding: output, as: UTF8.self).split(separator: "\n").last
+      throw Failure.cantExtract(line.map(String.init) ?? "tar exited \(process.terminationStatus)")
+    }
+  }
+
+  private static func holdsLink(_ folder: URL) throws -> Bool {
+    let files = FileManager.default
+    guard let walk = files.enumerator(atPath: folder.path) else { return false }
+    for case let path as String in walk {
+      let type = try files.attributesOfItem(atPath: folder.appending(path: path).path)[.type]
+      if type as? FileAttributeType == .typeSymbolicLink { return true }
+    }
+    return false
+  }
+}
+
+/// What the Store does to an extension, by name; a change asks first, then runs `confirmed`.
+public enum StoreAction: Equatable, Hashable, Sendable {
+  case details(String)
+  case install(String, confirmed: Bool = false)
+  case uninstall(String, confirmed: Bool = false)
+  case viewSource(String)
+}
+
+extension Search {
+  /// The Store's list: each extension the index has, by title, whose title or description holds
+  /// what's typed; one installed is marked, one of another version marked as an update.
+  /// `icon` is where its icon is kept, once fetched.
+  public static func storeSections(
+    for query: String, entries: [Store.Entry], installed: [String: String],
+    icon: (String) -> URL?
+  ) -> [SearchSection] {
+    let typed = query.trimmingCharacters(in: .whitespaces)
+    let rows = entries.filter {
+      typed.isEmpty || $0.title.localizedStandardContains(typed)
+        || $0.description.localizedStandardContains(typed)
+    }
+    .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    .map { entry in
+      var row = SearchResult(
+        id: "store:\(entry.name)", title: entry.title, subtitle: entry.description, keyword: nil,
+        kind: .storeExtension, action: .store(.details(entry.name)), thumbnail: icon(entry.name))
+      row.tags =
+        (installed[entry.name].map { [$0 == entry.version ? "Installed" : "Update"] } ?? [])
+        + (entry.author.isEmpty ? [] : [entry.author])
+      row.menu = storeMenu(
+        entry, installed: installed[entry.name], primary: "Show Details",
+        action: .store(.details(entry.name)))
+      return row
+    }
+    return rows.isEmpty ? [] : [SearchSection(title: "All Extensions", results: rows)]
+  }
+
+  /// The one row behind an extension's details, whose Return installs it, updates it, or for
+  /// one installed as it is, opens its page in Settings; ⌘K uninstalls one installed.
+  public static func storeDetailRow(_ entry: Store.Entry, installed: String?, icon: URL?)
+    -> SearchResult
+  {
+    let primary: (String, SearchResult.Action) =
+      switch installed {
+      case nil: ("Install Extension", .store(.install(entry.name)))
+      case entry.version?:
+        ("Open Extension Settings", .configure("extension:\(entry.name)"))
+      default: ("Update Extension", .store(.install(entry.name)))
+      }
+    var row = SearchResult(
+      id: "store-detail:\(entry.name)", title: entry.title, subtitle: entry.description,
+      keyword: nil, kind: .storeExtension, action: primary.1, thumbnail: icon)
+    row.menu = storeMenu(entry, installed: installed, primary: primary.0, action: primary.1)
+    return row
+  }
+
+  private static func storeMenu(
+    _ entry: Store.Entry, installed: String?, primary: String, action: SearchResult.Action
+  ) -> [MenuAction] {
+    // Settings' gear for one installed as listed; a download for one to install or update.
+    let symbol = if case .configure = action { "gearshape" } else { "square.and.arrow.down" }
+    var menu = [MenuAction(title: primary, symbol: symbol, shortcut: "↵", action: action)]
+    menu.append(
+      MenuAction(
+        title: "View Source", symbol: "arrow.up.forward.app", shortcut: "⌘O",
+        action: .store(.viewSource(entry.name)), startsSection: true))
+    if installed != nil {
+      menu.append(
+        MenuAction(
+          title: "Uninstall Extension…", symbol: "trash", shortcut: "⌃X",
+          action: .store(.uninstall(entry.name)), isDestructive: true, startsSection: true))
+    }
+    return menu
+  }
+}

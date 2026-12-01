@@ -3,7 +3,7 @@ import Foundation
 /// Commands Ripcord runs itself, listed alongside apps.
 public enum BuiltinCommand: CaseIterable, Sendable {
   case clipboardHistory, searchSnippets, createSnippet, exportSnippets, importSnippets
-  case searchRepositories, cloneRepo, removeRepo, httpStatusCodes, settings
+  case searchRepositories, cloneRepo, removeRepo, httpStatusCodes, settings, store
   case caffeinate, decaffeinate, toggleCaffeinate, caffeinateFor, caffeinateUntil
   case caffeinateWhile, caffeinateStatus
   case sleepTimer, stopSleepTimer
@@ -46,6 +46,7 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .exportSnippets: "Export Snippets"
     case .importSnippets: "Import Snippets"
     case .settings: "Ripcord Settings"
+    case .store: "Store"
     case .caffeinate: "Caffeinate"
     case .decaffeinate: "Decaffeinate"
     case .toggleCaffeinate: "Toggle Caffeinate"
@@ -133,6 +134,7 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .exportSnippets: "command:export-snippets"
     case .importSnippets: "command:import-snippets"
     case .settings: "command:settings"
+    case .store: "command:store"
     case .caffeinate: "command:caffeinate"
     case .lidAwake: "command:lid-awake"
     case .turnOffLidAwake: "command:turn-off-lid-awake"
@@ -357,6 +359,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case runScript(String)
     /// Opens the extension command with this settings key.
     case openExtension(String)
+    /// The Store's: an extension's details, installing, updating or uninstalling it by name.
+    case store(StoreAction)
     /// Reopens a form left unfinished, with what was typed.
     case openDraft(SavedDrafts.Form)
     /// Throws a form's draft away.
@@ -424,6 +428,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case page
     /// A row an extension's list answered.
     case extensionItem
+    /// An extension in the Store's list.
+    case storeExtension
 
     public var primaryAction: String {
       switch self {
@@ -442,6 +448,7 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
       case .line: "Select"
       case .page: "Open in Browser"
       case .extensionItem: "Open"
+      case .storeExtension: "Show Details"
       }
     }
   }
