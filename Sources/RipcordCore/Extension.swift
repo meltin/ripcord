@@ -265,6 +265,29 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
     /// The app an `open` opens its target in, by its path; the target's default app without one.
     public var app: String? = nil
     public var text: String? = nil
+    /// Its own keys, as `cmd+shift+c` or `⇧⌘C`: modifiers of `ctrl`, `opt`, `shift` and `cmd`,
+    /// then one key. The first action is Return's and the second ⌘Return's without it.
+    public var shortcut: String? = nil
+
+    /// `shortcut` as the menu writes one (`⇧⌘C`); nil for one that doesn't read, has no ⌘ or ⌃
+    /// (a plain key is typed into the search), or is the panel's own.
+    public var keys: String? {
+      let names: [Character: String] = ["⌃": "ctrl+", "⌥": "opt+", "⇧": "shift+", "⌘": "cmd+"]
+      let spelled = shortcut.map { $0.map { names[$0] ?? String($0) }.joined() }
+      guard let parts = spelled?.lowercased().split(separator: "+").map(String.init),
+        let key = parts.last, key.count == 1 || key == "return"
+      else { return nil }
+      let glyphs = ["ctrl": "⌃", "opt": "⌥", "shift": "⇧", "cmd": "⌘"]
+      let modifiers = Set(parts.dropLast())
+      guard modifiers.count == parts.count - 1, modifiers.isSubset(of: glyphs.keys),
+        modifiers.contains("cmd") || modifiers.contains("ctrl")
+      else { return nil }
+      let keys =
+        ["ctrl", "opt", "shift", "cmd"].filter(modifiers.contains).compactMap { glyphs[$0] }
+        .joined() + (key == "return" ? "↵" : key.uppercased())
+      // ⌘K, ⌘P and ⌘, are the panel's, and ⌘↵ the second action's.
+      return ["⌘K", "⌘P", "⌘,", "⌘↵"].contains(keys) ? nil : keys
+    }
   }
 }
 
@@ -278,13 +301,17 @@ extension Search {
     // Once for the list: finding the app asks the system.
     let icon = command.icon
     return list.sections.enumerated().compactMap { index, section in
-      let results = section.items.filter { item in
-        trimmed.isEmpty
-          || ([item.title, item.subtitle ?? ""] + (item.keywords ?? [])).contains {
-            Fuzzy.score(trimmed, in: $0) != nil
-          }
+      // What's typed keeps the rows it matches, the best match first, as the built-in lists
+      // order theirs; rows that match as well stay in the extension's order.
+      let scored = section.items.enumerated().compactMap {
+        offset, item -> (Int, Int, ExtensionList.Item)? in
+        guard !trimmed.isEmpty else { return (0, offset, item) }
+        let best = ([item.title, item.subtitle ?? ""] + (item.keywords ?? []))
+          .compactMap { Fuzzy.score(trimmed, in: $0) }.max()
+        return best.map { ($0, offset, item) }
       }
-      .compactMap { result(for: $0, command: command, icon: icon) }
+      .sorted { $0.0 != $1.0 ? $0.0 > $1.0 : $0.1 < $1.1 }
+      let results = scored.compactMap { result(for: $0.2, command: command, icon: icon) }
       guard !results.isEmpty else { return nil }
       return SearchSection(
         title: section.title ?? command.manifest.title, results: results,
@@ -297,10 +324,18 @@ extension Search {
     for item: ExtensionList.Item, command: ExtensionCommand, icon: URL?
   ) -> SearchResult? {
     let shortcuts = ["↵", "⌘↵"]
-    let menu = (item.actions ?? []).compactMap(action(for:)).enumerated().map { index, pair in
-      MenuAction(
-        title: pair.title, symbol: pair.symbol,
-        shortcut: index < shortcuts.count ? shortcuts[index] : "", action: pair.action)
+    let actions = (item.actions ?? []).compactMap { action in
+      Self.action(for: action).map { (pair: $0, keys: action.keys) }
+    }
+    let menu = actions.enumerated().map { index, action in
+      // Return's is the first whatever it asks; the others take their own keys, the second
+      // ⌘Return without any. One already taken above it is left without.
+      let taken = Set(actions.prefix(index).compactMap(\.keys))
+      let own = action.keys.flatMap { taken.contains($0) ? nil : $0 }
+      return MenuAction(
+        title: action.pair.title, symbol: action.pair.symbol,
+        shortcut: index == 0 ? shortcuts[0] : own ?? (index == 1 ? shortcuts[1] : ""),
+        action: action.pair.action)
     }
     guard let first = menu.first else { return nil }
     var row = SearchResult(
