@@ -1418,17 +1418,12 @@ private struct Sidebar: View {
             } else {
               row(.page(.general))
               row(.page(.permissions))
-              Spacer().frame(height: 14)
+              heading("Built-in")
               ForEach(SettingsPage.allCases.filter { $0 != .general && $0 != .permissions }) {
                 row(.page($0))
               }
               if !model.extensions.isEmpty {
-                Text("Extensions")
-                  .font(.system(size: Metrics.settingsSidebarSectionFontSize, weight: .medium))
-                  .foregroundStyle(.secondary)
-                  .padding(.horizontal, 8)
-                  .padding(.top, 14)
-                  .padding(.bottom, 2)
+                heading("Extensions")
                 ForEach(model.extensions) { row(.extension($0.id)) }
               }
             }
@@ -1484,6 +1479,16 @@ private struct Sidebar: View {
     // A bordered capsule, as Raycast's settings draw theirs.
     .background(Capsule().fill(Color.primary.opacity(0.05)))
     .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1)))
+  }
+
+  /// A group's name over its rows.
+  private func heading(_ title: String) -> some View {
+    Text(title)
+      .font(.system(size: Metrics.settingsSidebarSectionFontSize, weight: .medium))
+      .foregroundStyle(.secondary)
+      .padding(.horizontal, 8)
+      .padding(.top, 14)
+      .padding(.bottom, 2)
   }
 
   /// The pages found, each with "Settings" and "Commands" under it for what matched.
