@@ -124,6 +124,8 @@ enum LauncherMode {
   case datePicker
   /// `ripcord pick`: lines handed in, one to choose.
   case pick
+  /// An extension's `list` command.
+  case extensionList
 
   /// A form, with no query or rows: the footer names it, and ⌘↵ saves it.
   var isForm: Bool { [.snippetForm, .bookmarkForm, .quicklinkForm].contains(self) }
@@ -155,7 +157,7 @@ enum LauncherMode {
     case .emoji: .searchEmoji
     case .scriptOutput: nil
     case .notes: .searchNotes
-    case .pick: nil
+    case .pick, .extensionList: nil
     }
   }
 }
@@ -180,6 +182,8 @@ final class LauncherModel {
   var pasteApp: URL?
   /// `ripcord pick --placeholder`, shown in the search field.
   var pickPlaceholder: String?
+  /// The open extension's title, for the search field's "Search …".
+  var extensionTitle: String?
   /// Pick Date's calendar: the days picked and the month shown.
   var dates = DateSelection()
   var query = ""
@@ -376,6 +380,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
   }
   /// The Script Commands in `scriptFolders`, read again each time the panel shows.
   private var scripts: [ScriptCommand] = []
+  /// Installed extensions' commands, their manifests read again each time the panel shows.
+  private var extensions: [ExtensionCommand] = []
+  /// The extension command whose list is open, and what it answered.
+  private var openExtension: (command: ExtensionCommand, list: ExtensionList)?
   /// Search Files' Spotlight query, kept while its list is open.
   private let fileSearch = FileSearch()
   private let runningApps = RunningApps()
@@ -917,6 +925,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
     if model.mode == .scriptCommands {
       return Search.scriptCommandSections(for: query, scripts: scripts, items: items)
     }
+    if model.mode == .extensionList, let openExtension {
+      return Search.extensionSections(
+        for: query, list: openExtension.list, command: openExtension.command)
+    }
     if model.mode == .notes { return Search.noteSections(for: query, notes: notes) }
     if model.mode == .emoji, let emojiCatalog {
       return Search.emojiSections(
@@ -957,7 +969,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // Menu bar apps too, as Raycast offers them Quit; not Ripcord, which Restart would wait inside.
     return rootSearch.sections(
       for: query, apps: apps, quicklinks: quicklinks, items: items,
-      favorites: favorites, drafts: draftStore.drafts, scripts: scripts, lidAwake: lidAwakeStatus,
+      favorites: favorites, drafts: draftStore.drafts, scripts: scripts, extensions: extensions,
+      lidAwake: lidAwakeStatus,
       coffee: coffeeStatus, pinnedRows: pinnedRows, runningKeys: runningApps.keys,
       ranking: rankingStore.ranking)
   }
@@ -1164,6 +1177,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
   }
 
   private func rescanScripts() {
+    extensions = ExtensionCommand.scan(ExtensionCommand.root())
     let home = NSHomeDirectory()
     scripts = ScriptCommand.scan(
       scriptFolders.map {
@@ -2143,6 +2157,27 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
     if action == .run(.searchQuicklinks) { return open(.quicklinks) }
     if action == .run(.searchScriptCommands) { return open(.scriptCommands) }
+    if case .openExtension(let key) = action {
+      guard let command = extensions.first(where: { $0.settingsKey == key }) else {
+        return NSSound.beep()
+      }
+      // As it was when asked: a panel closed or moved on meanwhile mustn't come back for it,
+      // while one run by a hotkey, the panel closed throughout, opens.
+      let (wasVisible, mode) = (panel.isVisible, model.mode)
+      return ExtensionRunner.list(command, query: "") { result in
+        DispatchQueue.main.async { [weak self] in
+          guard let self, panel.isVisible == wasVisible, model.mode == mode else { return }
+          switch result {
+          case .success(let list):
+            openExtension = (command, list)
+            model.extensionTitle = command.manifest.title
+            open(.extensionList)
+          case .failure(let failure):
+            HUD.show("\(command.manifest.title): \(failure.message)", .failed)
+          }
+        }
+      }
+    }
     if action == .run(.createQuicklink) {
       putBackSetAside()
       // A new one left half typed stays, as Raycast's drafts do; an edit left open doesn't.
@@ -2623,7 +2658,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
       .editBookmark, .moveBookmarkMenu, .moveBookmark,
       .run(.searchEmoji), .emoji, .emojiSkinToneMenu, .togglePinnedEmoji, .resetEmojiRanking,
       .toggleFavorite,
-      .openDraft, .discardDraft, .runScript, .run(.searchNotes), .deleteNote, .copyNoteAsMenu,
+      .openDraft, .discardDraft, .runScript, .openExtension, .run(.searchNotes), .deleteNote,
+      .copyNoteAsMenu,
       .duplicateNote, .deleteAllNotes,
       .moveFavorite, .resetRanking,
       .deleteColor, .toggleFavoriteColor, .deleteAllColors, .submenu, .saveAsSnippet,

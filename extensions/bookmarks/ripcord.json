@@ -1,0 +1,17 @@
+{
+  "apiVersion": 1,
+  "name": "bookmarks",
+  "title": "Bookmarks",
+  "version": "0.1.0",
+  "author": "meltin",
+  "icon": "icon.png",
+  "permissions": ["files:~/.config/ripcord/bookmarks.md"],
+  "preferences": [
+    { "name": "file", "type": "file", "title": "Bookmarks File",
+      "default": "~/.config/ripcord/bookmarks.md" }
+  ],
+  "commands": [
+    { "name": "search", "title": "Search Bookmarks", "keyword": "book",
+      "mode": "list", "run": "bin/bookmarks" }
+  ]
+}

@@ -355,6 +355,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case toggleFavorite(String)
     /// Runs the Script Command at this path.
     case runScript(String)
+    /// Opens the extension command with this settings key.
+    case openExtension(String)
     /// Reopens a form left unfinished, with what was typed.
     case openDraft(SavedDrafts.Form)
     /// Throws a form's draft away.
@@ -420,6 +422,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case color, bookmark, emoji, draft, script, note, line
     /// A page from a browser's history.
     case page
+    /// A row an extension's list answered.
+    case extensionItem
 
     public var primaryAction: String {
       switch self {
@@ -437,6 +441,7 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
       case .note: "Open Note"
       case .line: "Select"
       case .page: "Open in Browser"
+      case .extensionItem: "Open"
       }
     }
   }
@@ -723,7 +728,8 @@ public enum Search {
     for query: String, apps: [AppEntry], quicklinks: [Quicklink],
     items: [String: ItemSettings] = [:], favorites: [String] = [],
     drafts: SavedDrafts = SavedDrafts(), scripts: [ScriptCommand] = [],
-    lidAwake: LidAwakeStatus? = nil, coffee: CoffeeStatus? = nil,
+    extensions: [ExtensionCommand] = [], lidAwake: LidAwakeStatus? = nil,
+    coffee: CoffeeStatus? = nil,
     pinnedRows: PinnedRows = .aboveFavorites, runningKeys: Set<String> = [],
     ranking: Ranking = Ranking(), now: Date = .now
   ) -> [SearchSection] {
@@ -734,7 +740,7 @@ public enum Search {
       // its title.
       let found = results(
         for: query, apps: apps, quicklinks: links, items: items, favorites: favorites,
-        scripts: scripts, runningKeys: runningKeys, ranking: ranking)
+        scripts: scripts, extensions: extensions, runningKeys: runningKeys, ranking: ranking)
       // A calculation gets a card of its own under Calculator, the fallbacks after it, as
       // Raycast's; anything else found goes between.
       let calculation = found.first { $0.kind == .calculator }
@@ -772,7 +778,8 @@ public enum Search {
     }
     // Favorites first, as Raycast's; what's there isn't listed again below.
     let everything = candidates(
-      apps: apps, quicklinks: links, items: items, scripts: scripts, runningKeys: runningKeys
+      apps: apps, quicklinks: links, items: items, scripts: scripts, extensions: extensions,
+      runningKeys: runningKeys
     ).map(\.result)
     let byKey = Dictionary(
       everything.compactMap { result in result.itemKey.map { ($0, result) } },
@@ -1007,7 +1014,8 @@ public enum Search {
   public static func results(
     for query: String, apps: [AppEntry], quicklinks: [Quicklink],
     items: [String: ItemSettings] = [:], favorites: [String] = [],
-    scripts: [ScriptCommand] = [], runningKeys: Set<String> = [], ranking: Ranking = Ranking()
+    scripts: [ScriptCommand] = [], extensions: [ExtensionCommand] = [],
+    runningKeys: Set<String> = [], ranking: Ranking = Ranking()
   ) -> [SearchResult] {
     let trimmed = query.trimmingCharacters(in: .whitespaces)
     guard !trimmed.isEmpty else { return [] }
@@ -1070,7 +1078,8 @@ public enum Search {
     }
 
     let everything = candidates(
-      apps: apps, quicklinks: links, items: items, scripts: scripts, runningKeys: runningKeys)
+      apps: apps, quicklinks: links, items: items, scripts: scripts, extensions: extensions,
+      runningKeys: runningKeys)
     let shown = shownFavorites(favorites, among: Set(everything.compactMap(\.result.itemKey)))
     let now = Date.now
     let needle = Fuzzy.needle(trimmed)
@@ -1159,7 +1168,8 @@ public enum Search {
   /// commands, System Actions, window layouts, and CleanShot X's commands when it's there.
   static func candidates(
     apps: [AppEntry], quicklinks links: [Quicklink], items: [String: ItemSettings],
-    scripts: [ScriptCommand] = [], runningKeys: Set<String> = []
+    scripts: [ScriptCommand] = [], extensions: [ExtensionCommand] = [],
+    runningKeys: Set<String> = []
   ) -> [Candidate] {
     let listed = apps.filter { (items[$0.settingsKey] ?? ItemSettings()).isEnabled }
     let shared = sharedNames(listed)
@@ -1215,8 +1225,21 @@ public enum Search {
           symbol: script.icon, settingsKey: script.settingsKey)
       )
     }
+    let extensionCandidates: [Candidate] = extensions.compactMap { command in
+      let settings = items[command.settingsKey] ?? ItemSettings()
+      guard settings.isEnabled else { return nil }
+      return (
+        [command.command.title], settings.alias ?? command.command.keyword,
+        SearchResult(
+          id: command.settingsKey, title: command.command.title, subtitle: command.manifest.title,
+          keyword: settings.alias ?? command.command.keyword, kind: .command,
+          action: .openExtension(command.settingsKey), thumbnail: command.icon,
+          settingsKey: command.settingsKey)
+      )
+    }
     return appCandidates + linkCandidates + commandCandidates + systemCandidates
       + windowCandidates + cleanShotCandidates + arcCandidates + scriptCandidates
+      + extensionCandidates
   }
 
   /// Search Script Commands' list: the Script Commands alone, by name with nothing typed, best
