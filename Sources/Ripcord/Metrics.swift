@@ -157,6 +157,11 @@ enum Metrics {
   static let onboardingBodyFontSize: CGFloat = 14
   /// A page's label, a card's line and the bar's notes.
   static let onboardingNoteFontSize: CGFloat = 12
+  /// An extension's card on the onboarding's Extensions page: its title, two lines on what it
+  /// does and three for what it declares.
+  static let onboardingCardHeight: CGFloat = 138
+  /// The glyph on a key of the hotkey, drawn large on the last page.
+  static let onboardingKeyFontSize: CGFloat = 24
   /// A note's title in the Notes window's bar.
   static let notesTitleFontSize: CGFloat = 13
   /// A note's problem line, as when it can't be saved.

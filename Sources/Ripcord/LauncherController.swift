@@ -3313,7 +3313,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// answers the titles that couldn't be.
   func install(_ entries: [Store.Entry]) async -> [String] {
     var failed: [String] = []
-    for entry in entries {
+    refreshInstalled()
+    // Not again what's there at that version: a second Continue mustn't trash what the first put in.
+    for entry in entries where storeInstalled[entry.name] != entry.version {
       do {
         try await Self.downloadAndInstall(entry)
       } catch {

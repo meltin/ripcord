@@ -199,7 +199,7 @@ manifest.
 - **The Store** is a panel command, as Raycast's is: its list, Return for an extension's details
   (what it does, its commands, the permissions it declares, its source), Return again to install,
   update or uninstall it after a question that names those permissions. It fetches the index and
-  icons only when it opens.
+  icons only when it opens, or for the onboarding at the first launch.
 - **Installing** downloads the repository's archive and unpacks it with `tar` into a fresh
   temporary folder; nothing in it runs. The extension's folder is put in
   `~/.config/ripcord/extensions/<name>/` only when its name is lowercase letters, digits and

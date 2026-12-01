@@ -142,7 +142,8 @@ struct OnboardingView: View {
         ForEach(Array(Self.keys(of: model.config.hotkey).enumerated()), id: \.offset) {
           index, key in
           if index > 0 {
-            Text("+").font(.system(size: 18)).foregroundStyle(.secondary)
+            Text("+").font(.system(size: Metrics.onboardingBodyFontSize + 4))
+              .foregroundStyle(.secondary)
           }
           BigKey(label: key)
         }
@@ -173,7 +174,7 @@ struct OnboardingView: View {
         Text(line).font(.system(size: Metrics.onboardingBodyFontSize))
           .foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
-        if let installNote, page == .extensions {
+        if let installNote {
           Text(installNote).font(.system(size: Metrics.onboardingNoteFontSize))
             .foregroundStyle(.red)
         }
@@ -217,7 +218,8 @@ struct OnboardingView: View {
       Button(action: advance) {
         HStack(spacing: 6) {
           Text(buttonTitle)
-          if page != .hotkey { Keycap("↵") }
+          // Plain, not a key cap: a cap's gray doesn't read on the button's accent.
+          if page != .hotkey { Text("↵").opacity(0.7) }
         }
       }
       .keyboardShortcut(.defaultAction)
@@ -260,7 +262,8 @@ struct OnboardingView: View {
         installNote =
           failed.isEmpty
           ? nil : "Couldn't install \(failed.joined(separator: ", ")). Try the Store later."
-        if failed.isEmpty { page = .permissions }
+        // On, whatever failed: the note stays beside the next page, and the Store has them.
+        page = .permissions
       }
     case .permissions: page = .hotkey
     // The panel showing ends it, as the hotkey itself does.
@@ -274,6 +277,10 @@ struct OnboardingView: View {
     Task {
       try? await Task.sleep(for: .seconds(1.6))
       onDone()
+      // The window closing takes the panel with it, as the app stops being a regular one: it's
+      // shown again, to end where the hotkey would leave you.
+      try? await Task.sleep(for: .seconds(0.2))
+      actions.openPanel()
     }
   }
 
@@ -328,11 +335,16 @@ private struct ExtensionCard: View {
           entry.permissions.isEmpty ? "no permissions" : entry.permissions.joined(separator: ", ")
         )
         .font(.system(size: Metrics.onboardingNoteFontSize - 1, design: .monospaced))
-        .foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
+        // Whole, as the Store's question shows them; three lines kept, so every card is one height.
+        .foregroundStyle(.tertiary).lineLimit(3, reservesSpace: true)
       }
       .multilineTextAlignment(.leading)
       .padding(12)
-      .frame(maxWidth: .infinity, alignment: .leading)
+      // One height for every card, whatever its lines come to.
+      .frame(
+        maxWidth: .infinity, minHeight: Metrics.onboardingCardHeight,
+        maxHeight: Metrics.onboardingCardHeight, alignment: .topLeading
+      )
       .background(
         .quaternary.opacity(isChecked ? 0.6 : 0.25), in: RoundedRectangle(cornerRadius: 12)
       )
@@ -349,7 +361,7 @@ private struct BigKey: View {
 
   var body: some View {
     Text(label)
-      .font(.system(size: 24, weight: .medium))
+      .font(.system(size: Metrics.onboardingKeyFontSize, weight: .medium))
       .frame(width: label.isEmpty ? 260 : 86, height: 74, alignment: .bottomLeading)
       .padding(.leading, 12).padding(.bottom, 9)
       .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
