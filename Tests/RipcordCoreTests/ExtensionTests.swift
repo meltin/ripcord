@@ -147,7 +147,9 @@ import Testing
             {"id": "none", "title": "Nothing to do", "actions": [{"title": "X", "type": "run"}]}]},
           {"items": [
             {"id": "home", "title": "Home", "actions": [
-              {"title": "Open", "type": "open", "target": "~/Documents"}]}]}
+              {"title": "Open", "type": "open", "target": "~/Documents"},
+              {"title": "Open in TextEdit", "type": "open", "target": "~/Documents",
+               "app": "/System/Applications/TextEdit.app"}]}]}
         ]}
         """#.utf8))
     let command = try links()
@@ -162,9 +164,12 @@ import Testing
     #expect(github.actions.map(\.shortcut) == ["↵", "⌘↵"])
     #expect(github.tags == ["dev"])
     #expect(github.thumbnail == command.icon)
+    let documents = URL(fileURLWithPath: NSHomeDirectory() + "/Documents")
+    #expect(all[1].results[0].action == .open(documents))
+    // An app named: opened in it.
     #expect(
-      all[1].results[0].action
-        == .open(URL(fileURLWithPath: NSHomeDirectory() + "/Documents")))
+      all[1].results[0].actions.last?.action
+        == .openWith(documents, app: URL(fileURLWithPath: "/System/Applications/TextEdit.app")))
     #expect(
       Search.extensionSections(for: "code", list: list, command: command).flatMap(\.results)
         .map(\.title) == ["GitHub"])

@@ -120,9 +120,10 @@ A Ripcord older than `paste` ignores it.
   Ripcord filters it with its own fuzzy search, so typing runs nothing. A command that has to search
   as you type (a web API) sets `"filtering": "extension"`; Ripcord then runs it per query with a
   debounce and a timeout.
-- **Actions** are `open` (URL or path), `copy`, `paste`, `run` (calls the same executable with
-  `action` and `data`, and takes its response: a new list, a `detail`, a `hud` or nothing), `push`
-  (another command's view) and `quicklook`. The first is Return, the second ⌘Return, the rest in ⌘K.
+- **Actions** are `open` (URL or path; with `app`, an app's path, opened in that app), `copy`,
+  `paste`, `run` (calls the same executable with `action` and `data`, and takes its response: a
+  new list, a `detail`, a `hud` or nothing), `push` (another command's view) and `quicklook`. The
+  first is Return, the second ⌘Return, the rest in ⌘K. Ripcord runs `open` and `copy` so far.
   `style: destructive` draws the row red, as Raycast does.
 - **`detail`** is Markdown, with a `metadata` list as the Information pane and an optional color
   swatch.
