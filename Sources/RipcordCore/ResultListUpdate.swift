@@ -59,8 +59,13 @@ public struct ResultListUpdate: Equatable, Sendable {
   }
 
   /// Opening and hiding both search "" again, so unchanged rows aren't drawn again; rows are
-  /// looked up only when something changed.
-  public init(from old: ResultListState, to new: ResultListState) {
+  /// looked up only when something changed. `wasInView` says whether an old row showed: rows
+  /// landing above the selection keep it in view only if it was, so a list scrolled away from
+  /// its selection stays where it was.
+  public init(
+    from old: ResultListState, to new: ResultListState,
+    wasInView: (Int) -> Bool = { _ in true }
+  ) {
     let rebuilt = new.settingsVersion != old.settingsVersion
     reloadsAll =
       rebuilt || new.hotkeys != old.hotkeys || new.showsKind != old.showsKind
@@ -70,21 +75,23 @@ public struct ResultListUpdate: Equatable, Sendable {
       scroll = .top
     }
     guard reloadsAll || selectionMoved else { return }
-    let row = new.row(of: new.selectedID)
     if !reloadsAll {
       // The same rows, so the old selection's row is found in the new ones.
-      reloadedRows = [new.row(of: old.selectedID), row].compactMap { $0 }
+      reloadedRows = [new.row(of: old.selectedID), new.row(of: new.selectedID)].compactMap { $0 }
     }
-    guard scroll == .none,
-      selectionMoved || rebuilt || new.firstID != old.firstID
-        // Rows landed above the selection, or it moved to another section (#284).
-        || row != old.row(of: old.selectedID)
-    else { return }
+    guard scroll == .none else { return }
+    let changed = selectionMoved || rebuilt || new.firstID != old.firstID
     if new.selectedID == new.firstID {
-      scroll = .top
-    } else if let row {
-      scroll = .reveal(row)
+      if changed { scroll = .top }
+      return
     }
+    // Looked up only past the cases above, as typing reloads every row.
+    let row = new.row(of: new.selectedID)
+    let oldRow = old.row(of: old.selectedID)
+    // Rows landed above the selection, or it moved to another section (#284), while it showed.
+    let shifted = row != oldRow && oldRow.map(wasInView) == true
+    guard changed || shifted, let row else { return }
+    scroll = .reveal(row)
   }
 }
 

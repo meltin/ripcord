@@ -53,7 +53,10 @@ struct ResultList: NSViewRepresentable {
       sections: model.sections, selectedID: selectedID, hotkeys: hotkeys, showsKind: showsKind,
       settingsVersion: settingsVersion, startOverRequest: startOverRequest)
     RowIcon.forget(unless: settingsVersion)
-    let update = ResultListUpdate(from: list.shown, to: shown)
+    // Before the reload, while the rect is still the old row's.
+    let update = ResultListUpdate(from: list.shown, to: shown) { row in
+      table.visibleRect.intersects(table.rect(ofRow: row))
+    }
     list.shown = shown
     if update.reloadsAll {
       list.rows = shown.sections.flatMap { section in
@@ -255,6 +258,7 @@ private final class ResultCell: NSView {
       icon.image = nil
     } else {
       let live = PassThroughHostingView(rootView: RowIconView(result: result))
+      live.setAccessibilityElement(false)
       live.frame = NSRect(x: 0, y: 0, width: Metrics.rowIconSize, height: Metrics.rowIconSize)
       iconSlot.addSubview(live)
       liveIcon = live
@@ -347,7 +351,8 @@ private final class ResultCell: NSView {
       room: bounds.width - 32 - Metrics.rowIconSize - spacing
         - (keycapsWidth.map { $0 + spacing } ?? 0) - 12,
       spacing: spacing)
-    for (line, width) in zip(lines, widths) { line.isHidden = width == nil }
+    // Left out by width, not hidden, so VoiceOver still reads a row's tags and keyword.
+    for (line, width) in zip(lines, widths) where width == nil { line.frame = .zero }
     func width(_ line: TextLine) -> CGFloat? {
       lines.firstIndex(of: line).flatMap { widths[$0] }
     }
@@ -416,6 +421,8 @@ private struct RowIconView: View {
     ResultIcon(result: result)
       .scaleEffect(Metrics.rowIconSize / 24)
       .frame(width: Metrics.rowIconSize, height: Metrics.rowIconSize)
+      // The row reads as its text; an icon has nothing to add.
+      .accessibilityHidden(true)
   }
 }
 
@@ -543,6 +550,8 @@ private final class TextLine: NSView {
   override var allowsVibrancy: Bool { isVibrant }
 
   override func draw(_ dirtyRect: NSRect) {
+    // Left out of a narrow row: a zero frame, kept for VoiceOver, draws nothing.
+    guard bounds.width > 0 else { return }
     var box = bounds
     if let pill {
       pill.fill.setFill()

@@ -56,6 +56,41 @@ struct ResultListUpdateTests {
     #expect(update == ResultListUpdate(reloadsAll: true, scroll: .reveal(15)))
   }
 
+  @Test func rowsLandingAboveASelectionScrolledAwayFromLeaveTheListWhereItIs() {
+    // Scrolled down by hand, the selection out of sight; an app scan adds one above it.
+    var asked: [Int] = []
+    let update = ResultListUpdate(
+      from: state([("Today", clips)], selected: "clip:3"),
+      to: state([("Today", ["clip:0", "new:0"] + clips.dropFirst())], selected: "clip:3")
+    ) { row in
+      asked.append(row)
+      return false
+    }
+    #expect(update == ResultListUpdate(reloadsAll: true))
+    // Asked about the selection's old row, as the list showed it.
+    #expect(asked == [4])
+  }
+
+  @Test func whatShowedIsntAskedWhenTheAnswerCantMatter() {
+    var asked = 0
+    let wasInView: (Int) -> Bool = { _ in
+      asked += 1
+      return true
+    }
+    // The selection on the first row, and a start over, scroll to the top without a lookup.
+    _ = ResultListUpdate(
+      from: state([("Today", clips)], selected: "clip:0"),
+      to: state([("Today", ["new:0"] + clips)], selected: "new:0"), wasInView: wasInView)
+    _ = ResultListUpdate(
+      from: state([("Today", clips)], selected: "clip:5"),
+      to: state([("Today", ["new:0"] + clips)], selected: "clip:5", startOverRequest: 1),
+      wasInView: wasInView)
+    // Nothing changed.
+    let shown = state([("Today", clips)], selected: "clip:5")
+    _ = ResultListUpdate(from: shown, to: shown, wasInView: wasInView)
+    #expect(asked == 0)
+  }
+
   @Test func aClipPinnedUnderAnotherIsRevealedInPinned() {
     let update = ResultListUpdate(
       from: state(
