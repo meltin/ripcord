@@ -20,9 +20,12 @@ import Testing
     let command = ExtensionCommand(
       folder: links.folder, manifest: manifest, command: links.command)
     let app = URL(fileURLWithPath: "/Applications/Some.app")
-    #expect(command.icon { $0 == "some.app" ? app : nil } == app)
+    func icon(_ appURL: (String) -> URL?) -> URL? {
+      ExtensionCommand.icon(of: command.manifest, in: command.folder, appURL: appURL)
+    }
+    #expect(icon { $0 == "some.app" ? app : nil } == app)
     // Without the app, its own icon file, as one that names no app.
-    #expect(command.icon { _ in nil } == links.icon)
+    #expect(icon { _ in nil } == links.icon)
   }
 
   @Test func anActionTakesItsOwnShortcut() throws {
@@ -38,13 +41,23 @@ import Testing
           {"title": "Same Keys", "type": "copy", "text": "s", "shortcut": "cmd+shift+c"},
           {"title": "Plain", "type": "copy", "text": "p", "shortcut": "c"},
           {"title": "The Panel's", "type": "copy", "text": "k", "shortcut": "cmd+k"},
-          {"title": "Unknown", "type": "copy", "text": "x", "shortcut": "hyper+c"}]}]}]}
+          {"title": "Unknown", "type": "copy", "text": "x", "shortcut": "hyper+c"},
+          {"title": "The First's", "type": "copy", "text": "o", "shortcut": "cmd+o"},
+          {"title": "Cut", "type": "copy", "text": "1", "shortcut": "cmd+x"},
+          {"title": "Paste", "type": "copy", "text": "2", "shortcut": "cmd+v"},
+          {"title": "All", "type": "copy", "text": "3", "shortcut": "cmd+a"},
+          {"title": "Undo", "type": "copy", "text": "4", "shortcut": "cmd+z"},
+          {"title": "Redo", "type": "copy", "text": "5", "shortcut": "cmd+shift+z"},
+          {"title": "Delete", "type": "copy", "text": "6", "shortcut": "ctrl+x"}]}]}]}
         """#.utf8))
     let row = try #require(
       Search.extensionSections(for: "", list: list, command: try links()).first?.results.first)
     // Return's is the first and ⌘Return's the second; the rest have what they ask, in the menu's
     // order of modifiers, and none when it's taken, has no ⌘ or ⌃, is the panel's or doesn't read.
-    #expect(row.actions.map(\.shortcut) == ["↵", "⌘↵", "⇧⌘C", "⌥⇧⌘C", "", "", "", ""])
+    #expect(row.actions.prefix(8).map(\.shortcut) == ["↵", "⌘↵", "⇧⌘C", "⌥⇧⌘C", "", "", "", ""])
+    // The first's own keys are free, Return being its key; cut, paste, select all, undo and redo
+    // are the text's, while ⌃X is a row's.
+    #expect(row.actions.dropFirst(8).map(\.shortcut) == ["⌘O", "", "", "", "", "", "⌃X"])
   }
 
   @Test func whatsTypedOrdersAnExtensionsRowsByMatch() throws {
@@ -245,12 +258,13 @@ import Testing
     let data = try JSONDecoder().decode(
       JSONValue.self,
       from: Data(
-        #"{"id": "gh", "n": 9007199254740993, "half": 1.5, "on": true, "none": null, "list": [1, "a", {"deep": false}]}"#
+        #"{"id": "gh", "n": 9007199254740993, "big": 18446744073709551615, "half": 1.5, "on": true, "none": null, "list": [1, "a", {"deep": false}]}"#
           .utf8))
     #expect(
       data
         == .object([
-          "id": .string("gh"), "n": .integer(9_007_199_254_740_993), "half": .number(1.5),
+          "id": .string("gh"), "n": .integer(9_007_199_254_740_993),
+          "big": .unsigned(.max), "half": .number(1.5),
           "on": .bool(true), "none": .null,
           "list": .array([.integer(1), .string("a"), .object(["deep": .bool(false)])]),
         ]))
@@ -258,7 +272,7 @@ import Testing
     // One line, its keys sorted, the data's too.
     #expect(
       String(decoding: request, as: UTF8.self)
-        == #"{"action":"delete","apiVersion":1,"arguments":{},"command":"books","data":{"half":1.5,"id":"gh","list":[1,"a",{"deep":false}],"n":9007199254740993,"none":null,"on":true},"preferences":{},"query":""}"#
+        == #"{"action":"delete","apiVersion":1,"arguments":{},"command":"books","data":{"big":18446744073709551615,"half":1.5,"id":"gh","list":[1,"a",{"deep":false}],"n":9007199254740993,"none":null,"on":true},"preferences":{},"query":""}"#
     )
     // Without an action, what it always was.
     #expect(
@@ -302,14 +316,14 @@ import Testing
     // Its own list, without the row it deleted, and a line.
     let deleted = try act("delete", .object(["id": .string("a")])).get()
     #expect(deleted.hud == "Deleted a")
-    #expect(deleted.list.sections[0].items.map(\.id) == ["b"])
+    #expect(deleted.list?.sections[0].items.map(\.id) == ["b"])
     // Only a line, or nothing: the list is asked for again.
     let pong = try act("ping").get()
     #expect(pong.hud == "Pong")
-    #expect(pong.list.sections[0].items.map(\.id) == ["a", "b"])
+    #expect(pong.list?.sections[0].items.map(\.id) == ["a", "b"])
     let nothing = try act("other").get()
     #expect(nothing.hud == nil)
-    #expect(nothing.list.sections[0].items.map(\.id) == ["a", "b"])
+    #expect(nothing.list?.sections[0].items.map(\.id) == ["a", "b"])
     #expect(throws: ExtensionRunner.Failure.failed(4, "no such book")) { try act("fail").get() }
   }
 
@@ -420,7 +434,7 @@ import Testing
     #expect(form.data == .object(["id": .string("b")]))
     #expect(form.values["title"] == "Book b")
     // The list isn't asked for: the open one stays under the form.
-    #expect(answer.list.sections.isEmpty)
+    #expect(answer.list == nil)
   }
 
   @Test func aListCommandAnswersFromItsFolder() throws {
@@ -547,6 +561,21 @@ import Testing
     #expect(throws: ExtensionRunner.Failure.failed(2, "no")) {
       try run("echo no >&2; exit 2").get()
     }
+  }
+
+  @Test func aRunActionsLineOutlivesAListThatCantBeReadAgain() throws {
+    // The action answers; asked for its list after, the command fails.
+    func act(_ answer: String) throws -> Result<
+      ExtensionRunner.ActionAnswer, ExtensionRunner.Failure
+    > {
+      let (failing, cleanup) = try command(
+        "if grep -q '\"action\"'; then echo '\(answer)'; else echo gone >&2; exit 3; fi")
+      defer { cleanup() }
+      return ExtensionRunner.act(failing, action: "go", path: "/usr/bin:/bin", timeout: 10)
+    }
+    #expect(try act(#"{"hud": "Done"}"#).get() == .init(hud: "Done", list: nil))
+    // With no line of its own, why the list is as it was is what there is to say.
+    #expect(throws: ExtensionRunner.Failure.failed(3, "gone")) { try act("{}").get() }
   }
 
   @Test func aMissingExecutableCantRun() throws {

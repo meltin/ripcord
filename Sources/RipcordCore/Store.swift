@@ -160,6 +160,12 @@ public enum Store {
     name.wholeMatch(of: /[a-z0-9]+(-[a-z0-9]+)*/) != nil
   }
 
+  /// Those of `entries` to install: not one `installed` at its version already, which
+  /// installing again would send to the Trash.
+  public static func pending(_ entries: [Entry], installed: [String: String]) -> [Entry] {
+    entries.filter { installed[$0.name] != $0.version }
+  }
+
   /// Installs `entry` from `archive`, a downloaded .tar.gz of the repository, into `root`, as
   /// `root/<name>`, and returns that folder. Unpacked into a fresh temporary folder first, its
   /// folder is checked against the entry (name, permissions, no links) before it's put in place.
@@ -308,6 +314,7 @@ extension Search {
         kind: .storeExtension, action: .store(.details(entry.name)), thumbnail: icon(entry.name))
       row.status = installed[entry.name].map { $0 == entry.version ? "Installed" : "Update" }
       row.tags = entry.isOfficial ? [Store.official] : entry.author.isEmpty ? [] : [entry.author]
+      row.isOfficial = entry.isOfficial
       row.menu = storeMenu(
         entry, installed: installed[entry.name], primary: "Show Details",
         action: .store(.details(entry.name)))

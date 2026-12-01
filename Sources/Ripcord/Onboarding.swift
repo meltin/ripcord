@@ -225,10 +225,15 @@ struct OnboardingView: View {
       }
       .keyboardShortcut(.defaultAction)
       .controlSize(.large)
-      .disabled(isInstalling)
+      .disabled(isInstalling || isAwaitingOffer)
     }
     .padding(.horizontal, 20)
     .padding(.vertical, 16)
+  }
+
+  /// Continue would go on with nothing installed while the page's extensions are still coming.
+  private var isAwaitingOffer: Bool {
+    if page == .extensions, case .loading = offer { true } else { false }
   }
 
   private var buttonTitle: String {

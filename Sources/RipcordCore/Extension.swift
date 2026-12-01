@@ -70,6 +70,23 @@ public struct ExtensionCommand: Equatable, Sendable {
   public let folder: URL
   public let manifest: ExtensionManifest
   public let command: ExtensionManifest.Command
+  /// The app it's for, when that's installed, to draw the app's own icon; else the extension's
+  /// icon file, when it names one that's there.
+  public let icon: URL?
+
+  init(folder: URL, manifest: ExtensionManifest, command: ExtensionManifest.Command) {
+    // Found once, here: finding the app asks the system, and the root search reads it per key.
+    self.init(
+      folder: folder, manifest: manifest, command: command,
+      icon: Self.icon(of: manifest, in: folder, appURL: Self.appURL))
+  }
+
+  init(folder: URL, manifest: ExtensionManifest, command: ExtensionManifest.Command, icon: URL?) {
+    self.folder = folder
+    self.manifest = manifest
+    self.command = command
+    self.icon = icon
+  }
 
   /// The API version this Ripcord speaks; a manifest asking for another is left out.
   public static let apiVersion = 1
@@ -91,11 +108,9 @@ public struct ExtensionCommand: Equatable, Sendable {
   /// Where the app with a bundle identifier is; the app sets it, as only it can ask the system.
   public nonisolated(unsafe) static var appURL: @Sendable (String) -> URL? = { _ in nil }
 
-  /// The app it's for, when that's installed, to draw the app's own icon; else the extension's
-  /// icon file, when it names one that's there.
-  public var icon: URL? { icon(appURL: Self.appURL) }
-
-  func icon(appURL: (String) -> URL?) -> URL? {
+  static func icon(of manifest: ExtensionManifest, in folder: URL, appURL: (String) -> URL?)
+    -> URL?
+  {
     if let app = manifest.app.flatMap(appURL) { return app }
     return manifest.icon.map { folder.appending(path: $0) }.flatMap {
       FileManager.default.fileExists(atPath: $0.path) ? $0 : nil
@@ -161,8 +176,10 @@ public struct ExtensionCommand: Equatable, Sendable {
         let manifest = try? JSONDecoder().decode(ExtensionManifest.self, from: data),
         manifest.apiVersion == apiVersion
       else { return [] }
+      // Once for the extension, whose commands share it.
+      let icon = icon(of: manifest, in: folder, appURL: appURL)
       return manifest.commands.filter { ["list", "run", "form"].contains($0.mode) }.map {
-        ExtensionCommand(folder: folder, manifest: manifest, command: $0)
+        ExtensionCommand(folder: folder, manifest: manifest, command: $0, icon: icon)
       }
     }
   }
@@ -238,6 +255,8 @@ public enum JSONValue: Codable, Equatable, Sendable {
   case bool(Bool)
   /// Apart from `number`, so an id past 2^53 comes back whole.
   case integer(Int)
+  /// Past Int64.max, as an unsigned 64-bit id is.
+  case unsigned(UInt64)
   case number(Double)
   case string(String)
   case array([JSONValue])
@@ -251,6 +270,8 @@ public enum JSONValue: Codable, Equatable, Sendable {
       self = .bool(value)
     } else if let value = try? container.decode(Int.self) {
       self = .integer(value)
+    } else if let value = try? container.decode(UInt64.self) {
+      self = .unsigned(value)
     } else if let value = try? container.decode(Double.self) {
       self = .number(value)
     } else if let value = try? container.decode(String.self) {
@@ -268,6 +289,7 @@ public enum JSONValue: Codable, Equatable, Sendable {
     case .null: try container.encodeNil()
     case .bool(let value): try container.encode(value)
     case .integer(let value): try container.encode(value)
+    case .unsigned(let value): try container.encode(value)
     case .number(let value): try container.encode(value)
     case .string(let value): try container.encode(value)
     case .array(let value): try container.encode(value)
@@ -342,8 +364,9 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
       let keys =
         ["ctrl", "opt", "shift", "cmd"].filter(modifiers.contains).compactMap { glyphs[$0] }
         .joined() + (key == "return" ? "↵" : key.uppercased())
-      // ⌘K, ⌘P and ⌘, are the panel's, and ⌘↵ the second action's.
-      return ["⌘K", "⌘P", "⌘,", "⌘↵"].contains(keys) ? nil : keys
+      // The panel's, ⌘↵ the second action's, and the text's, which reach a field before a row.
+      let reserved = ["⌘K", "⌘P", "⌘,", "⌘↵", "⌘X", "⌘V", "⌘A", "⌘Z", "⇧⌘Z"]
+      return reserved.contains(keys) ? nil : keys
     }
   }
 }
@@ -439,7 +462,6 @@ extension Search {
     for query: String, list: ExtensionList, command: ExtensionCommand
   ) -> [SearchSection] {
     let trimmed = query.trimmingCharacters(in: .whitespaces)
-    // Once for the list: finding the app asks the system.
     let icon = command.icon
     return list.sections.enumerated().compactMap { index, section in
       // What's typed keeps the rows it matches, the best match first, as the built-in lists
@@ -472,8 +494,8 @@ extension Search {
     }
     let menu = actions.enumerated().map { index, action in
       // Return's is the first whatever it asks; the others take their own keys, the second
-      // ⌘Return without any. One already taken above it is left without.
-      let taken = Set(actions.prefix(index).compactMap(\.keys))
+      // ⌘Return without any. One already taken above it is left without; the first's aren't.
+      let taken = Set(actions.prefix(index).dropFirst().compactMap(\.keys))
       let own = action.keys.flatMap { taken.contains($0) ? nil : $0 }
       return MenuAction(
         title: action.pair.title, symbol: action.pair.symbol,

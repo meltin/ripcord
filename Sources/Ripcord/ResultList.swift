@@ -310,7 +310,7 @@ private final class ResultCell: NSView {
       let text = tag.isHidden ? "" : result.tags[index]
       // The Store's own extensions: white on the near-black a tile's badge has, where another's
       // author is gray.
-      let official = result.kind == .storeExtension && text == Store.official
+      let official = result.isOfficial
       tag.pill = (fill: official ? Ink.badge : Ink.quaternary, radius: nil)
       tag.show(
         text, size: Metrics.rowTagFontSize, weight: official ? .medium : .regular,

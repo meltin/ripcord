@@ -139,22 +139,27 @@ public enum ExtensionRunner {
       }
       .flatMap { answer in
         if let form = answer.form {
-          return .success(
-            ActionAnswer(hud: answer.hud, list: ExtensionList(sections: []), form: form))
+          return .success(ActionAnswer(hud: answer.hud, list: nil, form: form))
         }
         if let sections = answer.sections {
           return .success(ActionAnswer(hud: answer.hud, list: ExtensionList(sections: sections)))
         }
-        return list(command, query: "", preferences: preferences, path: path, timeout: timeout)
-          .map { ActionAnswer(hud: answer.hud, list: $0) }
+        let fresh = list(
+          command, query: "", preferences: preferences, path: path, timeout: timeout)
+        // The action is done and has its line to show: only the list stays as it was.
+        if case .failure = fresh, answer.hud != nil {
+          return .success(ActionAnswer(hud: answer.hud, list: nil))
+        }
+        return fresh.map { ActionAnswer(hud: answer.hud, list: $0) }
       }
   }
 
   /// What a `run` action leaves: a line to show over the screen, and the list as it is now.
   public struct ActionAnswer: Equatable, Sendable {
     public var hud: String? = nil
-    public let list: ExtensionList
-    /// A form to show over the list, which stays as it was: `list` is empty then.
+    /// nil leaves the list that's shown: under a form, or when it couldn't be read again.
+    public let list: ExtensionList?
+    /// A form to show over the list, which stays as it was.
     public var form: ExtensionForm? = nil
   }
 
