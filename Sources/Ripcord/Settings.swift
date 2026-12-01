@@ -983,7 +983,7 @@ extension BuiltinCommand {
     case .searchEmoji: .emoji
     case .searchScriptCommands: .scripts
     case .httpStatusCodes: .httpStatusCodes
-    case .settings, .resetWindowPosition, .checkForUpdates, .quit: .ripcord
+    case .settings, .store, .resetWindowPosition, .checkForUpdates, .quit: .ripcord
     }
   }
 }

@@ -123,7 +123,7 @@
   </tr>
 </table>
 
-これらの拡張機能は今は本体に組み込んでいます。いずれ拡張機能の規格を決めて、別のリポジトリに分ける予定です。
+これらの機能は今は本体に組み込んでいます。順に [ripcordapp/extensions](https://github.com/ripcordapp/extensions) の拡張機能へ移しているところで、そこにある拡張機能はパネルの **Store** コマンドで一覧を見てインストールできます（今は Bookmarks と CleanShot X）。インストールした拡張機能は、Settings › Extensions にそれぞれのページができます。仕組みは [Extensions](./docs/design/extensions.md) にあります。
 
 ## はじめかた
 

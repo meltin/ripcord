@@ -1,0 +1,4 @@
+#!/bin/sh
+# A list command for the tests: one fixed row.
+cat > /dev/null
+printf '%s' '{"sections":[{"items":[{"id":"1","title":"Example","actions":[{"title":"Open","type":"open","target":"https://example.com"}]}]}]}'

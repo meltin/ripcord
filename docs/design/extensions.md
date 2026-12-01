@@ -180,15 +180,25 @@ manifest.
 
 ## Distribution
 
-- An extension is a Git repository, versioned by tags (`v1.2.0`).
-- `ripcord ext install github:owner/repo[@tag]` clones it into
-  `~/.config/ripcord/extensions/<name>/`, shows its permissions and enables it. `update`, `remove`
-  and `list` go with it, and Settings › Extensions lists them with a switch each.
-- Installing runs nothing from the repository.
-- First-party extensions live in `ripcordapp/extensions`, one folder each, reviewed before
-  merge. Others can publish anywhere, with the `ripcord-extension` topic for finding them.
-- `ripcord ext new` makes a folder from a template; `ripcord ext test` replays fixtures
-  (request in, response compared) in CI.
+- First-party extensions live in `ripcordapp/extensions`, one folder each, reviewed before merge.
+  Its `index.json` (`"format": 1`), written from the manifests by a script that CI checks, is what
+  the Store lists: each extension's name, title, description, version, author, permissions,
+  commands and icon.
+- **The Store** is a panel command, as Raycast's is: its list, Return for an extension's details
+  (what it does, its commands, the permissions it declares, its source), Return again to install,
+  update or uninstall it after a question that names those permissions. It fetches the index and
+  icons only when it opens.
+- **Installing** downloads the repository's archive and unpacks it with `tar` into a fresh
+  temporary folder; nothing in it runs. The extension's folder is put in
+  `~/.config/ripcord/extensions/<name>/` only when its name is lowercase letters, digits and
+  hyphens, its manifest names it as the index does, its permissions are the ones shown, and it
+  holds no links. An extension installed already is updated in place, the old folder going to the
+  Trash; a folder linked in there (one being written) is never replaced.
+- Settings › Extensions lists what's installed, with a switch each, and uninstalls.
+- Still to come: `ripcord ext install <folder>` and `update` / `remove` from the command line and
+  MCP; extensions published elsewhere, found by the `ripcord-extension` topic; `ripcord ext new`.
+  Recorded request and answer cases, as `ripcordapp/extensions` keeps in `tests/cases/`, are what
+  `ripcord ext test` would replay.
 
 ## Performance rules
 
