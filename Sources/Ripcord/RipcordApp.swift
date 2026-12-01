@@ -165,6 +165,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // Before applyConfig, which writes the defaults when there's no file yet.
     let firstLaunch = !FileManager.default.fileExists(atPath: configURL.path)
     applyConfig()
+    settings.onboarding = OnboardingActions(
+      offered: { [launcher] in await launcher.offeredExtensions() },
+      install: { [launcher] entries in await launcher.install(entries) },
+      openPanel: { [launcher] in if !launcher.isVisible { launcher.toggle() } })
     settings.showWelcomeIfNew(firstLaunch: firstLaunch)
   }
 

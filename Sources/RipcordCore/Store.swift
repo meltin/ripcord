@@ -27,6 +27,9 @@ public enum Store {
     public var commands: [Command] = []
     /// Its icon's path in the repository.
     public var icon: String?
+    /// The bundle identifier of the app it's for (Arc's, for Arc's commands); nil for one that
+    /// needs no app. Ripcord offers it at the first launch only with that app installed.
+    public var app: String?
 
     public var id: String { name }
 
@@ -51,7 +54,7 @@ public enum Store {
     public init(
       name: String, title: String, description: String = "", version: String = "",
       author: String = "", path: String, permissions: [String] = [], commands: [Command] = [],
-      icon: String? = nil
+      icon: String? = nil, app: String? = nil
     ) {
       self.name = name
       self.title = title
@@ -62,6 +65,7 @@ public enum Store {
       self.permissions = permissions
       self.commands = commands
       self.icon = icon
+      self.app = app
     }
 
     /// Only its name, title and path must be there; synthesized decoding would require every key.
@@ -76,10 +80,11 @@ public enum Store {
       permissions = try container.decodeIfPresent([String].self, forKey: .permissions) ?? []
       commands = try container.decodeIfPresent([Command].self, forKey: .commands) ?? []
       icon = try container.decodeIfPresent(String.self, forKey: .icon)
+      app = try container.decodeIfPresent(String.self, forKey: .app)
     }
 
     private enum Key: String, CodingKey {
-      case name, title, description, version, author, path, permissions, commands, icon
+      case name, title, description, version, author, path, permissions, commands, icon, app
     }
 
     public var iconURL: URL? { icon.flatMap { URL(string: Store.filesURL + $0) } }

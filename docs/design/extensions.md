@@ -192,6 +192,10 @@ manifest.
   Its `index.json` (`"format": 1`), written from the manifests by a script that CI checks, is what
   the Store lists: each extension's name, title, description, version, author, permissions,
   commands and icon.
+- **The onboarding**, at the first launch, lists the Store's extensions as cards, all checked, each
+  with the permissions it declares, and installs the ones left checked. A manifest's `"app"`, a
+  bundle identifier, says the extension is for that app (Arc's commands for Arc): the onboarding
+  offers it only with the app installed.
 - **The Store** is a panel command, as Raycast's is: its list, Return for an extension's details
   (what it does, its commands, the permissions it declares, its source), Return again to install,
   update or uninstall it after a question that names those permissions. It fetches the index and

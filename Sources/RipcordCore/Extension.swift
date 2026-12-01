@@ -11,6 +11,8 @@ public struct ExtensionManifest: Decodable, Equatable, Sendable {
   public var version: String? = nil
   public var author: String? = nil
   public var icon: String? = nil
+  /// The bundle identifier of the app it's for, when it's for one.
+  public var app: String? = nil
   /// What it says it does (`network`, `exec`, `files:<path>`…), shown before it's installed.
   public var permissions: [String]? = nil
   public var preferences: [Preference]? = nil

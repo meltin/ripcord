@@ -719,6 +719,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// The panel was opened by a hotkey just to ask a System Action's question.
   private var openedForQuestion = false
 
+  /// Posted as the panel shows: the onboarding's last page ends on it.
+  static let didShow = Notification.Name("RipcordPanelDidShow")
+
   func toggle() {
     panel.isVisible ? hide(keepingMode: true) : show(resuming: true)
   }
@@ -733,6 +736,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       resuming && Date.now.timeIntervalSince(left.at) < Self.popToRootAfter ? left.mode : nil
     }
     leftOpen = nil
+    NotificationCenter.default.post(name: Self.didShow, object: nil)
     refreshApps()
     // Caffeinate While's menu lists the apps running as the panel opens.
     refreshCoffeeArguments()
@@ -3253,15 +3257,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       var entries: [Store.Entry] = []
       do {
         entries = try await Self.fetchStoreIndex()
-        try? FileManager.default.createDirectory(
-          at: Self.storeIcons, withIntermediateDirectories: true)
-        for entry in entries {
-          guard let url = entry.iconURL,
-            let (icon, response) = try? await URLSession.shared.data(from: url),
-            (response as? HTTPURLResponse)?.statusCode == 200, icon.count < 1_000_000
-          else { continue }
-          try? icon.write(to: Self.storeIcons.appending(path: "\(entry.name).png"))
-        }
+        await Self.fetchStoreIcons(of: entries)
         status = .ready
       } catch let failure as Store.Failure {
         status = .failed(failure.message)
@@ -3282,6 +3278,51 @@ final class LauncherController: NSObject, NSWindowDelegate {
     let (data, response) = try await URLSession.shared.data(for: request)
     guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Store.Failure.badIndex }
     return try Store.entries(from: data)
+  }
+
+  /// Each entry's icon, fetched into the cache the Store's rows and details draw from.
+  private static func fetchStoreIcons(of entries: [Store.Entry]) async {
+    try? FileManager.default.createDirectory(at: storeIcons, withIntermediateDirectories: true)
+    for entry in entries {
+      guard let url = entry.iconURL,
+        let (icon, response) = try? await URLSession.shared.data(from: url),
+        (response as? HTTPURLResponse)?.statusCode == 200, icon.count < 1_000_000
+      else { continue }
+      try? icon.write(to: storeIcons.appending(path: "\(entry.name).png"))
+    }
+  }
+
+  /// The onboarding's Extensions page: the Store's entries with their icons, those for an app
+  /// only with the app installed; or why the Store couldn't be read.
+  func offeredExtensions() async -> Result<[(entry: Store.Entry, icon: URL?)], Store.Failure> {
+    do {
+      let entries = try await Self.fetchStoreIndex().filter { entry in
+        entry.app.map { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
+          ?? true
+      }
+      await Self.fetchStoreIcons(of: entries)
+      return .success(entries.map { ($0, storeIcon($0.name)) })
+    } catch let failure as Store.Failure {
+      return .failure(failure)
+    } catch {
+      return .failure(.badIndex)
+    }
+  }
+
+  /// Installs `entries`, as the onboarding's Extensions page asks once its checks are set;
+  /// answers the titles that couldn't be.
+  func install(_ entries: [Store.Entry]) async -> [String] {
+    var failed: [String] = []
+    for entry in entries {
+      do {
+        try await Self.downloadAndInstall(entry)
+      } catch {
+        failed.append(entry.title)
+      }
+    }
+    refreshInstalled()
+    rescanScripts()
+    return failed
   }
 
   /// Downloads the extensions repository and installs `entry` from it, off the main thread.
