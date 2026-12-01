@@ -30,10 +30,10 @@ public enum ExtensionRunner {
   /// `path` is the PATH it runs with, the login shell's as Script Commands get.
   public static func list(
     _ command: ExtensionCommand, query: String, preferences: [String: String] = [:], path: String,
-    timeout: TimeInterval = timeout
+    timeout: TimeInterval? = nil
   ) -> Result<ExtensionList, Failure> {
     let input = command.request(query: query, preferences: preferences)
-    return answer(command, input: input, path: path, timeout: timeout)
+    return answer(command, input: input, path: path, timeout: timeout ?? command.timeout)
       .flatMap { data in
         (try? JSONDecoder().decode(ExtensionList.self, from: data)).map { .success($0) }
           ?? .failure(.badAnswer)
@@ -44,10 +44,11 @@ public enum ExtensionRunner {
   /// the screen (`{"hud": "Copied"}`), text to paste into the app you were in, or both.
   public static func run(
     _ command: ExtensionCommand, arguments: [String: String],
-    preferences: [String: String] = [:], path: String, timeout: TimeInterval = timeout
+    preferences: [String: String] = [:], path: String, timeout: TimeInterval? = nil
   ) -> Result<RunAnswer, Failure> {
     let input = command.request(query: "", arguments: arguments, preferences: preferences)
-    return answer(command, input: input, path: path, timeout: timeout).flatMap { data in
+    return answer(command, input: input, path: path, timeout: timeout ?? command.timeout).flatMap {
+      data in
       if String(decoding: data, as: UTF8.self).allSatisfy(\.isWhitespace) {
         return .success(RunAnswer())
       }

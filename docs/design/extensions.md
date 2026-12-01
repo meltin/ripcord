@@ -214,7 +214,8 @@ manifest.
   the root search.
 - A `list` command's response is kept until the command is closed; reopening it within a minute
   shows the kept list at once and refreshes behind it.
-- Each run has a timeout (default 2 s, 10 s for `form` submits); a slow extension shows a spinner,
+- Each run has a timeout (default 2 s, 10 s for `form` submits). A command may ask for up to 10 s
+  with `"timeout"`, as Arc's window commands do to start Arc. A slow extension shows a spinner,
   never a frozen panel.
 - Spawning costs about 3 ms for sh, 6 ms for Deno, 15 ms for Python or Bun and 37 ms for Node on an
   M-series Mac, which is why per-keystroke runs are opt-in.
