@@ -49,43 +49,25 @@ struct ResultList: NSViewRepresentable {
     guard let table = scroll.documentView as? NSTableView else { return }
     let list = context.coordinator
     list.onActivate = onActivate
-    let sections = model.sections
-    let firstID = sections.first?.results.first?.id
-    let rebuilt = settingsVersion != list.settingsVersion
-    let selectionMoved = selectedID != list.selectedID
-    let firstChanged = firstID != list.firstID
+    let shown = ResultListState(
+      sections: model.sections, selectedID: selectedID, hotkeys: hotkeys, showsKind: showsKind,
+      settingsVersion: settingsVersion, startOverRequest: startOverRequest)
     RowIcon.forget(unless: settingsVersion)
-    // Opening and hiding both search "" again: unchanged rows aren't drawn again.
-    if rebuilt || hotkeys != list.hotkeys || showsKind != list.showsKind
-      || !list.sections.drawsSame(as: sections)
-    {
-      list.sections = sections
-      list.rows = sections.flatMap { section in
+    let update = ResultListUpdate(from: list.shown, to: shown)
+    list.shown = shown
+    if update.reloadsAll {
+      list.rows = shown.sections.flatMap { section in
         (section.title.isEmpty ? [] : [Row.header(section.title)])
           + section.results.map(Row.result)
       }
-      list.hotkeys = hotkeys
-      list.showsKind = showsKind
-      list.selectedID = selectedID
       table.reloadData()
-    } else if selectionMoved {
-      let changed = IndexSet([list.selectedID, selectedID].compactMap(list.index))
-      list.selectedID = selectedID
-      table.reloadData(forRowIndexes: changed, columnIndexes: [0])
+    } else if !update.reloadedRows.isEmpty {
+      table.reloadData(forRowIndexes: IndexSet(update.reloadedRows), columnIndexes: [0])
     }
-    list.settingsVersion = settingsVersion
-    list.firstID = firstID
-    if startOverRequest != list.startOverRequest {
-      list.startOverRequest = startOverRequest
-      table.jump(to: 0)
-    } else if selectionMoved || rebuilt || firstChanged {
-      // The first row scrolls to the very top, so the header over it shows too, as Raycast's
-      // Favorites does.
-      if selectedID == firstID {
-        table.jump(to: 0)
-      } else if let row = list.index(selectedID) {
-        table.reveal(row: row)
-      }
+    switch update.scroll {
+    case .none: break
+    case .top: table.jump(to: 0)
+    case .reveal(let row): table.reveal(row: row)
     }
   }
 
@@ -96,19 +78,10 @@ struct ResultList: NSViewRepresentable {
 
   @MainActor
   final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-    var sections: [SearchSection] = []
+    /// What the rows were drawn from.
+    var shown = ResultListState()
     var rows: [Row] = []
-    var selectedID: String?
-    var hotkeys: [String: String] = [:]
-    var showsKind = true
-    var settingsVersion = 0
-    var startOverRequest = 0
-    var firstID: String?
     var onActivate: (String) -> Void = { _ in }
-
-    func index(_ id: String?) -> Int? {
-      rows.firstIndex { if case .result(let result) = $0 { result.id == id } else { false } }
-    }
 
     @objc func click(_ table: NSTableView) {
       guard rows.indices.contains(table.clickedRow),
@@ -135,33 +108,16 @@ struct ResultList: NSViewRepresentable {
         return cell
       case .result(let result) where result.kind == .calculator:
         let cell = tableView.reuse(CalculatorCell.self)
-        cell.show(result, isSelected: result.id == selectedID)
+        cell.show(result, isSelected: result.id == shown.selectedID)
         return cell
       case .result(let result):
         let cell = tableView.reuse(ResultCell.self)
         cell.show(
-          result, isSelected: result.id == selectedID,
-          hotkey: result.itemKey.flatMap { hotkeys[$0] }, showsKind: showsKind)
+          result, isSelected: result.id == shown.selectedID,
+          hotkey: result.itemKey.flatMap { shown.hotkeys[$0] }, showsKind: shown.showsKind)
         return cell
       }
     }
-  }
-}
-
-extension [SearchSection] {
-  /// Drawn the same, compared without the rows' actions: comparing their URLs took milliseconds
-  /// of each open, as every app is listed. A row's action changes only with its ID.
-  fileprivate func drawsSame(as other: [SearchSection]) -> Bool {
-    count == other.count
-      && zip(self, other).allSatisfy { mine, theirs in
-        mine.title == theirs.title && mine.results.count == theirs.results.count
-          && zip(mine.results, theirs.results).allSatisfy { a, b in
-            a.id == b.id && a.title == b.title && a.subtitle == b.subtitle
-              && a.keyword == b.keyword && a.kind == b.kind && a.symbol == b.symbol
-              && a.tags == b.tags && a.matched == b.matched && a.thumbnail == b.thumbnail
-              && a.itemKey == b.itemKey
-          }
-      }
   }
 }
 
@@ -244,7 +200,7 @@ private final class CalculatorCell: NSView {
 
 /// A result's row: its icon, title and what goes with it, as Raycast lays them out.
 private final class ResultCell: NSView {
-  private let iconSlot = NSView()
+  private let iconSlot = IconSlot()
   private let icon = NSImageView()
   /// For an icon that arrives later, a favicon or a copied image, which SwiftUI redraws.
   private var liveIcon: PassThroughHostingView<RowIconView>?
@@ -260,6 +216,8 @@ private final class ResultCell: NSView {
   /// Raycast's Draft label is green, a color SwiftUI doesn't blend.
   private let draft = TextLine(vibrant: false)
   private var pathShown = false
+  /// The lines the result has, in the order they get room: layout hides the ones left out.
+  private var lines: [TextLine] = []
   private var isSelected = false
   private var result: SearchResult?
 
@@ -268,6 +226,7 @@ private final class ResultCell: NSView {
     // Larger than its 22-point slot, as app icons draw past theirs; see RowIcon.
     icon.frame = NSRect(x: -3, y: -3, width: 28, height: 28)
     icon.imageScaling = .scaleNone
+    icon.setAccessibilityElement(false)
     iconSlot.addSubview(icon)
     keyword.pill = (fill: Ink.quaternary, radius: 6)
     // Read as the title, once.
@@ -349,6 +308,12 @@ private final class ResultCell: NSView {
     }
     draft.isHidden = !showsKind || result.kind != .draft
     draft.show(result.kind.label, size: Metrics.rowKindFontSize, color: .systemGreen)
+    // Layout may have left it out last time.
+    title.isHidden = false
+    // The title first, as its layoutPriority gave it in SwiftUI; then the pills and the kind; the
+    // subtitle and a repository's path last, so they shrink first.
+    lines = ([title, keyword] + tags + [draft] + (pathShown ? [trailing] : [trailing, subtitle]))
+      .filter { !$0.isHidden }
   }
 
   /// Icons drawn for Light are drawn again for Dark.
@@ -368,49 +333,40 @@ private final class ResultCell: NSView {
   }
 
   /// As SwiftUI's HStack with 12 between items and a Spacer of at least 12 before the right
-  /// side: the title keeps its width ahead of the subtitle or path, which shrink first.
+  /// side: the title keeps its width ahead of the subtitle or path, which shrink first. A pill or
+  /// the kind that doesn't fit whole is left out with its gap, rather than drawn as a sliver.
   override func layout() {
     super.layout()
     let spacing: CGFloat = 12
-    var left: [(view: NSView, width: CGFloat)] = [(iconSlot, Metrics.rowIconSize)]
-    for line in [title, subtitle, keyword] where !line.isHidden {
-      left.append((line, line.naturalWidth))
-    }
-    if let keycaps, !keycaps.isHidden { left.append((keycaps, keycaps.fittingSize.width)) }
-    var right: [(view: NSView, width: CGFloat)] = (tags + [trailing, draft]).filter { !$0.isHidden }
-      .map { ($0, $0.naturalWidth) }
-    let fixed = (left + right).filter { $0.view === iconSlot || $0.view === keycaps }
-      .reduce(0) { $0 + $1.width }
-    // Every gap, and the Spacer's 12 with the gap after it.
-    let gaps = CGFloat(left.count + right.count) * spacing + 12
-    // Inside the row's own padding and the list's.
-    var room = max(bounds.width - 32 - gaps - fixed, 0)
-    // The title first, as its layoutPriority gave it in SwiftUI; then the pills and the kind; the
-    // subtitle and a repository's path last, so they shrink first. In a narrow list the others
-    // truncate too rather than run over the title.
-    let order: [NSView] =
-      [title, keyword] + tags + [draft]
-      + (pathShown ? [subtitle, trailing] : [trailing, subtitle])
-    for view in order {
-      if let index = left.firstIndex(where: { $0.view === view }) {
-        left[index].width = min(left[index].width, room)
-        room -= left[index].width
-      } else if let index = right.firstIndex(where: { $0.view === view }) {
-        right[index].width = min(right[index].width, room)
-        room -= right[index].width
-      }
+    let keycapsWidth = keycaps.flatMap { $0.isHidden ? nil : $0.fittingSize.width }
+    let widths = rowWidths(
+      lines.map {
+        ($0.naturalWidth, [title, subtitle].contains($0) || $0 === trailing && pathShown)
+      },
+      // Inside the row's own padding and the list's, after the icon, the keycaps and the Spacer.
+      room: bounds.width - 32 - Metrics.rowIconSize - spacing
+        - (keycapsWidth.map { $0 + spacing } ?? 0) - 12,
+      spacing: spacing)
+    for (line, width) in zip(lines, widths) { line.isHidden = width == nil }
+    func width(_ line: TextLine) -> CGFloat? {
+      lines.firstIndex(of: line).flatMap { widths[$0] }
     }
 
     var x: CGFloat = 16
-    for item in left {
-      place(item.view, x: x, width: item.width)
-      x += item.width + spacing
+    place(iconSlot, x: x, width: Metrics.rowIconSize)
+    x += Metrics.rowIconSize + spacing
+    for line in [title, subtitle, keyword] {
+      guard let width = width(line) else { continue }
+      place(line, x: x, width: width)
+      x += width + spacing
     }
+    if let keycaps, let keycapsWidth { place(keycaps, x: x, width: keycapsWidth) }
     titleAccent.frame = title.frame
     x = bounds.width - 16
-    for item in right.reversed() {
-      x -= item.width
-      place(item.view, x: x, width: item.width)
+    for line in (tags + [trailing, draft]).reversed() {
+      guard let width = width(line) else { continue }
+      x -= width
+      place(line, x: x, width: width)
       x -= spacing
     }
   }
@@ -431,6 +387,11 @@ private final class ResultCell: NSView {
     NSColor(Color.primary.opacity(0.12)).setFill()
     NSBezierPath(roundedRect: bounds.insetBy(dx: 8, dy: 0), xRadius: 10, yRadius: 10).fill()
   }
+}
+
+/// A row's icon, left out of accessibility, so a row reads as its text without an unlabeled image.
+private final class IconSlot: NSView {
+  override func accessibilityChildren() -> [Any]? { nil }
 }
 
 /// SwiftUI in a row, leaving clicks to the table, which activates the row.
