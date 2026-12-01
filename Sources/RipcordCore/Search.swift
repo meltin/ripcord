@@ -589,6 +589,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
   public var thumbnail: URL? = nil
   /// An SF Symbols name drawn as the row's icon, as a snippet's chosen one.
   public var symbol: String? = nil
+  /// A color's name, drawn as a filled dot for the row's icon, as an extension's row may ask.
+  public var dot: String? = nil
   /// A snippet's tags, shown at the end of its row.
   public var tags: [String] = []
   /// Its ⌘K actions when they depend on settings, as a repository's apps do; nil works them out

@@ -199,6 +199,7 @@ struct SearchView: View {
     .overlay(alignment: .bottom) {
       Footer(
         selected: model.selected, mode: model.mode, command: model.footerCommand,
+        extensionCommand: model.mode == .extensionList ? model.extensionCommand : nil,
         pasteTarget: model.pasteTarget, onCommand: onCommand)
     }
     // An argument dropdown's open list, under the dropdown, over the rows.
@@ -459,8 +460,25 @@ struct ResultIcon: View {
     }
   }
 
+  private static func dotColor(_ name: String) -> Color {
+    switch name {
+    case "blue": .blue
+    case "green": .green
+    case "yellow": .yellow
+    case "orange": .orange
+    case "red": .red
+    case "purple": .purple
+    case "pink": .pink
+    default: .gray
+    }
+  }
+
   @ViewBuilder private var symbol: some View {
     switch result.action {
+    case _ where result.dot != nil:
+      // The row's own mark, as Raycast's HTTP Status Codes colors each code's dot by its class.
+      Circle().fill(Self.dotColor(result.dot ?? "")).frame(width: 10, height: 10)
+        .frame(width: 24, height: 24)
     case _ where result.kind == .extensionItem || result.kind == .storeExtension, .openExtension,
       .store:
       // The extension's own icon, as Raycast draws an extension's on its commands and rows.
@@ -2205,12 +2223,25 @@ private struct Footer: View {
   let mode: LauncherMode
   /// The command the panel is in, named on the left.
   let command: BuiltinCommand?
+  /// The extension's command the panel is in, named there the same way.
+  var extensionCommand: (title: String, icon: URL?)?
   let pasteTarget: String?
   let onCommand: (SearchCommand) -> Void
 
   var body: some View {
     HStack {
-      if let command {
+      if let extensionCommand {
+        // An extension's command, with the extension's icon, as Raycast names it.
+        HStack(spacing: 8) {
+          if let icon = extensionCommand.icon.flatMap(NSImage.init(contentsOf:)) {
+            Image(nsImage: icon).resizable().frame(width: 18, height: 18)
+          }
+          Text(extensionCommand.title).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 32)
+        .glassEffect(.regular, in: Capsule())
+      } else if let command {
         // Names the command the panel is in, as Raycast's footer does.
         HStack(spacing: 8) {
           // The icon its row in the root search has, a picture included.

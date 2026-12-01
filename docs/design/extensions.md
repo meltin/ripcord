@@ -120,6 +120,8 @@ A Ripcord older than `paste` ignores it.
   Ripcord filters it with its own fuzzy search, so typing runs nothing. A command that has to search
   as you type (a web API) sets `"filtering": "extension"`; Ripcord then runs it per query with a
   debounce and a timeout.
+- An item's `"icon": {"dot": "blue"}` draws a filled dot in that color (blue, green, yellow, orange,
+  red, purple, pink or gray) in place of the extension's icon, as Raycast marks an HTTP status.
 - **Actions** are `open` (URL or path; with `app`, an app's path, opened in that app), `copy`,
   `paste`, `run` (calls the same executable with `action` and `data`, and takes its response: a
   new list, a `detail`, a `hud` or nothing), `push` (another command's view) and `quicklook`. The

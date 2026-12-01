@@ -146,7 +146,7 @@ import Testing
                {"title": "Later", "type": "push"}]},
             {"id": "none", "title": "Nothing to do", "actions": [{"title": "X", "type": "run"}]}]},
           {"items": [
-            {"id": "home", "title": "Home", "actions": [
+            {"id": "home", "title": "Home", "icon": {"dot": "green"}, "actions": [
               {"title": "Open", "type": "open", "target": "~/Documents"},
               {"title": "Open in TextEdit", "type": "open", "target": "~/Documents",
                "app": "/System/Applications/TextEdit.app"}]}]}
@@ -163,6 +163,9 @@ import Testing
     #expect(github.actions.map(\.title) == ["Open in Browser", "Copy URL"])
     #expect(github.actions.map(\.shortcut) == ["↵", "⌘↵"])
     #expect(github.tags == ["dev"])
+    // A row's own dot, in a color Ripcord has; none asked, none.
+    #expect(github.dot == nil)
+    #expect(all[1].results[0].dot == "green")
     #expect(github.thumbnail == command.icon)
     let documents = URL(fileURLWithPath: NSHomeDirectory() + "/Documents")
     #expect(all[1].results[0].action == .open(documents))
