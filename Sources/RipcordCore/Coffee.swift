@@ -123,6 +123,27 @@ public enum Coffee {
   }
 }
 
+/// Coffee as it was left, saved while it's on so it comes back when Ripcord starts again after
+/// stopping without quitting: until turned off, until `endsAt`, or while the app `whileApp`
+/// (a bundle ID) runs.
+public struct CoffeeSession: Codable, Equatable, Sendable {
+  public var endsAt: Date?
+  public var whileApp: String?
+
+  public init(endsAt: Date? = nil, whileApp: String? = nil) {
+    self.endsAt = endsAt
+    self.whileApp = whileApp
+  }
+
+  /// Whether it should come back at `now`: not once its time has run out, nor once its app
+  /// has quit.
+  public func resumes(at now: Date, isRunning: (String) -> Bool) -> Bool {
+    if let endsAt, endsAt <= now { return false }
+    if let whileApp, !isRunning(whileApp) { return false }
+    return true
+  }
+}
+
 /// Coffee while it's on: when a timed Caffeinate ends, and the app Caffeinate While waits on.
 public struct CoffeeStatus: Equatable, Sendable {
   public let endsAt: Date?

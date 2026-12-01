@@ -184,6 +184,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationWillTerminate(_ notification: Notification) {
     // A closed Mac must sleep again once Ripcord isn't there to turn Lid Awake off.
     lidAwake.stop()
+    // Quit ends Coffee for good; only a crash or a force quit leaves it to come back.
+    caffeinator.decaffeinate()
     notes.flushForQuit()
     control?.stop()
   }
@@ -431,8 +433,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       caffeinator.settings = config.coffee
       keyboardCleaner.settings = config.cleanKeyboard
       launcher.cleanKeyboardDuration = config.cleanKeyboard.defaultDuration
-      // Start Caffeination When Ripcord Starts: only as it starts, not on every save.
-      if !hasAppliedConfig, config.coffee.startOnLaunch { caffeinator.caffeinate(for: nil) }
+      // Start Caffeination When Ripcord Starts: only as it starts, not on every save, and not
+      // over a Coffee left on when Ripcord stopped without quitting, which comes back as it was.
+      if !hasAppliedConfig, !caffeinator.resume(), config.coffee.startOnLaunch {
+        caffeinator.caffeinate(for: nil)
+      }
       hasAppliedConfig = true
       applyLaunchAtLogin(config.launchAtLogin)
       // Saving mid-recording must not bring back the hotkeys the recorder turned off.
