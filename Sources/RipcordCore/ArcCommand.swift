@@ -10,10 +10,6 @@ public enum ArcCommand: String, CaseIterable, Sendable {
   case newIncognitoWindow = "new-incognito-window"
   case searchHistory = "search-history"
 
-  /// The File menu item Open New Blank Window presses: Arc has no script for it, and its menus
-  /// keep this identifier whatever the language.
-  public static let blankWindowMenuItem = "newBlankWindow"
-
   public var title: String {
     switch self {
     // Raycast's Arc extension's titles.
@@ -121,6 +117,16 @@ public enum ArcBrowser: String, CaseIterable, Sendable {
     switch self {
     case .arc: "Arc"
     case .cra: "Cra"
+    }
+  }
+
+  /// Whether a menu item is File › Blank Window, which Open New Blank Window presses as neither
+  /// browser scripts it: by Arc's identifier, which stays whatever the language, and by Cra's
+  /// title, as all its items share one identifier (`menuAction:`).
+  public func isBlankWindowItem(identifier: String?, title: String?) -> Bool {
+    switch self {
+    case .arc: identifier == "newBlankWindow"
+    case .cra: title == "Blank Window"
     }
   }
 

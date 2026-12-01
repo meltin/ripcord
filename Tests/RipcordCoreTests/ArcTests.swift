@@ -60,6 +60,11 @@ import Testing
     let script = try #require(ArcCommand.newWindow.script(argument: "Work", in: .cra))
     #expect(script.contains(#"tell application id "dk.kildahl.cra""#))
     #expect(BrowserTab.script(forBundleID: ArcBrowser.cra.bundleID)?.contains("active tab") == true)
+    // File › Blank Window: Arc's by its identifier, Cra's by its title.
+    #expect(ArcBrowser.arc.isBlankWindowItem(identifier: "newBlankWindow", title: "Blank Window"))
+    #expect(!ArcBrowser.arc.isBlankWindowItem(identifier: "menuAction:", title: "Blank Window"))
+    #expect(ArcBrowser.cra.isBlankWindowItem(identifier: "menuAction:", title: "Blank Window"))
+    #expect(!ArcBrowser.cra.isBlankWindowItem(identifier: "menuAction:", title: "New Window"))
   }
 
   @Test func opensAWindowInTheSpaceTyped() throws {

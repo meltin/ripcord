@@ -24,7 +24,7 @@ enum ArcWindows {
   }
 
   /// Presses File › Blank Window, as Raycast's does, but through Accessibility rather than
-  /// System Events: no Automation prompt, and found by its identifier whatever the language.
+  /// System Events: no Automation prompt.
   private static func openBlankWindow(
     in browser: ArcBrowser, report: @escaping @MainActor (String) -> Void
   ) -> String? {
@@ -37,7 +37,7 @@ enum ArcWindows {
       .first
     {
       app.activate()
-      press(in: app, name: name, triesLeft: 10, report: report)
+      press(in: app, browser: browser, triesLeft: 10, report: report)
       return nil
     }
     guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.bundleID)
@@ -45,7 +45,7 @@ enum ArcWindows {
     NSWorkspace.shared.openApplication(at: url, configuration: .init()) { app, _ in
       Task { @MainActor in
         guard let app else { return report("Couldn't open \(name).") }
-        press(in: app, name: name, triesLeft: 25, report: report)
+        press(in: app, browser: browser, triesLeft: 25, report: report)
       }
     }
     return nil
@@ -54,22 +54,24 @@ enum ArcWindows {
   /// Tries again every 0.2 seconds until the browser's menus are up, as they aren't just after
   /// launch.
   private static func press(
-    in app: NSRunningApplication, name: String, triesLeft: Int,
+    in app: NSRunningApplication, browser: ArcBrowser, triesLeft: Int,
     report: @escaping @MainActor (String) -> Void
   ) {
-    if let item = menuItem(ArcCommand.blankWindowMenuItem, in: app.processIdentifier),
+    if let item = blankWindowItem(of: browser, in: app.processIdentifier),
       AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
     {
       return
     }
-    guard triesLeft > 1 else { return report("Couldn't find \(name)'s Blank Window menu item.") }
+    guard triesLeft > 1 else {
+      return report("Couldn't find \(browser.name)'s Blank Window menu item.")
+    }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-      press(in: app, name: name, triesLeft: triesLeft - 1, report: report)
+      press(in: app, browser: browser, triesLeft: triesLeft - 1, report: report)
     }
   }
 
-  /// The menu bar item with this identifier, in any of the app's menus.
-  private static func menuItem(_ identifier: String, in pid: pid_t) -> AXUIElement? {
+  /// File › Blank Window, in any of the browser's menus.
+  private static func blankWindowItem(of browser: ArcBrowser, in pid: pid_t) -> AXUIElement? {
     func children(_ element: AXUIElement) -> [AXUIElement] {
       var value: AnyObject?
       AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &value)
@@ -85,8 +87,12 @@ enum ArcWindows {
       for menu in children(title) {
         for item in children(menu) {
           var id: AnyObject?
+          var title: AnyObject?
           AXUIElementCopyAttributeValue(item, kAXIdentifierAttribute as CFString, &id)
-          if id as? String == identifier { return item }
+          AXUIElementCopyAttributeValue(item, kAXTitleAttribute as CFString, &title)
+          if browser.isBlankWindowItem(identifier: id as? String, title: title as? String) {
+            return item
+          }
         }
       }
     }
