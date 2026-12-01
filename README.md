@@ -195,6 +195,9 @@ Things Ripcord leaves as they are rather than work around with something macOS d
   such as Raycast Notes, both open, clicking the other one can leave the keys with Ripcord Notes
   ([#73](https://github.com/ripcordapp/ripcord/issues/73)). Clicking any ordinary app moves them as
   usual.
+- Extensions: an extension for an app finds it by the exact bundle identifier its manifest gives.
+  A build with another identifier, as a store's edition of CleanShot X has, isn't found: the
+  onboarding doesn't offer its extension, and the extension keeps its own icon.
 - Quicklinks: a hotkey's `{query}` takes the selection only from apps that report it through
   Accessibility; elsewhere it's left empty rather than copied with ⌘C, which would replace what's
   on the clipboard.

@@ -195,7 +195,8 @@ manifest.
 - **The onboarding**, at the first launch, lists the Store's extensions as cards, all checked, each
   with the permissions it declares, and installs the ones left checked. A manifest's `"app"`, a
   bundle identifier, says the extension is for that app (Arc's commands for Arc): the onboarding
-  offers it only with the app installed.
+  offers it only with the app installed, and everywhere its icon shows, the app's own icon is
+  drawn while the app is installed, its icon file being what's left without it.
 - **The Store** is a panel command, as Raycast's is: its list, Return for an extension's details
   (what it does, its commands, the permissions it declares, its source), Return again to install,
   update or uninstall it after a question that names those permissions. It fetches the index and

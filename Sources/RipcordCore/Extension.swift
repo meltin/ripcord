@@ -274,6 +274,8 @@ extension Search {
     for query: String, list: ExtensionList, command: ExtensionCommand
   ) -> [SearchSection] {
     let trimmed = query.trimmingCharacters(in: .whitespaces)
+    // Once for the list: finding the app asks the system.
+    let icon = command.icon
     return list.sections.enumerated().compactMap { index, section in
       let results = section.items.filter { item in
         trimmed.isEmpty
@@ -281,7 +283,7 @@ extension Search {
             Fuzzy.score(trimmed, in: $0) != nil
           }
       }
-      .compactMap { result(for: $0, command: command) }
+      .compactMap { result(for: $0, command: command, icon: icon) }
       guard !results.isEmpty else { return nil }
       return SearchSection(
         title: section.title ?? command.manifest.title, results: results,
@@ -290,9 +292,9 @@ extension Search {
   }
 
   /// The item's row, its first action on Return; nil for one with no action Ripcord can run.
-  private static func result(for item: ExtensionList.Item, command: ExtensionCommand)
-    -> SearchResult?
-  {
+  private static func result(
+    for item: ExtensionList.Item, command: ExtensionCommand, icon: URL?
+  ) -> SearchResult? {
     let shortcuts = ["↵", "⌘↵"]
     let menu = (item.actions ?? []).compactMap(action(for:)).enumerated().map { index, pair in
       MenuAction(
@@ -303,7 +305,7 @@ extension Search {
     var row = SearchResult(
       id: "extension-item:\(command.settingsKey):\(item.id)", title: item.title,
       subtitle: item.subtitle ?? "", keyword: nil, kind: .extensionItem, action: first.action,
-      thumbnail: command.icon, tags: item.tags ?? [], menu: menu)
+      thumbnail: icon, tags: item.tags ?? [], menu: menu)
     row.dot = item.icon?.dot.flatMap { ExtensionList.Icon.dotColors.contains($0) ? $0 : nil }
     return row
   }
