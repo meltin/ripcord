@@ -26,6 +26,8 @@ public struct ExtensionManifest: Decodable, Equatable, Sendable {
     public let run: String
     /// Its fields beside the search bar, as a Script Command's.
     public var arguments: [Argument]? = nil
+    /// Seconds it may take to answer, up to 10; 2 when left out.
+    public var timeout: Double? = nil
   }
 
   /// A field: a Script Command's argument (`type`, `placeholder`, `optional`, a dropdown's
@@ -67,6 +69,12 @@ public struct ExtensionCommand: Equatable, Sendable {
 
   /// The API version this Ripcord speaks; a manifest asking for another is left out.
   public static let apiVersion = 1
+
+  /// How long it may take to answer: what its manifest asks, within 0.1–10 seconds, as a form's
+  /// submit may take 10; the runner's 2 when it asks nothing.
+  public var timeout: TimeInterval {
+    command.timeout.map { min(max($0, 0.1), 10) } ?? ExtensionRunner.timeout
+  }
 
   /// Its alias, hotkey and favorite are kept under this.
   public var settingsKey: String { "extension:\(manifest.name)/\(command.name)" }

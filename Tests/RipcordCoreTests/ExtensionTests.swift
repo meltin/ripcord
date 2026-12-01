@@ -188,6 +188,35 @@ import Testing
 }
 
 @Suite struct ExtensionRunnerTests {
+  @Test func aCommandMayAskForMoreTimeUpToTen() throws {
+    func asking(_ seconds: Double?) -> TimeInterval {
+      let manifest = ExtensionManifest(
+        apiVersion: 1, name: "test", title: "Test",
+        commands: [.init(name: "c", title: "C", mode: "run", run: "run", timeout: seconds)])
+      return ExtensionCommand(
+        folder: URL(fileURLWithPath: "/tmp"), manifest: manifest, command: manifest.commands[0]
+      ).timeout
+    }
+    #expect(asking(nil) == 2)
+    #expect(asking(10) == 10)
+    #expect(asking(30) == 10)
+    #expect(asking(0) == 0.1)
+    // The runner takes it when it's given none: one asking for half a second is stopped there.
+    let (slow, cleanup) = try command("sleep 2")
+    defer { cleanup() }
+    let hurried = ExtensionManifest(
+      apiVersion: 1, name: "test", title: "Test",
+      commands: [.init(name: "c", title: "C", mode: "run", run: "run", timeout: 0.5)])
+    let started = Date()
+    #expect(throws: ExtensionRunner.Failure.timedOut) {
+      try ExtensionRunner.run(
+        ExtensionCommand(folder: slow.folder, manifest: hurried, command: hurried.commands[0]),
+        arguments: [:], path: "/usr/bin:/bin"
+      ).get()
+    }
+    #expect(Date().timeIntervalSince(started) < 1.5)
+  }
+
   /// An extension whose one command runs `script` with sh.
   private func command(_ script: String) throws -> (ExtensionCommand, cleanup: () -> Void) {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
