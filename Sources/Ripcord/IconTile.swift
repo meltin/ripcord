@@ -34,12 +34,13 @@ struct IconTile: View {
       .frame(width: side, height: side)
       .overlay(alignment: .bottomTrailing) {
         if let badge {
-          // Sized and placed as the icon review drew it: 41% of the tile, near the corner.
-          Glyph(badge.symbol, pointSize: side * 0.24)
+          // Half the tile and a little past its corner: at 41% and inside, it couldn't be read in
+          // a row.
+          Glyph(badge.symbol, pointSize: side * 0.32)
             .foregroundStyle(.white)
-            .frame(width: side * 0.41, height: side * 0.41)
+            .frame(width: side * 0.5, height: side * 0.5)
             .background(badge.color, in: Circle())
-            .padding(side * 0.0575)
+            .offset(x: side * 0.08, y: side * 0.08)
         }
       }
   }
