@@ -48,7 +48,7 @@
 
         meta = {
           description = "A small, resident launcher for Apple silicon Macs";
-          homepage = "https://github.com/meltin/ripcord";
+          homepage = "https://github.com/ripcordapp/ripcord";
           license = lib.licenses.mit;
           platforms = [ system ];
         };

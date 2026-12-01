@@ -133,11 +133,11 @@
    - ターミナルで次のコマンドを実行します。`/Applications` に入れて起動します。
 
      ```sh
-     curl -fsSL https://raw.githubusercontent.com/meltin/ripcord/main/install.sh | sh
+     curl -fsSL https://raw.githubusercontent.com/ripcordapp/ripcord/main/install.sh | sh
      ```
 
    - Homebrew なら `brew install --cask meltin/tap/ripcord` です。
-   - 手で入れるなら、[Releases](https://github.com/meltin/ripcord/releases) から `Ripcord.dmg` をダウンロードして開き、Ripcord を Applications にドラッグします。
+   - 手で入れるなら、[Releases](https://github.com/ripcordapp/ripcord/releases) から `Ripcord.dmg` をダウンロードして開き、Ripcord を Applications にドラッグします。
 2. Ripcord は自己署名の証明書で署名していて公証を受けていないため、ブラウザや Homebrew で入れたものは、初回の起動を macOS に止められます。`xattr -dr com.apple.quarantine /Applications/Ripcord.app` を実行するか、Control キーを押しながらアプリをクリックして「開く」を選んでください。curl のコマンドで入れたものは、そのまま起動できます。
 
 macOS 26 以降の Apple silicon の Mac で動きます。貼り付けとスニペットのキーワード展開にはアクセシビリティの許可が要り、最初の貼り付けで確認されます（[Permissions](./docs/permissions.md)）。
@@ -149,9 +149,9 @@ macOS 26 以降の Apple silicon の Mac で動きます。貼り付けとスニ
 ### Nix で入れる
 
 ```sh
-nix profile add github:meltin/ripcord
+nix profile add github:ripcordapp/ripcord
 # インストールせずに試す
-nix build github:meltin/ripcord && open result/Applications/Ripcord.app
+nix build github:ripcordapp/ripcord && open result/Applications/Ripcord.app
 ```
 
 flake はホストの Xcode 26 以降でビルドします。SwiftUI の `@State` はマクロで、そのプラグインは Xcode にしか入っておらず、nixpkgs の Swift では展開できないためです。そのためビルドは Nix のサンドボックスの外で動きます。macOS の既定の `sandbox = false` か `relaxed` なら動きます。
@@ -176,11 +176,11 @@ swift test
 
 macOS が用意していない手段で回避するより、そのままにしているものです。
 
-- Notes: Ripcord Notes と、Raycast Notes のようにアプリを前に出さないほかのフローティングウインドウを両方開いていると、もう一方をクリックしてもキー入力が Ripcord Notes に残ることがあります（[#73](https://github.com/meltin/ripcord/issues/73)）。普通のアプリをクリックすれば移ります。
+- Notes: Ripcord Notes と、Raycast Notes のようにアプリを前に出さないほかのフローティングウインドウを両方開いていると、もう一方をクリックしてもキー入力が Ripcord Notes に残ることがあります（[#73](https://github.com/ripcordapp/ripcord/issues/73)）。普通のアプリをクリックすれば移ります。
 - Quicklinks: ホットキーで `{query}` に入る選択テキストは、アクセシビリティで選択範囲を伝えるアプリからだけ取れます。ほかのアプリでは空のままにします。⌘C でコピーするとクリップボードの中身を置き換えてしまうためです。
-- Snippets: 日本語入力のかなモードで打ったキーワードは展開しません。キーは入力メソッドが変換する前に Ripcord に届き、確定した文字はアクセシビリティで読み返すしかなく、伝えないアプリもあります。推測で Backspace を送ると、変換中の文字を消してしまうおそれがあるためです（[#79](https://github.com/meltin/ripcord/issues/79)）。
+- Snippets: 日本語入力のかなモードで打ったキーワードは展開しません。キーは入力メソッドが変換する前に Ripcord に届き、確定した文字はアクセシビリティで読み返すしかなく、伝えないアプリもあります。推測で Backspace を送ると、変換中の文字を消してしまうおそれがあるためです（[#79](https://github.com/ripcordapp/ripcord/issues/79)）。
 - Snippets: Override System Snippets は macOS 自身のテキスト置換を止められず、ぶつかるキーワードを飛ばさなくなるだけです。After Delimiter のモードでは両方が入ることがあります。
-- System Actions: Raycast にある Dismiss Notifications はありません。macOS には通知センターをアプリから消す方法がなく、アクセシビリティでボタンを押すしかありませんが、macOS が変わると壊れるためです（[#30](https://github.com/meltin/ripcord/issues/30)）。
+- System Actions: Raycast にある Dismiss Notifications はありません。macOS には通知センターをアプリから消す方法がなく、アクセシビリティでボタンを押すしかありませんが、macOS が変わると壊れるためです（[#30](https://github.com/ripcordapp/ripcord/issues/30)）。
 
 ## ライセンス
 

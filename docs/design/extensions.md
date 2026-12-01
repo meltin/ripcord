@@ -182,7 +182,7 @@ manifest.
   `~/.config/ripcord/extensions/<name>/`, shows its permissions and enables it. `update`, `remove`
   and `list` go with it, and Settings › Extensions lists them with a switch each.
 - Installing runs nothing from the repository.
-- First-party extensions live in `meltin/ripcord-extensions`, one folder each, reviewed before
+- First-party extensions live in `ripcordapp/extensions`, one folder each, reviewed before
   merge. Others can publish anywhere, with the `ripcord-extension` topic for finding them.
 - `ripcord ext new` makes a folder from a template; `ripcord ext test` replays fixtures
   (request in, response compared) in CI.

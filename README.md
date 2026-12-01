@@ -136,11 +136,11 @@ another hotkey in Settings later.
    - In Terminal, which puts Ripcord in `/Applications` and opens it:
 
      ```sh
-     curl -fsSL https://raw.githubusercontent.com/meltin/ripcord/main/install.sh | sh
+     curl -fsSL https://raw.githubusercontent.com/ripcordapp/ripcord/main/install.sh | sh
      ```
 
    - With Homebrew: `brew install --cask meltin/tap/ripcord`.
-   - By hand: download `Ripcord.dmg` from [Releases](https://github.com/meltin/ripcord/releases),
+   - By hand: download `Ripcord.dmg` from [Releases](https://github.com/ripcordapp/ripcord/releases),
      open it and drag Ripcord into Applications.
 2. Ripcord is signed with its own self-signed certificate and not notarized, so macOS blocks the
    first launch of a copy downloaded with a browser or Homebrew. Run
@@ -160,9 +160,9 @@ the release after it by hand once. A copy installed with Nix is updated by Nix i
 ### With Nix
 
 ```sh
-nix profile add github:meltin/ripcord
+nix profile add github:ripcordapp/ripcord
 # or try it without installing
-nix build github:meltin/ripcord && open result/Applications/Ripcord.app
+nix build github:ripcordapp/ripcord && open result/Applications/Ripcord.app
 ```
 
 The flake builds with the host's Xcode 26 or later, because SwiftUI's `@State` is a macro whose
@@ -191,7 +191,7 @@ Things Ripcord leaves as they are rather than work around with something macOS d
 
 - Notes: with Ripcord Notes and another app's floating window that doesn't bring its app forward,
   such as Raycast Notes, both open, clicking the other one can leave the keys with Ripcord Notes
-  ([#73](https://github.com/meltin/ripcord/issues/73)). Clicking any ordinary app moves them as
+  ([#73](https://github.com/ripcordapp/ripcord/issues/73)). Clicking any ordinary app moves them as
   usual.
 - Quicklinks: a hotkey's `{query}` takes the selection only from apps that report it through
   Accessibility; elsewhere it's left empty rather than copied with ⌘C, which would replace what's
@@ -199,12 +199,12 @@ Things Ripcord leaves as they are rather than work around with something macOS d
 - Snippets: keywords typed while a Japanese input method is in kana mode don't expand. The keys
   reach Ripcord before the input method composes them, and the committed text could only be read
   back through Accessibility, which not every app reports; sending Backspaces on a guess could cut
-  into text still being composed ([#79](https://github.com/meltin/ripcord/issues/79)).
+  into text still being composed ([#79](https://github.com/ripcordapp/ripcord/issues/79)).
 - Snippets: Override System Snippets can't stop macOS's own text replacement, only stop skipping
   keywords that clash with it, so in the After Delimiter modes both can insert.
 - System Actions: there's no Dismiss Notifications, as Raycast has. macOS offers no way for an app
   to clear Notification Center; the only route is pressing its buttons through Accessibility, which
-  breaks as macOS changes them ([#30](https://github.com/meltin/ripcord/issues/30)).
+  breaks as macOS changes them ([#30](https://github.com/ripcordapp/ripcord/issues/30)).
 
 ## License
 

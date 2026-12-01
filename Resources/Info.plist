@@ -23,7 +23,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>SUFeedURL</key>
-	<string>https://github.com/meltin/ripcord/releases/latest/download/appcast.xml</string>
+	<string>https://github.com/ripcordapp/ripcord/releases/latest/download/appcast.xml</string>
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
 	<key>SUPublicEDKey</key>

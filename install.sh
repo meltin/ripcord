@@ -1,10 +1,10 @@
 #!/bin/sh
 # Installs the newest Ripcord and opens it:
-#   curl -fsSL https://raw.githubusercontent.com/meltin/ripcord/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/ripcordapp/ripcord/main/install.sh | sh
 # Through curl, the app isn't quarantined, so macOS doesn't stop it for lacking Apple's signature.
 set -eu
 
-url=https://github.com/meltin/ripcord/releases/latest/download/Ripcord.zip
+url=https://github.com/ripcordapp/ripcord/releases/latest/download/Ripcord.zip
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
