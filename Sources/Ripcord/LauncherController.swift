@@ -2201,9 +2201,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
     if action == .run(.searchQuicklinks) { return open(.quicklinks) }
     if action == .run(.searchScriptCommands) { return open(.scriptCommands) }
     if case .openExtension(let key) = action {
-      guard let command = extensions.first(where: { $0.settingsKey == key }) else {
-        return NSSound.beep()
-      }
+      // Switched off in Settings, with its extension: a hotkey or favorite left on it does nothing.
+      guard let command = extensions.first(where: { $0.settingsKey == key }),
+        items[ExtensionCommand.settingsKey(of: command.manifest)]?.isEnabled != false
+      else { return NSSound.beep() }
       if command.command.mode == "run" { return runExtension(command) }
       // As it was when asked: a panel closed or moved on meanwhile mustn't come back for it,
       // while one run by a hotkey, the panel closed throughout, opens.

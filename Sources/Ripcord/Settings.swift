@@ -1985,8 +1985,15 @@ private struct ExtensionPage: View {
       }
       if let preferences = manifest.preferences, !preferences.isEmpty {
         Card {
+          // Headed as the commands below are, as Raycast heads an extension's.
+          Text("Options")
+            .font(.system(size: Metrics.settingsColumnHeadingFontSize))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
           ForEach(Array(preferences.enumerated()), id: \.offset) { index, preference in
-            if index > 0 { Divider() }
+            Divider()
             SettingRow(
               title: preference.title ?? preference.name,
               description: preference.description ?? ""
