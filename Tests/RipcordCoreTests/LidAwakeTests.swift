@@ -22,7 +22,8 @@ import Testing
     #expect(Search.lidAwakeSection(nil) == nil)
     let root = Search.sections(
       for: "", apps: [], quicklinks: [], lidAwake: LidAwakeStatus(endsAt: nil))
-    #expect(root.first?.title == "Lid Awake")
+    #expect(root.first?.title == "Active")
+    #expect(root.first?.results.map(\.title) == ["Lid Awake Is On"])
   }
 
   @Test func turnsItselfOffOnlyOnALowBattery() {

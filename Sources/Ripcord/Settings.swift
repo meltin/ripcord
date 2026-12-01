@@ -682,8 +682,9 @@ private enum SettingText {
     title: "Auto-switch Input Source",
     detail: "Switches to this input source while the panel is open, and back when it closes.")
   static let pinnedRows = SettingsSearch.Item(
-    title: "Pinned Rows",
-    detail: "Where Lid Awake and Coffee show in the root search while they're on.")
+    title: "Active Rows",
+    detail:
+      "Where Active, the rows of Lid Awake and Coffee while they're on, shows in the root search.")
   static let configFile = SettingsSearch.Item(
     title: "Config File",
     detail: "Every change here is saved to this file, and edits to the file show up here.")
