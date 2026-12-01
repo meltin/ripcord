@@ -200,10 +200,6 @@ final class SettingsModel {
     if let title = SystemAction.allCases.first(where: { $0.settingsKey == key })?.title {
       return title
     }
-    if let title = CleanShotCommand.allCases.first(where: { $0.settingsKey == key })?.title {
-      return title
-    }
-    if let (command, _) = ArcBrowser.command(forKey: key) { return command.title }
     if let command = extensions.lazy.flatMap(\.commands).first(where: { $0.settingsKey == key }) {
       return command.command.title
     }
@@ -302,17 +298,17 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
   private var welcomeWindow: NSWindow?
   /// Tracked rather than read from `window`, which is lazy and would be built just to ask.
   private var isSettingsOpen = false
-  private static let welcomeShownKey = "welcomeShown"
+  private static let onboardingShownKey = "extensionsOnboardingShown"
 
   /// What the onboarding's Extensions page fetches and installs, set by the app.
   var onboarding = OnboardingActions(offered: { .success([]) }, install: { _ in [] })
 
-  /// The onboarding on a first launch (no config file before it), once; closing it counts as
-  /// seen. `-showOnboarding YES` on the command line shows it again, to work on it.
-  func showWelcomeIfNew(firstLaunch: Bool) {
+  /// The onboarding, once, to whoever hasn't seen the one that offers the Store's extensions: at
+  /// a first launch, and to a user from before it; closing it counts as seen. `-showOnboarding
+  /// YES` on the command line shows it again, to work on it.
+  func showWelcomeIfNew() {
     let asked = UserDefaults.standard.bool(forKey: "showOnboarding")
-    guard asked || (firstLaunch && !UserDefaults.standard.bool(forKey: Self.welcomeShownKey))
-    else { return }
+    guard asked || !UserDefaults.standard.bool(forKey: Self.onboardingShownKey) else { return }
     model.load()
     let window = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 640, height: 640),
@@ -452,7 +448,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
   func windowWillClose(_ notification: Notification) {
     model.stopRecording()
     if (notification.object as? NSWindow) === welcomeWindow {
-      UserDefaults.standard.set(true, forKey: Self.welcomeShownKey)
+      UserDefaults.standard.set(true, forKey: Self.onboardingShownKey)
       welcomeWindow = nil
     } else {
       isSettingsOpen = false
@@ -498,15 +494,10 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
   case cleanKeyboard = "Clean Keyboard"
   case bookmarks = "Bookmarks"
   case notes = "Notes"
-  case dummyText = "Lorem Ipsum Generator JP"
   case datePicker = "Date Picker"
   case scripts = "Script Commands"
   case emoji = "Emoji & Symbols"
-  case cleanShot = "CleanShot X"
-  case arc = "Arc"
-  case cra = "Cra"
   case repositories = "Git Repositories"
-  case httpStatusCodes = "HTTP Status Codes"
   case ripcord = "Ripcord"
 
   var id: Self { self }
@@ -522,20 +513,8 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .colorPicker: BuiltinCommand.pickColor.art
     case .cleanKeyboard: BuiltinCommand.cleanKeyboard.art
     case .notes: BuiltinCommand.ripcordNotes.art
-    case .dummyText: BuiltinCommand.generateDummyText.art
     case .repositories: BuiltinCommand.searchRepositories.art
-    case .httpStatusCodes: BuiltinCommand.httpStatusCodes.art
     case .ripcord: BuiltinCommand.settings.art
-    default: nil
-    }
-  }
-
-  /// The app whose commands this page holds.
-  var app: CommandApp? {
-    switch self {
-    case .cleanShot: .cleanShot
-    case .arc: .arc
-    case .cra: .cra
     default: nil
     }
   }
@@ -558,14 +537,10 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .cleanKeyboard: "keyboard"
     case .bookmarks: "bookmark.fill"
     case .notes: "note.text"
-    case .dummyText: "textformat"
     case .datePicker: "calendar.fill"
     case .emoji: "face.smiling"
     case .scripts: "terminal"
-    case .cleanShot: "camera.viewfinder"
-    case .arc, .cra: "safari"
     case .repositories: "arrow.triangle.branch"
-    case .httpStatusCodes: "network"
     case .ripcord: "command"
     }
   }
@@ -585,14 +560,10 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .cleanKeyboard: .cyan
     case .bookmarks: .yellow
     case .notes: .orange
-    case .dummyText: .purple
     case .datePicker: .red
     case .emoji: .orange
     case .scripts: .gray
-    case .cleanShot: .purple
-    case .arc, .cra: .blue
     case .repositories: .orange
-    case .httpStatusCodes: .teal
     }
   }
 
@@ -615,12 +586,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
       "Lock, sleep, control music and volume, and manage apps, the Trash and disks."
     case .windowManagement:
       "Put the frontmost window in a half, quarter or third, or on another display."
-    case .cleanShot:
-      "Capture, record and annotate with CleanShot X, through its URL scheme. Shown in search when CleanShot X is installed."
-    case .arc:
-      "Open Arc windows: in a Space typed in the field, blank, or incognito with a page. Shown in search when Arc is installed."
-    case .cra:
-      "Open Cra windows: in a Space typed in the field, blank, or incognito with a page. Shown in search when Cra is installed."
     case .sleepTimer:
       "Sleep the Mac, or turn its display off, after a time typed after Sleep Timer, as in “sleep timer 30m”."
     case .coffee:
@@ -629,8 +594,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
       "Keep the Mac from sleeping, lid closed and on battery too, until turned off or for a time typed after Lid Awake, as in “lid awake 2h”. While on, the Mac doesn't sleep at all; Ripcord's Sleep and Sleep Timer turn it off first."
     case .repositories:
       "Find the Git repositories in your folders and open each in the app you pick for its Return."
-    case .httpStatusCodes:
-      "Look up a status code by number or name, open its MDN page, or copy it."
     case .scripts:
       "Raycast Script Commands in the folders below. Give one an alias or hotkey from its ⌘K in the panel."
     case .emoji:
@@ -639,8 +602,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
       "Your bookmarks, kept in a Markdown file as links under # headings."
     case .notes:
       "Notes in a floating window, each kept as a Markdown file in ~/.config/ripcord/notes."
-    case .dummyText:
-      "Japanese or English filler text of the length you type, pasted or copied."
     case .datePicker:
       "Pick days on a calendar and paste them, written in the format below."
     case .cleanKeyboard:
@@ -655,17 +616,13 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
   var commandKeys: Set<String>? {
     switch self {
     case .clipboardHistory, .snippets, .repositories, .coffee, .sleepTimer, .lidAwake,
-      .httpStatusCodes,
-      .colorPicker, .cleanKeyboard, .bookmarks, .notes, .emoji, .ripcord, .dummyText, .quicklinks,
+      .colorPicker, .cleanKeyboard, .bookmarks, .notes, .emoji, .ripcord, .quicklinks,
       .scripts, .datePicker, .fileSearch:
       Set(BuiltinCommand.allCases.filter { $0.settingsPage == self }.map(\.settingsKey))
     case .systemActions:
       Set(SystemAction.allCases.map(\.settingsKey)).union(
         BuiltinCommand.allCases.filter { $0.settingsPage == self }.map(\.settingsKey))
     case .windowManagement: Set(WindowLayout.allCases.map(\.settingsKey))
-    case .cleanShot: Set(CleanShotCommand.allCases.map(\.settingsKey))
-    case .arc: Set(ArcCommand.allCases.map { $0.settingsKey(in: .arc) })
-    case .cra: Set(ArcCommand.allCases.map { $0.settingsKey(in: .cra) })
     case .general, .permissions, .applications: nil
     }
   }
@@ -809,9 +766,6 @@ private enum SettingText {
     detail:
       "Also block clicks and dragging while scrolling stays available. Only ⌃⌥⌘↩ or the time running out ends it then."
   )
-  static let httpStatusPicture = SettingsSearch.Item(
-    title: "Are you a cat or a dog person?",
-    detail: "Show http.cat's or http.dog's picture of the selected code beside the list.")
   static let showColorName = SettingsSearch.Item(
     title: "Show Color Name After Picking",
     detail: "Pick Color's message names the nearest named color too.")
@@ -873,9 +827,6 @@ private enum SettingText {
     detail:
       "Using a half again on the same window goes ½ → ⅔ → ⅓ and back to ½, as Raycast's Cycle ½, ⅔, and ⅓."
   )
-  static let dummyTextLanguage = SettingsSearch.Item(
-    title: "Default Language",
-    detail: "What Generate Dummy Text writes in when its menu is left alone.")
   static let dateFormat = SettingsSearch.Item(
     title: "Format", detail: "How a day is written, as a pattern like yyyy/MM/dd(E).")
   static let datePrimaryAction = SettingsSearch.Item(
@@ -905,7 +856,6 @@ extension SettingsPage {
             SettingText.backdrop, SettingText.configFile,
           ]
       case .colorPicker: [SettingText.colorFormat, SettingText.showColorName]
-      case .httpStatusCodes: [SettingText.httpStatusPicture]
       case .quicklinks: [SettingText.passSelectedText, SettingText.quicklinkDeleteWarning]
       case .bookmarks: [SettingText.bookmarksFile]
       case .systemActions:
@@ -918,7 +868,6 @@ extension SettingsPage {
         [SettingText.escapeLosesFocus, SettingText.moveCheckedTasks, SettingText.notesZoom]
       case .scripts: [SettingText.scriptFolders]
       case .repositories: [SettingText.repositoryFolders, SettingText.openWith]
-      case .dummyText: [SettingText.dummyTextLanguage]
       case .datePicker:
         [
           SettingText.dateFormat, SettingText.datePrimaryAction, SettingText.dateSeparator,
@@ -985,13 +934,11 @@ extension BuiltinCommand {
     case .searchBookmarks, .addBookmark: .bookmarks
     case .createQuicklink, .searchQuicklinks, .importQuicklinks, .exportQuicklinks: .quicklinks
     case .ripcordNotes, .createNote, .searchNotes: .notes
-    case .generateDummyText: .dummyText
     case .pickDate: .datePicker
     case .runningApplications: .systemActions
     case .searchFiles: .fileSearch
     case .searchEmoji: .emoji
     case .searchScriptCommands: .scripts
-    case .httpStatusCodes: .httpStatusCodes
     case .settings, .store, .resetWindowPosition, .checkForUpdates, .quit: .ripcord
     }
   }
@@ -1124,25 +1071,6 @@ struct SettingsView: View {
               }
               CommandsList(model: model, page: .notes)
             }
-          case .httpStatusCodes:
-            PageScroll(model: model) {
-              PageHeader(page: .httpStatusCodes)
-              Card {
-                SettingRow(
-                  title: SettingText.httpStatusPicture.title,
-                  description: SettingText.httpStatusPicture.detail
-                ) {
-                  Picker(
-                    SettingText.httpStatusPicture.title, selection: $model.config.httpStatusPicture
-                  ) {
-                    ForEach(HTTPStatusPicture.allCases, id: \.self) { Text($0.title).tag($0) }
-                  }
-                  .labelsHidden()
-                  .fixedSize()
-                }
-              }
-              CommandsList(model: model, page: .httpStatusCodes)
-            }
           case .snippets:
             PageScroll(model: model) {
               PageHeader(page: .snippets)
@@ -1154,25 +1082,6 @@ struct SettingsView: View {
               PageHeader(page: .clipboardHistory)
               ClipboardHistorySettings(model: model)
               CommandsList(model: model, page: .clipboardHistory)
-            }
-          case .dummyText:
-            PageScroll(model: model) {
-              PageHeader(page: .dummyText)
-              Card {
-                SettingRow(
-                  title: SettingText.dummyTextLanguage.title,
-                  description: SettingText.dummyTextLanguage.detail
-                ) {
-                  Picker(
-                    SettingText.dummyTextLanguage.title, selection: $model.config.dummyTextLanguage
-                  ) {
-                    ForEach(DummyText.Language.allCases, id: \.self) { Text($0.title).tag($0) }
-                  }
-                  .labelsHidden()
-                  .fixedSize()
-                }
-              }
-              CommandsList(model: model, page: .dummyText)
             }
           case .datePicker:
             PageScroll(model: model) {
@@ -1655,16 +1564,13 @@ private struct SidebarMaterial: NSViewRepresentable {
   func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
-/// A page's symbol on its colored tile, as the sidebar and page headers draw it; a page of one
-/// app's commands shows that app's icon, as the panel does on the commands.
+/// A page's symbol on its colored tile, as the sidebar and page headers draw it.
 private struct PageIcon: View {
   let page: SettingsPage
   let size: CGFloat
 
   var body: some View {
-    if let icon = page.app.flatMap(AppIcon.of) {
-      Image(nsImage: icon).resizable().frame(width: size, height: size)
-    } else if let art = page.art {
+    if let art = page.art {
       IconTile(art: art, side: size, glyphSize: size * 0.55)
     } else {
       Glyph(page.symbol, pointSize: size * 0.55)

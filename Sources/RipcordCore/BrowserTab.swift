@@ -11,7 +11,7 @@ public enum BrowserTab {
       // Safari.sdef: "current tab" of a window, a tab's "name".
       case "com.apple.Safari": ("current tab", "name")
       // Chromium's dictionary, which Arc's and Cra's follow: "active tab", a tab's "title".
-      case "com.google.Chrome", ArcBrowser.arc.bundleID, ArcBrowser.cra.bundleID:
+      case "com.google.Chrome", "company.thebrowser.Browser", "dk.kildahl.cra":
         ("active tab", "title")
       default: nil
       }

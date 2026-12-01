@@ -10,6 +10,7 @@ import Testing
     let arc = try #require(BrowserTab.script(forBundleID: "company.thebrowser.Browser"))
     #expect(arc.contains("active tab of front window"))
     #expect(arc.contains("(title of theTab)"))
+    #expect(BrowserTab.script(forBundleID: "dk.kildahl.cra")?.contains("active tab") == true)
     #expect(BrowserTab.script(forBundleID: "com.apple.finder") == nil)
   }
 

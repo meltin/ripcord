@@ -197,15 +197,16 @@ manifest.
   Its `index.json` (`"format": 1`), written from the manifests by a script that CI checks, is what
   the Store lists: each extension's name, title, description, version, author, permissions,
   commands and icon.
-- **The onboarding**, at the first launch, lists the Store's extensions as cards, all checked, each
-  with the permissions it declares, and installs the ones left checked. A manifest's `"app"`, a
+- **The onboarding**, at the first launch and once for whoever used Ripcord before it had one,
+  lists the Store's extensions as cards, all checked, each with the permissions it declares, and
+  installs the ones left checked. A manifest's `"app"`, a
   bundle identifier, says the extension is for that app (Arc's commands for Arc): the onboarding
   offers it only with the app installed, and everywhere its icon shows, the app's own icon is
   drawn while the app is installed, its icon file being what's left without it.
 - **The Store** is a panel command, as Raycast's is: its list, Return for an extension's details
   (what it does, its commands, the permissions it declares, its source), Return again to install,
   update or uninstall it after a question that names those permissions. It fetches the index and
-  icons only when it opens, or for the onboarding at the first launch.
+  icons only when it opens, or for the onboarding.
 - **Installing** downloads the repository's archive and unpacks it with `tar` into a fresh
   temporary folder; nothing in it runs. The extension's folder is put in
   `~/.config/ripcord/extensions/<name>/` only when its name is lowercase letters, digits and
@@ -245,7 +246,9 @@ manifest.
 | 3 | `background`, events, status, cleanup, `privileged` | Coffee, Sleep Timer, Lid Awake |
 
 A built-in leaves the app only when its extension matches it in speed and looks, measured as #220
-does. Until then both exist and the built-in wins.
+does. Until then both exist and the built-in wins. HTTP Status Codes, Dummy Text, CleanShot X and
+Cra have left: they're extensions from the Store only. Arc's commands went with Arc. Search Bookmarks and Search
+Repositories stay in the app until forms reach extensions.
 
 ## Compared with Raycast and dupin
 

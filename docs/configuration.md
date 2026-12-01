@@ -15,7 +15,6 @@ the settings window opens. The settings window writes every change back to it.
   "colorFormat": "hex",
   "showColorName": false,
   "emoji": { "columns": 8, "primaryAction": "paste", "disableInlinePicker": false },
-  "httpStatusPicture": "none",
   "notes": { "escapeLosesFocus": false, "moveCheckedTasksToBottom": false },
   "quicklinkSettings": { "passSelectedText": false, "showDeleteWarning": true },
   "bookmarksFile": "~/.config/ripcord/bookmarks.md",
@@ -31,7 +30,6 @@ the settings window opens. The settings window writes every change back to it.
     "showDeleteWarning": true, "injectionDelay": "none", "responseTime": "default",
     "completionSound": false, "overrideSystemSnippets": true
   },
-  "dummyTextLanguage": "ja",
   "datePicker": { "format": "yyyy/MM/dd(E)", "primaryAction": "paste", "separator": ", ",
     "rangeSeparator": "〜", "spacesAroundRange": false },
   "clipboardHistory": { "keepFor": "unlimited", "maxEntries": 300 },

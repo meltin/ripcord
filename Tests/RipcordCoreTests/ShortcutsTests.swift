@@ -165,7 +165,6 @@ import Testing
     #expect(
       catalog.map(\.title) == [
         "Applications", "Quicklinks", "Ripcord", "System Actions", "Window Management",
-        "CleanShot X", "Arc", "Cra",
       ])
     #expect(catalog[0].entries.map(\.title) == ["Adobe Photoshop 2026", "PS Remote Play"])
     #expect(catalog[0].entries[0].target == .item("com.adobe.Photoshop"))
@@ -193,8 +192,25 @@ import Testing
     #expect(BuiltinCommand.settings.settingsKey == "command:settings")
     #expect(BuiltinCommand.resetWindowPosition.settingsKey == "command:reset-window-position")
     #expect(BuiltinCommand.checkForUpdates.settingsKey == "command:check-for-updates")
-    #expect(BuiltinCommand.generateDummyText.settingsKey == "command:generate-dummy-text")
     #expect(BuiltinCommand.quit.settingsKey == "command:quit")
+  }
+
+  @Test func aConfigDropsTheSettingsOfCommandsThatAreGone() throws {
+    let json = #"""
+      {"hotkey": "cmd+space", "dummyTextLanguage": "en", "httpStatusPicture": "cat",
+       "items": {"cleanshot:capture-area": {"hotkey": "cmd+shift+c"}, "arc:new-window": {"alias": "aw"},
+                 "cra:new-window": {"disabled": true}, "command:generate-dummy-text": {"alias": "lorem"},
+                 "command:http-status-codes": {"hotkey": "cmd+shift+h"},
+                 "command:quit": {"alias": "q"}, "com.apple.Safari": {"hotkey": "cmd+shift+s"}},
+       "favorites": ["arc:new-window", "command:http-status-codes", "command:quit"]}
+      """#
+    let config = try JSONDecoder().decode(Config.self, from: Data(json.utf8))
+    #expect(Set(config.items.keys) == ["command:quit", "com.apple.Safari"])
+    #expect(config.favorites == ["command:quit"])
+    // The hotkey a command that's gone held is free again.
+    #expect(config.hotkeyAssignments.map(\.target) == [.launcher, .item("com.apple.Safari")])
+    #expect(config.owner(of: try #require(Hotkey("cmd+shift+h")), except: .launcher) == nil)
+    #expect(!Config.isRetired("extension:arc/new-window"))
   }
 
   @Test func appsAreKeyedByBundleID() {
