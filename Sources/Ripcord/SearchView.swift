@@ -458,8 +458,25 @@ struct ResultIcon: View {
     }
   }
 
+  private static func dotColor(_ name: String) -> Color {
+    switch name {
+    case "blue": .blue
+    case "green": .green
+    case "yellow": .yellow
+    case "orange": .orange
+    case "red": .red
+    case "purple": .purple
+    case "pink": .pink
+    default: .gray
+    }
+  }
+
   @ViewBuilder private var symbol: some View {
     switch result.action {
+    case _ where result.dot != nil:
+      // The row's own mark, as Raycast's HTTP Status Codes colors each code's dot by its class.
+      Circle().fill(Self.dotColor(result.dot ?? "")).frame(width: 10, height: 10)
+        .frame(width: 24, height: 24)
     case _ where result.kind == .extensionItem || result.kind == .storeExtension, .openExtension,
       .store:
       // The extension's own icon, as Raycast draws an extension's on its commands and rows.

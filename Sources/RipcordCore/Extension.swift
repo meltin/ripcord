@@ -232,7 +232,19 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
     public var subtitle: String? = nil
     public var keywords: [String]? = nil
     public var tags: [String]? = nil
+    /// Its own icon in place of the extension's: a dot in a named color so far.
+    public var icon: Icon? = nil
     public var actions: [Action]? = nil
+  }
+
+  public struct Icon: Decodable, Equatable, Sendable {
+    /// A filled dot in this color, as Raycast marks an HTTP status by its class.
+    public var dot: String? = nil
+
+    /// The colors a dot takes; another name leaves the extension's icon.
+    public static let dotColors = [
+      "blue", "green", "yellow", "orange", "red", "purple", "pink", "gray",
+    ]
   }
 
   public struct Action: Decodable, Equatable, Sendable {
@@ -279,10 +291,12 @@ extension Search {
         shortcut: index < shortcuts.count ? shortcuts[index] : "", action: pair.action)
     }
     guard let first = menu.first else { return nil }
-    return SearchResult(
+    var row = SearchResult(
       id: "extension-item:\(command.settingsKey):\(item.id)", title: item.title,
       subtitle: item.subtitle ?? "", keyword: nil, kind: .extensionItem, action: first.action,
       thumbnail: command.icon, tags: item.tags ?? [], menu: menu)
+    row.dot = item.icon?.dot.flatMap { ExtensionList.Icon.dotColors.contains($0) ? $0 : nil }
+    return row
   }
 
   private static func action(for action: ExtensionList.Action)
