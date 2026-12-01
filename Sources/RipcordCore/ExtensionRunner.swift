@@ -57,9 +57,68 @@ public enum ExtensionRunner {
     }
   }
 
+  /// Runs a `form` command for the form it shows.
+  public static func form(
+    _ command: ExtensionCommand, preferences: [String: String] = [:], path: String,
+    timeout: TimeInterval? = nil
+  ) -> Result<ExtensionForm, Failure> {
+    struct Answer: Decodable { let form: ExtensionForm }
+    let input = command.request(query: "", preferences: preferences)
+    return answer(command, input: input, path: path, timeout: timeout ?? command.timeout)
+      .flatMap { data in
+        (try? JSONDecoder().decode(Answer.self, from: data)).map { .success($0.form) }
+          ?? .failure(.badAnswer)
+      }
+  }
+
+  /// docs/design/extensions.md's default for a form's submit.
+  public static let submitTimeout: TimeInterval = 10
+
+  /// Submits a form: the same command again, with `submit` as its action, what the fields hold
+  /// as its arguments, and the form's data.
+  public static func submit(
+    _ command: ExtensionCommand, values: [String: String], data: JSONValue? = nil,
+    preferences: [String: String] = [:], path: String, timeout: TimeInterval? = nil
+  ) -> Result<SubmitAnswer, Failure> {
+    let input = command.request(
+      query: "", arguments: values, preferences: preferences, action: "submit", data: data)
+    let time = timeout ?? (command.command.timeout == nil ? submitTimeout : command.timeout)
+    return answer(command, input: input, path: path, timeout: time).flatMap(submitAnswer)
+  }
+
+  /// What a submit's output says; nothing at all is a submit that's done.
+  static func submitAnswer(_ output: Data) -> Result<SubmitAnswer, Failure> {
+    struct Answer: Decodable {
+      var errors: [String: String]?
+      var sections: [ExtensionList.Section]?
+      var hud: String?
+    }
+    if String(decoding: output, as: UTF8.self).allSatisfy(\.isWhitespace) {
+      return .success(.done(hud: nil))
+    }
+    guard let answer = try? JSONDecoder().decode(Answer.self, from: output) else {
+      return .failure(.badAnswer)
+    }
+    if let errors = answer.errors, !errors.isEmpty { return .success(.errors(errors)) }
+    if let sections = answer.sections {
+      return .success(.list(ExtensionList(sections: sections), hud: answer.hud))
+    }
+    return .success(.done(hud: answer.hud))
+  }
+
+  /// What a form's submit leaves.
+  public enum SubmitAnswer: Equatable, Sendable {
+    /// What's wrong with fields, by name: the form stays.
+    case errors([String: String])
+    /// A list to show in the form's place, and a line to show over the screen.
+    case list(ExtensionList, hud: String?)
+    /// Nothing more to show but that line; where the panel goes is the caller's.
+    case done(hud: String?)
+  }
+
   /// Runs a row's `run` action: the same command again, with the action's name and data. Its
-  /// answer is a new list, a line to show, both or nothing; with no list in it, the command is
-  /// asked for its list again.
+  /// answer is a new list, a line to show, both or nothing, or a form; with neither a list nor a
+  /// form in it, the command is asked for its list again.
   public static func act(
     _ command: ExtensionCommand, action: String, data: JSONValue? = nil,
     preferences: [String: String] = [:], path: String, timeout: TimeInterval? = nil
@@ -67,6 +126,7 @@ public enum ExtensionRunner {
     struct Answer: Decodable {
       var sections: [ExtensionList.Section]?
       var hud: String?
+      var form: ExtensionForm?
     }
     let input = command.request(query: "", preferences: preferences, action: action, data: data)
     return answer(command, input: input, path: path, timeout: timeout ?? command.timeout)
@@ -78,6 +138,10 @@ public enum ExtensionRunner {
           ?? .failure(.badAnswer)
       }
       .flatMap { answer in
+        if let form = answer.form {
+          return .success(
+            ActionAnswer(hud: answer.hud, list: ExtensionList(sections: []), form: form))
+        }
         if let sections = answer.sections {
           return .success(ActionAnswer(hud: answer.hud, list: ExtensionList(sections: sections)))
         }
@@ -90,6 +154,8 @@ public enum ExtensionRunner {
   public struct ActionAnswer: Equatable, Sendable {
     public var hud: String? = nil
     public let list: ExtensionList
+    /// A form to show over the list, which stays as it was: `list` is empty then.
+    public var form: ExtensionForm? = nil
   }
 
   public struct RunAnswer: Decodable, Equatable, Sendable {

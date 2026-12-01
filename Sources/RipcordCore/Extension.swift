@@ -1,7 +1,8 @@
 import Foundation
 
 /// An installed extension's `ripcord.json`, as docs/design/extensions.md describes it. Only what
-/// `list` and `run` commands need is read so far; other modes are left out of the root search.
+/// `list`, `run` and `form` commands need is read so far; other modes are left out of the root
+/// search.
 public struct ExtensionManifest: Decodable, Equatable, Sendable {
   public let apiVersion: Int
   public let name: String
@@ -126,7 +127,8 @@ public struct ExtensionCommand: Equatable, Sendable {
   }
 
   /// What the executable reads on stdin: preferences as set in Settings (`set`), else at their
-  /// defaults, `~` expanded; a row's `run` action adds its `action` name and `data`.
+  /// defaults, `~` expanded; a row's `run` action adds its `action` name and `data`, as a form's
+  /// submit does.
   public func request(
     query: String, arguments: [String: String] = [:], preferences set: [String: String] = [:],
     action: String? = nil, data: JSONValue? = nil, home: String = NSHomeDirectory()
@@ -149,7 +151,7 @@ public struct ExtensionCommand: Equatable, Sendable {
     return (try? encoder.encode(request)) ?? Data()
   }
 
-  /// The `list` and `run` commands of the extensions in `root`'s folders, by folder name; a
+  /// The `list`, `run` and `form` commands of the extensions in `root`'s folders, by folder name; a
   /// folder without a readable manifest, or one for another API version, is left out.
   public static func scan(_ root: URL) -> [ExtensionCommand] {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
@@ -159,7 +161,7 @@ public struct ExtensionCommand: Equatable, Sendable {
         let manifest = try? JSONDecoder().decode(ExtensionManifest.self, from: data),
         manifest.apiVersion == apiVersion
       else { return [] }
-      return manifest.commands.filter { ["list", "run"].contains($0.mode) }.map {
+      return manifest.commands.filter { ["list", "run", "form"].contains($0.mode) }.map {
         ExtensionCommand(folder: folder, manifest: manifest, command: $0)
       }
     }
@@ -203,7 +205,7 @@ public struct InstalledExtension: Identifiable, Equatable, Sendable {
   public var settingsKey: String { ExtensionCommand.settingsKey(of: manifest) }
   public var icon: URL? { commands.first?.icon }
 
-  /// The extensions in `root`, by folder name, each with its `list` and `run` commands.
+  /// The extensions in `root`, by folder name, each with the commands Ripcord runs.
   public static func scan(_ root: URL) -> [InstalledExtension] {
     let commands = ExtensionCommand.scan(root)
     var folders: [URL] = []
@@ -230,7 +232,7 @@ struct ExtensionRequest: Encodable {
   var data: JSONValue? = nil
 }
 
-/// Any JSON, kept as it came: a `run` action's `data`, handed back to its command.
+/// Any JSON, kept as it came: a `run` action's or a form's `data`, handed back to its command.
 public enum JSONValue: Codable, Equatable, Sendable {
   case null
   case bool(Bool)
@@ -343,6 +345,90 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
       // ⌘K, ⌘P and ⌘, are the panel's, and ⌘↵ the second action's.
       return ["⌘K", "⌘P", "⌘,", "⌘↵"].contains(keys) ? nil : keys
     }
+  }
+}
+
+/// A form a command answers, for the panel to draw as it draws Add Bookmark's.
+public struct ExtensionForm: Decodable, Equatable, Sendable {
+  /// The footer's name for it; the command's title when left out.
+  public var title: String? = nil
+  /// The ⌘Return button's title; "Submit" when left out.
+  public var submit: String? = nil
+  /// Handed back with what's submitted.
+  public var data: JSONValue? = nil
+  /// Those Ripcord draws: one of another type, or without a name to go under, is left out.
+  public let fields: [Field]
+
+  public struct Field: Decodable, Equatable, Sendable {
+    /// What its value goes under in the submit's `arguments`; a separator has none.
+    public var name: String? = nil
+    /// `text`, `textarea`, `dropdown`, `checkbox` or `separator` so far.
+    public let type: String
+    /// Its label, in the column on the left.
+    public var title: String? = nil
+    public var placeholder: String? = nil
+    /// The words beside a checkbox.
+    public var label: String? = nil
+    /// What it holds as the form opens; `true` or `false` for a checkbox.
+    public var value: String? = nil
+    /// A dropdown's choices.
+    public var options: [Option]? = nil
+  }
+
+  public struct Option: Decodable, Equatable, Sendable {
+    public let title: String
+    public let value: String
+  }
+
+  public init(
+    title: String? = nil, submit: String? = nil, data: JSONValue? = nil, fields: [Field]
+  ) {
+    self.title = title
+    self.submit = submit
+    self.data = data
+    self.fields = fields
+  }
+
+  public init(from decoder: Decoder) throws {
+    /// A field that doesn't read is left out by itself, the others staying.
+    struct Lenient: Decodable {
+      let field: Field?
+      init(from decoder: Decoder) { field = try? Field(from: decoder) }
+    }
+    let container = try decoder.container(keyedBy: Key.self)
+    title = try container.decodeIfPresent(String.self, forKey: .title)
+    submit = try container.decodeIfPresent(String.self, forKey: .submit)
+    data = try container.decodeIfPresent(JSONValue.self, forKey: .data)
+    fields = try container.decode([Lenient].self, forKey: .fields).compactMap(\.field).filter {
+      $0.type == "separator"
+        || ["text", "textarea", "dropdown", "checkbox"].contains($0.type)
+          && $0.name?.isEmpty == false
+    }
+    // Only lines, or nothing: there's nothing to fill in or submit.
+    guard fields.contains(where: { $0.name != nil && $0.type != "separator" }) else {
+      throw DecodingError.dataCorruptedError(
+        forKey: .fields, in: container, debugDescription: "no field Ripcord draws")
+    }
+  }
+
+  private enum Key: String, CodingKey { case title, submit, data, fields }
+
+  /// What each field holds as the form opens, by name: its `value`, or "" without one; a
+  /// checkbox `true` or `false`; a dropdown one of its choices, the first when its value is none
+  /// of them.
+  public var values: [String: String] {
+    Dictionary(
+      fields.compactMap { field in
+        guard let name = field.name, field.type != "separator" else { return nil }
+        let value = field.value ?? ""
+        switch field.type {
+        case "checkbox": return (name, value == "true" ? "true" : "false")
+        case "dropdown":
+          let choices = (field.options ?? []).map(\.value)
+          return (name, choices.contains(value) ? value : choices.first ?? "")
+        default: return (name, value)
+        }
+      }, uniquingKeysWith: { first, _ in first })
   }
 }
 
