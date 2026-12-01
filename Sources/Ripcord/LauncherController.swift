@@ -266,6 +266,7 @@ final class LauncherModel {
     case .arc(let command, let browser)?:
       command.arguments == nil ? nil : command.settingsKey(in: browser)
     case .run(let command)?: scriptArguments[command.settingsKey] != nil ? command.settingsKey : nil
+    case .openExtension(let key)?: scriptArguments[key]?.isEmpty == false ? key : nil
     default: nil
     }
   }
@@ -1214,6 +1215,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
         }
       }
     }
+    for command in extensions where !command.fields.isEmpty {
+      model.scriptArguments[command.settingsKey] = command.fields
+    }
   }
 
   /// Generate Dummy Text's language when its menu is left alone, first in that menu.
@@ -1336,18 +1340,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// Shows a command's row with its field at `index` focused, as for a script's missing
   /// argument.
   private func askForArgument(_ index: Int, of command: BuiltinCommand) {
-    let key = command.settingsKey
-    if !(panel.isVisible && model.argumentScript == key) {
-      if !panel.isVisible { show() } else if model.mode != .root { open(.root) }
-      update(command.title)
-      if let row = model.results.firstIndex(where: { $0.action == .run(command) }) {
-        model.selection = row
-      }
-    }
-    DispatchQueue.main.async { [weak self] in
-      guard let self, model.argumentScript == key else { return }
-      focusArgument(index)
-    }
+    askForArgument(index, key: command.settingsKey, title: command.title, action: .run(command))
   }
 
   /// Coffee's argument fields: Caffeinate For's hours, minutes and seconds, Caffeinate Until's
@@ -1392,19 +1385,52 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// required argument missing, whichever way it was started.
   private func askForArgument(_ index: Int, of script: ScriptCommand) {
     let path = script.url.path
-    if !(panel.isVisible && model.argumentScript == path) {
+    askForArgument(index, key: path, title: script.title, action: .runScript(path))
+  }
+
+  /// The row whose `action` takes its fields under `key`, found by typing `title`, with the field
+  /// at `index` focused.
+  private func askForArgument(
+    _ index: Int, key: String, title: String, action: SearchResult.Action
+  ) {
+    if !(panel.isVisible && model.argumentScript == key) {
       if !panel.isVisible { show() } else if model.mode != .root { open(.root) }
-      update(script.title)
-      if let row = model.results.firstIndex(where: { $0.action == .runScript(path) }) {
+      update(title)
+      if let row = model.results.firstIndex(where: { $0.action == action }) {
         model.selection = row
       }
     }
     // Once the panel is key: shown just now, it would hand the focus back to the search field.
-    // Only while the row is still there, or the request would wait for another script.
+    // Only while the row is still there, or the request would wait for another command.
     DispatchQueue.main.async { [weak self] in
-      guard let self, model.argumentScript == path else { return }
+      guard let self, model.argumentScript == key else { return }
       // A dropdown too, which takes its keys at the panel.
       focusArgument(index)
+    }
+  }
+
+  /// An extension's `run` command, with what its fields hold: the panel closes, and its answer,
+  /// or why it failed, shows over the screen. A required field left empty opens to type in.
+  private func runExtension(_ command: ExtensionCommand) {
+    let key = command.settingsKey
+    let (arguments, missing) = command.arguments(from: model.argumentValues[key] ?? [])
+    if let missing {
+      return askForArgument(
+        missing, key: key, title: command.command.title, action: .openExtension(key))
+    }
+    // Typed for this run, as a script's fields empty once it runs; a dropdown's choice stays.
+    forgetTyped(key)
+    if panel.isVisible { hide() }
+    let title = command.manifest.title
+    DispatchQueue.global(qos: .userInitiated).async {
+      let result = ExtensionRunner.run(command, arguments: arguments, path: ScriptRunner.loginPath)
+      DispatchQueue.main.async {
+        switch result {
+        case .success(let line?): HUD.show(line)
+        case .success(nil): break
+        case .failure(let failure): HUD.show("\(title): \(failure.message)", .failed)
+        }
+      }
     }
   }
 
@@ -2173,6 +2199,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       guard let command = extensions.first(where: { $0.settingsKey == key }) else {
         return NSSound.beep()
       }
+      if command.command.mode == "run" { return runExtension(command) }
       // As it was when asked: a panel closed or moved on meanwhile mustn't come back for it,
       // while one run by a hotkey, the panel closed throughout, opens.
       let (wasVisible, mode) = (panel.isVisible, model.mode)

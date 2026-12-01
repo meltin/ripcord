@@ -1,7 +1,7 @@
 import Foundation
 
 /// An installed extension's `ripcord.json`, as docs/design/extensions.md describes it. Only what
-/// a `list` command needs is read so far; other modes are left out of the root search.
+/// `list` and `run` commands need is read so far; other modes are left out of the root search.
 public struct ExtensionManifest: Decodable, Equatable, Sendable {
   public let apiVersion: Int
   public let name: String
@@ -17,6 +17,27 @@ public struct ExtensionManifest: Decodable, Equatable, Sendable {
     public let mode: String
     /// The executable, relative to the extension's folder, and its arguments, split at spaces.
     public let run: String
+    /// Its fields beside the search bar, as a Script Command's.
+    public var arguments: [Argument]? = nil
+  }
+
+  /// A field: a Script Command's argument (`type`, `placeholder`, `optional`, a dropdown's
+  /// `data`), and the `name` its value goes under in the request's `arguments`.
+  public struct Argument: Decodable, Equatable, Sendable {
+    public let name: String
+    public let field: ScriptCommand.Argument
+
+    public init(name: String, field: ScriptCommand.Argument) {
+      self.name = name
+      self.field = field
+    }
+
+    public init(from decoder: Decoder) throws {
+      name = try decoder.container(keyedBy: Key.self).decode(String.self, forKey: .name)
+      field = try ScriptCommand.Argument(from: decoder)
+    }
+
+    private enum Key: String, CodingKey { case name }
   }
 
   public struct Preference: Decodable, Equatable, Sendable {
@@ -53,8 +74,25 @@ public struct ExtensionCommand: Equatable, Sendable {
     return (url, Array(parts.dropFirst()))
   }
 
+  /// Its fields, for the panel to show beside the search bar.
+  public var fields: [ScriptCommand.Argument] { (command.arguments ?? []).map(\.field) }
+
+  /// What the fields hold, by name, as the panel shows them: one left alone is "", a dropdown
+  /// too, which shows its placeholder then (a Script Command's takes its first choice); and the
+  /// first required one that's empty, to ask for instead of running.
+  public func arguments(from values: [String]) -> (named: [String: String], missing: Int?) {
+    let fields = command.arguments ?? []
+    let resolved = fields.indices.map { values.indices.contains($0) ? values[$0] : "" }
+    let missing = fields.indices.first { fields[$0].field.isRequired && resolved[$0].isEmpty }
+    let named = Dictionary(
+      zip(fields.map(\.name), resolved).map { ($0, $1) }, uniquingKeysWith: { first, _ in first })
+    return (named, missing)
+  }
+
   /// What the executable reads on stdin, preferences at their defaults, `~` expanded.
-  public func request(query: String, home: String = NSHomeDirectory()) -> Data {
+  public func request(
+    query: String, arguments: [String: String] = [:], home: String = NSHomeDirectory()
+  ) -> Data {
     let preferences = Dictionary(
       (manifest.preferences ?? []).compactMap { preference in
         preference.default.map { value in
@@ -65,7 +103,7 @@ public struct ExtensionCommand: Equatable, Sendable {
         }
       }, uniquingKeysWith: { first, _ in first })
     let request = ExtensionRequest(
-      apiVersion: Self.apiVersion, command: command.name, query: query, arguments: [:],
+      apiVersion: Self.apiVersion, command: command.name, query: query, arguments: arguments,
       preferences: preferences)
     let encoder = JSONEncoder()
     // Slashes as they are, so a script can take a path out with sed.
@@ -73,8 +111,8 @@ public struct ExtensionCommand: Equatable, Sendable {
     return (try? encoder.encode(request)) ?? Data()
   }
 
-  /// The `list` commands of the extensions in `root`'s folders, by folder name; a folder without
-  /// a readable manifest, or one for another API version, is left out.
+  /// The `list` and `run` commands of the extensions in `root`'s folders, by folder name; a
+  /// folder without a readable manifest, or one for another API version, is left out.
   public static func scan(_ root: URL) -> [ExtensionCommand] {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
     return names.sorted().filter { !$0.hasPrefix(".") }.flatMap { name -> [ExtensionCommand] in
@@ -83,7 +121,7 @@ public struct ExtensionCommand: Equatable, Sendable {
         let manifest = try? JSONDecoder().decode(ExtensionManifest.self, from: data),
         manifest.apiVersion == apiVersion
       else { return [] }
-      return manifest.commands.filter { $0.mode == "list" }.map {
+      return manifest.commands.filter { ["list", "run"].contains($0.mode) }.map {
         ExtensionCommand(folder: folder, manifest: manifest, command: $0)
       }
     }

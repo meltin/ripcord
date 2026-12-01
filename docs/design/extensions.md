@@ -67,6 +67,11 @@ my-extension/
 - `preferences` become the extension's page in Settings, drawn by Ripcord, and are passed to every
   run. A `secret` preference is kept in the Keychain.
 - `mode` is one of `list`, `detail`, `form`, `run` (no view, as a Script Command) or `background`.
+- `arguments` are the fields beside the search bar, as a Script Command's (`type` `text`,
+  `password` or `dropdown` with its `data` choices, `placeholder`, `optional`), each with the
+  `name` its value goes under in the request. A field sends what it shows: one left alone is `""`,
+  a dropdown too, unlike a Script Command's, which takes its first choice. A required one left
+  empty opens to type in instead of running.
 
 ### Running a command
 
@@ -96,6 +101,12 @@ A `list` response:
     ] }
   ]
 }
+```
+
+A `run` command answers nothing, or a line to show over the screen once the panel has closed:
+
+```json
+{ "hud": "Copied" }
 ```
 
 - **Filtering is Ripcord's.** By default the list is asked for once when the command opens and
