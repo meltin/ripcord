@@ -1,0 +1,226 @@
+# Extensions
+
+> [!NOTE]
+> The agreed shape, not built yet; step 1 below starts it. It reverses the earlier rule that Ripcord
+> has built-ins and Script Commands only, with no extension API.
+
+## Goals
+
+- **Installed, not compiled in.** You add and remove an extension; the app doesn't change.
+- **Anyone can write one, in any language.** An extension is a folder with a manifest and
+  executables. Shell, Python, Bun, Deno or a compiled binary all work.
+- **Most features move out.** Bookmarks, Coffee, Lid Awake, Sleep Timer, Color Picker, HTTP Status
+  Codes, Dummy Text, Git Repos, CleanShot X and Arc become extensions in their own repositories.
+- **The panel stays as fast as it is.** Opening the panel and typing run no extension code by
+  default (#220).
+
+Not goals, for now: a store, a sandbox that enforces permissions, Raycast compatibility, UI that an
+extension draws itself.
+
+## What stays in the app
+
+What needs the app's own macOS permissions, or sits on every keystroke, stays native: app search,
+file search, Clipboard History, snippet expansion, Window Management, Running Applications,
+Quicklinks, the calculator, System Actions, Notes and Clean Keyboard. They can move later through
+the same contract if the API grows to cover them.
+
+## The shape
+
+Extensions return **data**; Ripcord draws it. An extension never makes windows or views of its own,
+so every extension looks like Ripcord and the list stays the AppKit list it is today.
+
+```text
+my-extension/
+  ripcord.json        manifest
+  bin/bookmarks       an executable per command (any language)
+  icon.png
+  README.md
+```
+
+### Manifest (`ripcord.json`)
+
+```json
+{
+  "apiVersion": 1,
+  "name": "bookmarks",
+  "title": "Bookmarks",
+  "version": "1.0.0",
+  "author": "meltin",
+  "icon": "icon.png",
+  "permissions": ["files:~/.config/ripcord/bookmarks.md"],
+  "preferences": [
+    { "name": "file", "type": "file", "title": "Bookmarks File",
+      "default": "~/.config/ripcord/bookmarks.md" }
+  ],
+  "commands": [
+    { "name": "search", "title": "Search Bookmarks", "keyword": "book",
+      "mode": "list", "run": "bin/bookmarks search" },
+    { "name": "add", "title": "Add Bookmark", "mode": "form",
+      "run": "bin/bookmarks add",
+      "arguments": [{ "name": "url", "type": "text", "placeholder": "URL" }] }
+  ]
+}
+```
+
+- Commands, keywords, arguments and icons are **static**: Ripcord lists them in the root search
+  without running anything.
+- `preferences` become the extension's page in Settings, drawn by Ripcord, and are passed to every
+  run. A `secret` preference is kept in the Keychain.
+- `mode` is one of `list`, `detail`, `form`, `run` (no view, as a Script Command) or `background`.
+
+### Running a command
+
+Ripcord starts the executable with one JSON request on stdin and reads one JSON response from
+stdout. The working folder is the extension's folder; stderr goes to the log.
+
+```json
+{ "apiVersion": 1, "command": "search", "query": "",
+  "arguments": {}, "preferences": { "file": "/Users/you/.config/ripcord/bookmarks.md" },
+  "action": null }
+```
+
+A `list` response:
+
+```json
+{
+  "sections": [
+    { "title": "Work", "items": [
+      { "id": "gh", "title": "GitHub", "subtitle": "github.com",
+        "icon": { "url": "https://github.com" }, "keywords": ["git"], "tags": ["dev"],
+        "actions": [
+          { "title": "Open in Browser", "type": "open", "target": "https://github.com" },
+          { "title": "Copy URL", "type": "copy", "text": "https://github.com", "shortcut": "⌘⇧C" },
+          { "title": "Delete Bookmark", "type": "run", "action": "delete",
+            "data": { "id": "gh" }, "style": "destructive", "confirm": "Delete GitHub?" }
+        ] }
+    ] }
+  ]
+}
+```
+
+- **Filtering is Ripcord's.** By default the list is asked for once when the command opens and
+  Ripcord filters it with its own fuzzy search, so typing runs nothing. A command that has to search
+  as you type (a web API) sets `"filtering": "extension"`; Ripcord then runs it per query with a
+  debounce and a timeout.
+- **Actions** are `open` (URL or path), `copy`, `paste`, `run` (calls the same executable with
+  `action` and `data`, and takes its response: a new list, a `detail`, a `hud` or nothing), `push`
+  (another command's view) and `quicklook`. The first is Return, the second ⌘Return, the rest in ⌘K.
+  `style: destructive` draws the row red, as Raycast does.
+- **`detail`** is Markdown, with a `metadata` list as the Information pane and an optional color
+  swatch.
+- **`form`** lists fields (`text`, `textarea`, `dropdown`, `checkbox`, `date`, `file`); submitting
+  runs the command again with their values as `arguments`.
+
+### Background commands
+
+Coffee, Lid Awake and Sleep Timer keep something going after the panel closes.
+
+- `"mode": "background"` starts a process Ripcord owns. Ripcord stops it on the command's Stop
+  action, on quit and when the extension is turned off.
+- **Cleanup.** A background command names a `cleanup` executable. Ripcord runs it after the process
+  ends for any reason, and at the next launch if Ripcord itself didn't quit cleanly. Lid Awake's runs
+  `pmset -a disablesleep 0`, so sleep is never left off.
+- **Events** arrive on the process's stdin as JSON lines: `battery` (level, on AC), `appQuit`
+  (bundle ID, for Caffeinate While), `willSleep`, `wake`.
+- **Status.** The process reports what it's doing with `ripcord status set`, below. Ripcord shows it
+  in the menu bar and as a row at the top of the root search, and counts down an `endsAt` itself, so
+  the process doesn't tick.
+
+### What Ripcord lends (`ripcord` CLI)
+
+An extension reaches the app through the `ripcord` command it already ships
+([Command line](../command-line.md)), with `RIPCORD_EXTENSION` set so the app knows which one is
+asking.
+
+| Call | Does |
+| --- | --- |
+| `ripcord status set --title … [--ends-at ISO8601] [--icon …]` / `status clear` | The menu bar and root row status above |
+| `ripcord storage get/set/delete KEY` | A small JSON store per extension, under `~/.config/ripcord/extensions/<name>/` |
+| `ripcord hud TEXT`, `ripcord notify TITLE [BODY]` | A HUD over the panel, a notification |
+| `ripcord clipboard read/write` | Needs the `clipboard` permission |
+| `ripcord pick-color` | macOS's color sampler, which only the app can show; prints the hex |
+| `ripcord pick` (exists) | Lists lines in the panel and prints the one picked |
+
+macOS permissions (Accessibility, Screen Recording, Automation) stay with Ripcord.app. An extension
+gets what they allow only through these calls.
+
+### Permissions
+
+Declared in the manifest and shown when you install or update; an update that asks for more asks
+again.
+
+| Permission | Means |
+| --- | --- |
+| `network` | Talks to the internet |
+| `files:<path>` | Reads and writes that file or folder |
+| `exec` | Runs other programs |
+| `clipboard` | `ripcord clipboard` |
+| `background` | Background commands |
+| `privileged:<command>` | Installs a sudoers rule for exactly that command, with your password, once |
+
+The executables run as you, as Script Commands do, so these are **what an extension says it does,
+not a fence**. Ripcord can't stop an extension from doing more. Install extensions you trust, as
+with Raycast, whose extensions also run with your access and are kept safe by review. A sandbox per
+extension (`sandbox-exec` profiles built from the permissions) can come later without changing the
+manifest.
+
+## Distribution
+
+- An extension is a Git repository, versioned by tags (`v1.2.0`).
+- `ripcord ext install github:owner/repo[@tag]` clones it into
+  `~/.config/ripcord/extensions/<name>/`, shows its permissions and enables it. `update`, `remove`
+  and `list` go with it, and Settings › Extensions lists them with a switch each.
+- Installing runs nothing from the repository.
+- First-party extensions live in `meltin/ripcord-extensions`, one folder each, reviewed before
+  merge. Others can publish anywhere, with the `ripcord-extension` topic for finding them.
+- `ripcord ext new` makes a folder from a template; `ripcord ext test` replays fixtures
+  (request in, response compared) in CI.
+
+## Performance rules
+
+- The root search reads manifests only. No extension runs when the panel opens or as you type in
+  the root search.
+- A `list` command's response is kept until the command is closed; reopening it within a minute
+  shows the kept list at once and refreshes behind it.
+- Each run has a timeout (default 2 s, 10 s for `form` submits); a slow extension shows a spinner,
+  never a frozen panel.
+- Spawning costs about 3 ms for sh, 6 ms for Deno, 15 ms for Python or Bun and 37 ms for Node on an
+  M-series Mac, which is why per-keystroke runs are opt-in.
+
+## Moving the built-ins out
+
+| Step | Contract adds | Moves out |
+| --- | --- | --- |
+| 1 | Manifest, `list`, `run`, actions, preferences, install from Git | Search Bookmarks, HTTP Status Codes, Dummy Text, Search Repositories, CleanShot X, Arc |
+| 2 | `form`, `detail`, storage, `pick-color` | Add Bookmark, Clone Repo, Color Picker |
+| 3 | `background`, events, status, cleanup, `privileged` | Coffee, Sleep Timer, Lid Awake |
+
+A built-in leaves the app only when its extension matches it in speed and looks, measured as #220
+does. Until then both exist and the built-in wins.
+
+## Compared with Raycast and dupin
+
+Neither lets an extension draw its own views either: Raycast's are React trees of its own components,
+dupin's are rows, details and forms it draws, and both keep the look and the speed that way. This
+contract is about as free as dupin's. Next to Raycast it lacks a Grid and an open view that the
+extension updates as it works (Raycast's React state); a command here answers once per run, and
+Ripcord shows a spinner while it runs. Both can come later as a new `apiVersion`, which leaves
+existing extensions working.
+
+## Decided
+
+- The manifest is `ripcord.json`, not a key in `package.json`, so an extension needs no npm.
+- Script Commands stay as they are; making them a kind of extension can wait.
+- No sandbox per extension yet; permissions are declarations, as above.
+- Emoji & Symbols, Pick Date and Script Commands stay in the app.
+- `privileged:<command>` is for first-party extensions only, until there is a rule for which
+  commands a third-party one may name.
+
+## Open questions
+
+- How are first-party extensions installed: bundled with the app and on by default, or installed on
+  first run? Needed before a built-in is removed, not for step 1.
+- Lid Awake's cleanup runs `pmset -a disablesleep 0`, which also ends another app's hold on the same
+  setting (sidepulse keeps the Mac awake with the lid closed the same way). Settle before step 3.
+- The spawn times above were measured with Python's `subprocess`, not through Ripcord's
+  `ScriptRunner`; step 1 measures them there before setting timeouts.
