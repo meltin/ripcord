@@ -85,6 +85,17 @@ import Testing
     #expect(trashed == ["demo"])
   }
 
+  @Test func installsFromTheExtensionsFolder() throws {
+    let scratch = try Scratch()
+    let root = scratch.url.appending(path: "extensions")
+    let entry = Store.Entry(
+      name: "demo", title: "Demo", version: "1.0.0", path: "extensions/demo", permissions: ["exec"])
+    let installed = try Store.install(
+      entry, archive: archive(in: scratch, name: "extensions/demo"), into: root)
+    #expect(installed == root.appending(path: "demo"))
+    #expect(FileManager.default.isExecutableFile(atPath: installed.appending(path: "bin/go").path))
+  }
+
   @Test func refusesWhatDoesntMatchTheIndex() throws {
     let scratch = try Scratch()
     let root = scratch.url.appending(path: "extensions")
@@ -100,10 +111,13 @@ import Testing
     #expect(throws: Store.Failure.notInArchive) {
       try Store.install(demo, archive: archive(in: scratch, name: "elsewhere"), into: root)
     }
-    var badPath = demo
-    badPath = Store.Entry(name: "demo", title: "Demo", path: "../demo")
-    #expect(throws: Store.Failure.badName) {
-      try Store.install(badPath, archive: archive(in: scratch), into: root)
+    // A path is the name, or extensions/ and the name; nothing else.
+    for path in ["../demo", "other/demo", "extensions/other", "extensions/../demo", "extensions"] {
+      #expect(throws: Store.Failure.badName) {
+        try Store.install(
+          Store.Entry(name: "demo", title: "Demo", path: path), archive: archive(in: scratch),
+          into: root)
+      }
     }
     // Nothing was put in place.
     #expect(!FileManager.default.fileExists(atPath: root.appending(path: "demo").path))
