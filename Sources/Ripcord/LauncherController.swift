@@ -33,6 +33,8 @@ struct Confirmation {
   let action: SearchResult.Action
   /// A red confirm button, for what can't be undone; installing isn't.
   var isDestructive = true
+  /// The `ripcord ext` question this card is, whose command waits on the answer.
+  var questionToken: UUID?
 }
 
 /// Configure Command's Set Hotkey… or Set Alias…, open over the panel as Raycast's are.
@@ -1037,11 +1039,14 @@ final class LauncherController: NSObject, NSWindowDelegate {
           return
         }
         model.confirmation = nil
-        // A question `ripcord ext` asked: its command does the rest.
-        if finishQuestion(true) {
+        // A question `ripcord ext` asked: its command does the rest. Any other card answered
+        // means the one it waits on was put aside: that's a no.
+        if let token = confirmation.questionToken {
+          finishQuestion(questionWaiter?.token == token)
           if openedForQuestion { hide() }
           return
         }
+        finishQuestion(false)
         // Answered yes: that script runs this once without asking again.
         if case .runScript(let path) = confirmation.action { confirmedScript = path }
         perform(confirmation.action)
@@ -3267,7 +3272,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
     // Unpacked by tar, off the main thread.
     try await Task.detached {
-      try Store.install(entry, archive: archive, into: ExtensionCommand.root())
+      _ = try Store.install(entry, archive: archive, into: ExtensionCommand.root())
     }.value
   }
 
@@ -3587,6 +3592,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     return await withTaskCancellationHandler {
       await withCheckedContinuation { continuation in
         finishPick(nil)
+        finishQuestion(false)
         pickWaiter = (token, continuation)
         pickItems = items
         model.pickPlaceholder = placeholder
@@ -3620,6 +3626,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// no once Esc, another question, the panel hiding, or the command going away ends it.
   private func ask(_ question: Confirmation) async -> Bool {
     let token = UUID()
+    var question = question
+    question.questionToken = token
     return await withTaskCancellationHandler {
       await withCheckedContinuation { continuation in
         finishQuestion(false)
@@ -3635,20 +3643,20 @@ final class LauncherController: NSObject, NSWindowDelegate {
     } onCancel: {
       Task { @MainActor in
         guard self.questionWaiter?.token == token else { return }
-        self.model.confirmation = nil
         self.finishQuestion(false)
         if self.openedForQuestion { self.hide() }
       }
     }
   }
 
-  /// Answers the waiting question; true when there was one.
-  @discardableResult
-  private func finishQuestion(_ confirmed: Bool) -> Bool {
-    guard let waiter = questionWaiter else { return false }
+  /// Answers the waiting question, taking its card away if it's still up.
+  private func finishQuestion(_ confirmed: Bool) {
+    guard let waiter = questionWaiter else { return }
     questionWaiter = nil
+    if let shown = model.confirmation?.questionToken, shown == waiter.token {
+      model.confirmation = nil
+    }
     waiter.continuation.resume(returning: confirmed)
-    return true
   }
 
   /// `ripcord ext list`: each installed extension's name, version and title, a line each.
@@ -3676,15 +3684,18 @@ final class LauncherController: NSObject, NSWindowDelegate {
           updating: storeInstalled[manifest.name] != nil,
           action: .store(.details(manifest.name))))
     else { return ControlResponse(cancelled: true) }
+    // Read again whatever happened: a failure may come after the old folder went to the Trash.
+    defer { storeChanged(manifest.name) }
     do {
-      try await Task.detached { try Store.install(folder: folder, into: ExtensionCommand.root()) }
-        .value
+      try await Task.detached {
+        _ = try Store.install(folder: folder, into: ExtensionCommand.root())
+      }
+      .value
     } catch let failure as Store.Failure {
       return ControlResponse(error: "ripcord: \(manifest.name): \(failure.message).")
     } catch {
       return ControlResponse(error: "ripcord: \(manifest.name): \(error.localizedDescription)")
     }
-    storeChanged(manifest.name)
     return ControlResponse(output: "Installed \(manifest.name)")
   }
 
@@ -3714,6 +3725,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
           title: entry.title, permissions: entry.permissions, updating: true,
           action: .store(.details(name))))
     else { return ControlResponse(cancelled: true) }
+    defer { storeChanged(name) }
     do {
       try await Self.downloadAndInstall(entry)
     } catch let failure as Store.Failure {
@@ -3721,7 +3733,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
     } catch {
       return ControlResponse(error: "ripcord: \(name): \(error.localizedDescription)")
     }
-    storeChanged(name)
     return ControlResponse(output: "Updated \(name) to \(entry.version)")
   }
 
@@ -3736,12 +3747,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
       await ask(
         Self.uninstallQuestion(title: installed.manifest.title, action: .store(.details(name))))
     else { return ControlResponse(cancelled: true) }
+    defer { storeChanged(name) }
     do {
       try ExtensionCommand.uninstall(installed.folder)
     } catch {
       return ControlResponse(error: "ripcord: \(name): \(error.localizedDescription)")
     }
-    storeChanged(name)
     return ControlResponse(output: "Uninstalled \(name)")
   }
 

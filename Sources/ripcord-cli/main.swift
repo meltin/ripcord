@@ -1,8 +1,8 @@
 import Foundation
 import RipcordControl
 
-// `ripcord`: talks to the running Ripcord over its socket. Exit codes: 0 done, 1 a pick
-// cancelled, 2 an error, 64 a usage error.
+// `ripcord`: talks to the running Ripcord over its socket. Exit codes: 0 done, 1 a pick or a
+// question left unanswered, 2 an error, 64 a usage error.
 func fail(_ message: String, code: Int32) -> Never {
   FileHandle.standardError.write(Data((message + "\n").utf8))
   exit(code)

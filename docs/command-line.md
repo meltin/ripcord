@@ -59,7 +59,7 @@ Its tools are `open_panel`, `pick` (waits for you to pick a line), `get_config`,
 `remove_extension`, each of which waits for you to say yes in the panel. An agent you give it can
 read your whole config, snippets and Quicklinks included, and change any setting. It speaks the
 protocol versions that begin with `initialize` (2024-11-05 to 2025-11-25). A cancelled tool call
-isn't stopped: a pick waits until you pick or close the panel.
+isn't stopped: a pick or a question waits until you answer it or close the panel.
 
 The app listens on a socket in your user's temporary folder, readable and writable by your user
 only. Any process running as you can use it, as it could edit the config file itself. It can open

@@ -173,6 +173,15 @@ import Testing
         try FileManager.default.removeItem(at: $0)
       })
     #expect(trashed == 1)
+    // The installed folder itself, given again, is still there afterwards.
+    try Store.install(
+      folder: installed, into: root,
+      trash: {
+        trashed += 1
+        try FileManager.default.removeItem(at: $0)
+      })
+    #expect(trashed == 2)
+    #expect(FileManager.default.isExecutableFile(atPath: installed.appending(path: "bin/go").path))
     // Refused: no manifest, a bad name, a link inside.
     let empty = scratch.url.appending(path: "work/empty")
     try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)

@@ -212,17 +212,23 @@ public enum Store {
     if try holdsLink(folder) { throw Failure.holdsLink }
     try files.createDirectory(at: root, withIntermediateDirectories: true)
     let destination = root.appending(path: name)
-    if let type = try? files.attributesOfItem(atPath: destination.path)[.type]
-      as? FileAttributeType
-    {
-      if type == .typeSymbolicLink { throw Failure.linkedInstead }
-      try trash(destination)
-    }
+    let installed =
+      try? files.attributesOfItem(atPath: destination.path)[.type] as? FileAttributeType
+    if installed == .typeSymbolicLink { throw Failure.linkedInstead }
+    // A copy is made before anything is trashed, so installing the installed folder itself
+    // keeps it; on the same volume, so the move in is a rename.
+    var source = folder
+    var staging: URL?
     if copying {
-      try files.copyItem(at: folder, to: destination)
-    } else {
-      try files.moveItem(at: folder, to: destination)
+      let work = try files.url(
+        for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: root, create: true)
+      staging = work
+      source = work.appending(path: name)
+      try files.copyItem(at: folder, to: source)
     }
+    defer { staging.map { try? files.removeItem(at: $0) } }
+    if installed != nil { try trash(destination) }
+    try files.moveItem(at: source, to: destination)
     return destination
   }
 
