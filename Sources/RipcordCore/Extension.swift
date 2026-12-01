@@ -232,6 +232,8 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
     /// `open` or `copy` so far; an action of another type is left out.
     public let type: String
     public var target: String? = nil
+    /// The app an `open` opens its target in, by its path; the target's default app without one.
+    public var app: String? = nil
     public var text: String? = nil
   }
 }
@@ -285,6 +287,10 @@ extension Search {
         target.hasPrefix("/") || target.hasPrefix("~/")
         ? URL(fileURLWithPath: (target as NSString).expandingTildeInPath) : URL(string: target)
       guard let url, url.scheme != nil else { return nil }
+      if let app = action.app, !app.isEmpty {
+        let appURL = URL(fileURLWithPath: (app as NSString).expandingTildeInPath)
+        return (action.title, "arrow.up.forward.app", .openWith(url, app: appURL))
+      }
       return (action.title, "arrow.up.right.square", .open(url))
     case "copy":
       guard let text = action.text else { return nil }
