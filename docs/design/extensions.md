@@ -172,8 +172,9 @@ gets what they allow only through these calls.
 
 ### Permissions
 
-Declared in the manifest and shown when you install or update; an update that asks for more asks
-again.
+Declared in the manifest and shown on the Store's details and the onboarding's cards, before you
+install. Installing and updating from there ask nothing more; `ripcord ext` and the MCP tools,
+asked from outside the panel, still show a question that names them.
 
 | Permission | Means |
 | --- | --- |

@@ -3388,14 +3388,13 @@ final class LauncherController: NSObject, NSWindowDelegate {
       }
       hide()
       NSWorkspace.shared.open(url)
-    case .install(let name, let confirmed):
+    case .install(let name):
       guard let entry = storeEntries.first(where: { $0.name == name }) else {
         return NSSound.beep()
       }
       let updating = storeInstalled[name] != nil
       // No question, as Raycast's Store asks none: the details it's installed from list what it
       // declares, and nothing in it runs until one of its commands is used.
-      _ = confirmed
       model.menu = nil
       model.confirmation = nil
       HUD.show(updating ? "Updating \(entry.title)…" : "Installing \(entry.title)…")

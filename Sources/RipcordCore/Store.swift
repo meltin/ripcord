@@ -283,7 +283,7 @@ public enum Store {
 /// What the Store does to an extension, by name; a change asks first, then runs `confirmed`.
 public enum StoreAction: Equatable, Hashable, Sendable {
   case details(String)
-  case install(String, confirmed: Bool = false)
+  case install(String)
   case uninstall(String, confirmed: Bool = false)
   case viewSource(String)
 }
