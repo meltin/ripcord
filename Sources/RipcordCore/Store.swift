@@ -95,6 +95,8 @@ public enum Store {
     case badName
     case cantExtract(String)
     case notInArchive
+    /// The folder given has no ripcord.json that reads.
+    case noManifest
     /// The archive's manifest names another extension than the index does.
     case nameMismatch
     /// The archive's manifest asks for other permissions than the index showed.
@@ -112,6 +114,7 @@ public enum Store {
       case .badName: "Its name isn't one an extension can have"
       case .cantExtract(let reason): "Couldn't unpack it: \(reason)"
       case .notInArchive: "It isn't in the download"
+      case .noManifest: "There's no ripcord.json Ripcord can read in that folder"
       case .nameMismatch: "The download holds another extension"
       case .permissionsChanged: "The download asks for other permissions than the Store showed"
       case .holdsLink: "The download holds a link, which extensions can't"
@@ -168,23 +171,64 @@ public enum Store {
     guard files.fileExists(atPath: folder.path, isDirectory: &isFolder), isFolder.boolValue,
       folder.standardizedFileURL.path.hasPrefix(work.standardizedFileURL.path + "/")
     else { throw Failure.notInArchive }
-    guard let data = try? Data(contentsOf: folder.appending(path: "ripcord.json")),
-      let manifest = try? JSONDecoder().decode(ExtensionManifest.self, from: data)
-    else { throw Failure.notInArchive }
+    guard let manifest = manifest(in: folder) else { throw Failure.notInArchive }
     guard manifest.name == entry.name else { throw Failure.nameMismatch }
     guard (manifest.permissions ?? []) == entry.permissions else {
       throw Failure.permissionsChanged
     }
+    return try place(folder, named: entry.name, into: root, copying: false, trash: trash)
+  }
+
+  /// Installs the extension in `folder`, a folder of the user's own (`ripcord ext install`),
+  /// by copying it into `root` under the name its manifest gives; the folder itself stays. It's
+  /// checked as a download is: a name of lowercase letters, digits and hyphens, no links inside,
+  /// never over a linked folder.
+  @discardableResult
+  public static func install(
+    folder: URL, into root: URL,
+    trash: (URL) throws -> Void = {
+      try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
+    }
+  ) throws -> URL {
+    guard let manifest = manifest(in: folder) else { throw Failure.noManifest }
+    guard isValidName(manifest.name) else { throw Failure.badName }
+    return try place(folder, named: manifest.name, into: root, copying: true, trash: trash)
+  }
+
+  /// The manifest in `folder`, if it reads.
+  public static func manifest(in folder: URL) -> ExtensionManifest? {
+    (try? Data(contentsOf: folder.appending(path: "ripcord.json"))).flatMap {
+      try? JSONDecoder().decode(ExtensionManifest.self, from: $0)
+    }
+  }
+
+  /// Puts `folder` in `root` as `name`, moved or copied, once it holds no links; one installed
+  /// there already goes through `trash`, unless it's a link, which is refused.
+  private static func place(
+    _ folder: URL, named name: String, into root: URL, copying: Bool,
+    trash: (URL) throws -> Void
+  ) throws -> URL {
+    let files = FileManager.default
     if try holdsLink(folder) { throw Failure.holdsLink }
     try files.createDirectory(at: root, withIntermediateDirectories: true)
-    let destination = root.appending(path: entry.name)
-    if let type = try? files.attributesOfItem(atPath: destination.path)[.type]
-      as? FileAttributeType
-    {
-      if type == .typeSymbolicLink { throw Failure.linkedInstead }
-      try trash(destination)
+    let destination = root.appending(path: name)
+    let installed =
+      try? files.attributesOfItem(atPath: destination.path)[.type] as? FileAttributeType
+    if installed == .typeSymbolicLink { throw Failure.linkedInstead }
+    // A copy is made before anything is trashed, so installing the installed folder itself
+    // keeps it; on the same volume, so the move in is a rename.
+    var source = folder
+    var staging: URL?
+    if copying {
+      let work = try files.url(
+        for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: root, create: true)
+      staging = work
+      source = work.appending(path: name)
+      try files.copyItem(at: folder, to: source)
     }
-    try files.moveItem(at: folder, to: destination)
+    defer { staging.map { try? files.removeItem(at: $0) } }
+    if installed != nil { try trash(destination) }
+    try files.moveItem(at: source, to: destination)
     return destination
   }
 

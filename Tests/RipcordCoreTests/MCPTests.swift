@@ -30,12 +30,16 @@ struct MCPTests {
     #expect(result(unknown.object)?["protocolVersion"] as? String == "2025-11-25")
   }
 
-  @Test func listsFourToolsAndLeavesNotificationsUnanswered() {
+  @Test func listsItsToolsAndLeavesNotificationsUnanswered() {
     let list = answer(#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)
     let names = (result(list.object)?["tools"] as? [[String: Any]])?.compactMap {
       $0["name"] as? String
     }
-    #expect(names == ["open_panel", "pick", "get_config", "set_config"])
+    #expect(
+      names == [
+        "open_panel", "pick", "get_config", "list_extensions", "install_extension",
+        "update_extension", "remove_extension", "set_config",
+      ])
     #expect(
       MCP.respond(to: Data(#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#.utf8)) {
         _ in ControlResponse()
@@ -63,6 +67,14 @@ struct MCPTests {
       call("set_config", #"{"key":"inputSource","value":null}"#)
         == .configSet(key: "inputSource", json: "null"))
     #expect(call("set_config", #"{"key":"inputSource"}"#) == nil)
+    #expect(call("list_extensions", "{}") == .extensionList)
+    #expect(
+      call("install_extension", #"{"folder":"/Users/me/demo"}"#)
+        == .extensionInstall(folder: "/Users/me/demo"))
+    // A relative folder never reaches the app, which can't know what it was relative to.
+    #expect(call("install_extension", #"{"folder":"demo"}"#) == nil)
+    #expect(call("update_extension", #"{"name":"demo"}"#) == .extensionUpdate(name: "demo"))
+    #expect(call("remove_extension", #"{"name":"demo"}"#) == .extensionRemove(name: "demo"))
     // A bad argument is the tool's error, for the model to see and fix.
     let missing = answer(
       #"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"pick","arguments":{}}}"#)

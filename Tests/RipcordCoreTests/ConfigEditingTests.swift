@@ -54,6 +54,19 @@ struct ConfigEditingTests {
       try Control.request(from: ["config", "set", "hotkey", #""cmd+space""#]).get()
         == .configSet(key: "hotkey", json: #""cmd+space""#))
     #expect((try? Control.request(from: ["config"]).get()) == nil)
+    // ext: a folder made absolute against where it was run; a name as given.
+    #expect(try Control.request(from: ["ext", "list"]).get() == .extensionList)
+    #expect(
+      try Control.request(from: ["ext", "install", "../demo"], directory: "/Users/me/work").get()
+        == .extensionInstall(folder: "/Users/me/demo"))
+    #expect(
+      try Control.request(from: ["ext", "install", "/tmp/x"], directory: "/Users/me").get()
+        == .extensionInstall(folder: "/tmp/x"))
+    #expect(
+      try Control.request(from: ["ext", "remove", "demo"]).get() == .extensionRemove(name: "demo"))
+    #expect(
+      try Control.request(from: ["ext", "update", "demo"]).get() == .extensionUpdate(name: "demo"))
+    #expect((try? Control.request(from: ["ext", "install"]).get()) == nil)
     #expect((try? Control.request(from: ["nope"]).get()) == nil)
     #expect(ControlResponse(cancelled: true).exitCode == 1)
     #expect(ControlResponse(error: "x").exitCode == 2)

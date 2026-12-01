@@ -384,6 +384,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       if !launcher.isVisible { applyConfig() }
       // Capped here too, whatever sent it.
       return await launcher.pick(items: Control.pickable(items), placeholder: placeholder)
+    case .extensionList:
+      return launcher.listExtensions()
+    case .extensionInstall(let folder):
+      if !launcher.isVisible { applyConfig() }
+      return await launcher.installExtension(folder: folder)
+    case .extensionUpdate(let name):
+      if !launcher.isVisible { applyConfig() }
+      return await launcher.updateExtension(name: name)
+    case .extensionRemove(let name):
+      if !launcher.isVisible { applyConfig() }
+      return await launcher.removeExtension(name: name)
     }
   }
 

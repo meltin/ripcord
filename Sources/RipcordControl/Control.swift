@@ -2,12 +2,18 @@ import Foundation
 
 /// What the `ripcord` command asks the running app over its socket, one JSON line each way.
 /// It can only do what the same user could already do by hand: show the panel with a query,
-/// ask them to pick a line, and read or write the config file.
+/// ask them to pick a line, read or write the config file, and list, install, update or remove
+/// extensions, each change asked in the panel first.
 public enum ControlRequest: Codable, Equatable, Sendable {
   case open(query: String?)
   case pick(items: [String], placeholder: String?)
   case configGet(key: String?)
   case configSet(key: String, json: String)
+  case extensionList
+  /// An extension's folder, by its absolute path: the app's working folder isn't the caller's.
+  case extensionInstall(folder: String)
+  case extensionUpdate(name: String)
+  case extensionRemove(name: String)
 }
 
 public struct ControlResponse: Codable, Equatable, Sendable {
@@ -24,7 +30,7 @@ public struct ControlResponse: Codable, Equatable, Sendable {
     self.cancelled = cancelled
   }
 
-  /// 0 done, 1 a pick cancelled, 2 an error, as docs/command-line.md lists.
+  /// 0 done, 1 a pick or question left unanswered, 2 an error, as docs/command-line.md lists.
   public var exitCode: Int32 { error != nil ? 2 : cancelled ? 1 : 0 }
 }
 
@@ -49,6 +55,10 @@ public enum Control {
            ripcord pick [--placeholder TEXT] < lines
            ripcord config get [KEY]
            ripcord config set KEY JSON
+           ripcord ext list
+           ripcord ext install FOLDER
+           ripcord ext update NAME
+           ripcord ext remove NAME
            ripcord mcp
     """
 
@@ -60,7 +70,8 @@ public enum Control {
   /// The request `arguments` (without the command's own name) ask for; `stdin` gives a pick's
   /// lines. Nil with a usage error when they don't parse.
   public static func request(
-    from arguments: [String], stdin: () -> String = { "" }
+    from arguments: [String], stdin: () -> String = { "" },
+    directory: String = FileManager.default.currentDirectoryPath
   ) -> Result<ControlRequest, UsageError> {
     switch arguments.first {
     case "open":
@@ -86,6 +97,19 @@ public enum Control {
       case ("get", 1): return .success(.configGet(key: nil))
       case ("get", 2): return .success(.configGet(key: rest[1]))
       case ("set", 3): return .success(.configSet(key: rest[1], json: rest[2]))
+      default: return .failure(UsageError())
+      }
+    case "ext":
+      let rest = Array(arguments.dropFirst())
+      switch (rest.first, rest.count) {
+      case ("list", 1): return .success(.extensionList)
+      case ("install", 2):
+        // Relative to where the command was run, which the app can't know.
+        let folder = URL(
+          fileURLWithPath: rest[1], relativeTo: URL(fileURLWithPath: directory, isDirectory: true))
+        return .success(.extensionInstall(folder: folder.standardizedFileURL.path))
+      case ("update", 2): return .success(.extensionUpdate(name: rest[1]))
+      case ("remove", 2): return .success(.extensionRemove(name: rest[1]))
       default: return .failure(UsageError())
       }
     default:

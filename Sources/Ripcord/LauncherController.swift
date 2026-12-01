@@ -33,6 +33,8 @@ struct Confirmation {
   let action: SearchResult.Action
   /// A red confirm button, for what can't be undone; installing isn't.
   var isDestructive = true
+  /// The `ripcord ext` question this card is, whose command waits on the answer.
+  var questionToken: UUID?
 }
 
 /// Configure Command's Set Hotkey… or Set Alias…, open over the panel as Raycast's are.
@@ -825,6 +827,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // A pick isn't come back to: hidden any way, it's cancelled.
     let keepingMode = keepingMode && model.mode != .pick
     finishPick(nil)
+    finishQuestion(false)
     model.backdrop?.stop()
     stashDraft()
     model.toast = nil
@@ -1036,11 +1039,20 @@ final class LauncherController: NSObject, NSWindowDelegate {
           return
         }
         model.confirmation = nil
+        // A question `ripcord ext` asked: its command does the rest. Any other card answered
+        // means the one it waits on was put aside: that's a no.
+        if let token = confirmation.questionToken {
+          finishQuestion(questionWaiter?.token == token)
+          if openedForQuestion { hide() }
+          return
+        }
+        finishQuestion(false)
         // Answered yes: that script runs this once without asking again.
         if case .runScript(let path) = confirmation.action { confirmedScript = path }
         perform(confirmation.action)
       case .cancel, .back:
         model.confirmation = nil
+        finishQuestion(false)
         confirmedScript = nil
         // A panel opened only to ask goes away with the question.
         if openedForQuestion { hide() }
@@ -3217,13 +3229,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       let status: StoreStatus
       var entries: [Store.Entry] = []
       do {
-        let request = URLRequest(
-          url: Store.indexURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-          throw Store.Failure.badIndex
-        }
-        entries = try Store.entries(from: data)
+        entries = try await Self.fetchStoreIndex()
         try? FileManager.default.createDirectory(
           at: Self.storeIcons, withIntermediateDirectories: true)
         for entry in entries {
@@ -3244,6 +3250,53 @@ final class LauncherController: NSObject, NSWindowDelegate {
       model.storeStatus = status
       if model.mode == .store { refreshRows(selecting: model.selected?.id) }
     }
+  }
+
+  /// The Store's index, fetched afresh.
+  private static func fetchStoreIndex() async throws -> [Store.Entry] {
+    let request = URLRequest(
+      url: Store.indexURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Store.Failure.badIndex }
+    return try Store.entries(from: data)
+  }
+
+  /// Downloads the extensions repository and installs `entry` from it, off the main thread.
+  private static func downloadAndInstall(_ entry: Store.Entry) async throws {
+    let request = URLRequest(
+      url: Store.archiveURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
+    let (archive, response) = try await URLSession.shared.download(for: request)
+    defer { try? FileManager.default.removeItem(at: archive) }
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+      throw Store.Failure.notInArchive
+    }
+    // Unpacked by tar, off the main thread.
+    try await Task.detached {
+      _ = try Store.install(entry, archive: archive, into: ExtensionCommand.root())
+    }.value
+  }
+
+  /// The Store's question before installing or updating: what the extension declares.
+  private static func installQuestion(
+    title: String, permissions: [String], updating: Bool, action: SearchResult.Action
+  ) -> Confirmation {
+    let declared =
+      permissions.isEmpty
+      ? "It declares no permissions."
+      : "It declares: \(permissions.joined(separator: ", "))."
+    return Confirmation(
+      icon: .command(.store),
+      title: updating ? "Update “\(title)”?" : "Install “\(title)”?",
+      message: declared + " Nothing in it runs until you use one of its commands.",
+      confirmTitle: updating ? "Update" : "Install", action: action, isDestructive: false)
+  }
+
+  private static func uninstallQuestion(title: String, action: SearchResult.Action) -> Confirmation
+  {
+    Confirmation(
+      icon: .command(.store), title: "Uninstall “\(title)”?",
+      message: "Its folder moves to the Trash; a linked one loses only its link.",
+      confirmTitle: "Uninstall", action: action)
   }
 
   private func store(_ action: StoreAction) {
@@ -3270,35 +3323,16 @@ final class LauncherController: NSObject, NSWindowDelegate {
       let updating = storeInstalled[name] != nil
       guard confirmed else {
         model.menu = nil
-        let declared =
-          entry.permissions.isEmpty
-          ? "It declares no permissions."
-          : "It declares: \(entry.permissions.joined(separator: ", "))."
-        model.confirmation = Confirmation(
-          icon: .command(.store),
-          title: updating ? "Update “\(entry.title)”?" : "Install “\(entry.title)”?",
-          message: declared + " Nothing in it runs until you use one of its commands.",
-          confirmTitle: updating ? "Update" : "Install",
-          action: .store(.install(name, confirmed: true)),
-          isDestructive: false)
+        model.confirmation = Self.installQuestion(
+          title: entry.title, permissions: entry.permissions, updating: updating,
+          action: .store(.install(name, confirmed: true)))
         return
       }
       model.confirmation = nil
       HUD.show(updating ? "Updating \(entry.title)…" : "Installing \(entry.title)…")
       Task { [weak self] in
         do {
-          let request = URLRequest(
-            url: Store.archiveURL, cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: 60)
-          let (archive, response) = try await URLSession.shared.download(for: request)
-          defer { try? FileManager.default.removeItem(at: archive) }
-          guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw Store.Failure.notInArchive
-          }
-          // Unpacked by tar, off the main thread.
-          try await Task.detached {
-            try Store.install(entry, archive: archive, into: ExtensionCommand.root())
-          }.value
+          try await Self.downloadAndInstall(entry)
           HUD.show(updating ? "Updated \(entry.title)" : "Installed \(entry.title)")
         } catch let failure as Store.Failure {
           HUD.show("\(entry.title): \(failure.message)", .failed)
@@ -3315,10 +3349,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
       else { return NSSound.beep() }
       guard confirmed else {
         model.menu = nil
-        model.confirmation = Confirmation(
-          icon: .command(.store), title: "Uninstall “\(installed.manifest.title)”?",
-          message: "Its folder moves to the Trash; a linked one loses only its link.",
-          confirmTitle: "Uninstall", action: .store(.uninstall(name, confirmed: true)))
+        model.confirmation = Self.uninstallQuestion(
+          title: installed.manifest.title, action: .store(.uninstall(name, confirmed: true)))
         return
       }
       model.confirmation = nil
@@ -3560,6 +3592,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     return await withTaskCancellationHandler {
       await withCheckedContinuation { continuation in
         finishPick(nil)
+        finishQuestion(false)
         pickWaiter = (token, continuation)
         pickItems = items
         model.pickPlaceholder = placeholder
@@ -3584,6 +3617,143 @@ final class LauncherController: NSObject, NSWindowDelegate {
     pickItems = []
     waiter.continuation.resume(
       returning: chosen.map { ControlResponse(output: $0) } ?? ControlResponse(cancelled: true))
+  }
+
+  /// A question `ripcord ext` waits on, answered yes or no.
+  private var questionWaiter: (token: UUID, continuation: CheckedContinuation<Bool, Never>)?
+
+  /// Asks `question` in the panel, opened for it if hidden, and answers whether it was confirmed:
+  /// no once Esc, another question, the panel hiding, or the command going away ends it.
+  private func ask(_ question: Confirmation) async -> Bool {
+    let token = UUID()
+    var question = question
+    question.questionToken = token
+    return await withTaskCancellationHandler {
+      await withCheckedContinuation { continuation in
+        finishQuestion(false)
+        finishPick(nil)
+        questionWaiter = (token, continuation)
+        if !panel.isVisible {
+          show()
+          openedForQuestion = true
+        }
+        model.menu = nil
+        model.confirmation = question
+      }
+    } onCancel: {
+      Task { @MainActor in
+        guard self.questionWaiter?.token == token else { return }
+        self.finishQuestion(false)
+        if self.openedForQuestion { self.hide() }
+      }
+    }
+  }
+
+  /// Answers the waiting question, taking its card away if it's still up.
+  private func finishQuestion(_ confirmed: Bool) {
+    guard let waiter = questionWaiter else { return }
+    questionWaiter = nil
+    if let shown = model.confirmation?.questionToken, shown == waiter.token {
+      model.confirmation = nil
+    }
+    waiter.continuation.resume(returning: confirmed)
+  }
+
+  /// `ripcord ext list`: each installed extension's name, version and title, a line each.
+  func listExtensions() -> ControlResponse {
+    let lines = InstalledExtension.scan(ExtensionCommand.root()).map {
+      "\($0.id)\t\($0.manifest.version ?? "")\t\($0.manifest.title)"
+    }
+    return ControlResponse(output: lines.isEmpty ? nil : lines.joined(separator: "\n"))
+  }
+
+  /// `ripcord ext install`: the extension in `folder`, copied in once the user says yes.
+  func installExtension(folder path: String) async -> ControlResponse {
+    let folder = URL(fileURLWithPath: path, isDirectory: true)
+    guard let manifest = Store.manifest(in: folder) else {
+      return ControlResponse(error: "ripcord: \(Store.Failure.noManifest.message).")
+    }
+    guard Store.isValidName(manifest.name) else {
+      return ControlResponse(error: "ripcord: \(Store.Failure.badName.message).")
+    }
+    refreshInstalled()
+    guard
+      await ask(
+        Self.installQuestion(
+          title: manifest.title, permissions: manifest.permissions ?? [],
+          updating: storeInstalled[manifest.name] != nil,
+          action: .store(.details(manifest.name))))
+    else { return ControlResponse(cancelled: true) }
+    // Read again whatever happened: a failure may come after the old folder went to the Trash.
+    defer { storeChanged(manifest.name) }
+    do {
+      try await Task.detached {
+        _ = try Store.install(folder: folder, into: ExtensionCommand.root())
+      }
+      .value
+    } catch let failure as Store.Failure {
+      return ControlResponse(error: "ripcord: \(manifest.name): \(failure.message).")
+    } catch {
+      return ControlResponse(error: "ripcord: \(manifest.name): \(error.localizedDescription)")
+    }
+    return ControlResponse(output: "Installed \(manifest.name)")
+  }
+
+  /// `ripcord ext update`: the version the Store lists, once the user says yes.
+  func updateExtension(name: String) async -> ControlResponse {
+    refreshInstalled()
+    guard let version = storeInstalled[name] else {
+      return ControlResponse(error: "ripcord: \(name) isn't installed.")
+    }
+    let entries: [Store.Entry]
+    do {
+      entries = try await Self.fetchStoreIndex()
+    } catch let failure as Store.Failure {
+      return ControlResponse(error: "ripcord: \(failure.message).")
+    } catch {
+      return ControlResponse(error: "ripcord: \(error.localizedDescription)")
+    }
+    guard let entry = entries.first(where: { $0.name == name }) else {
+      return ControlResponse(error: "ripcord: \(name) isn't in the Store.")
+    }
+    guard entry.version != version else {
+      return ControlResponse(output: "\(name) is up to date (\(version)).")
+    }
+    guard
+      await ask(
+        Self.installQuestion(
+          title: entry.title, permissions: entry.permissions, updating: true,
+          action: .store(.details(name))))
+    else { return ControlResponse(cancelled: true) }
+    defer { storeChanged(name) }
+    do {
+      try await Self.downloadAndInstall(entry)
+    } catch let failure as Store.Failure {
+      return ControlResponse(error: "ripcord: \(name): \(failure.message).")
+    } catch {
+      return ControlResponse(error: "ripcord: \(name): \(error.localizedDescription)")
+    }
+    return ControlResponse(output: "Updated \(name) to \(entry.version)")
+  }
+
+  /// `ripcord ext remove`: what Uninstall does, once the user says yes.
+  func removeExtension(name: String) async -> ControlResponse {
+    guard
+      let installed = InstalledExtension.scan(ExtensionCommand.root()).first(where: {
+        $0.id == name
+      })
+    else { return ControlResponse(error: "ripcord: \(name) isn't installed.") }
+    guard
+      await ask(
+        Self.uninstallQuestion(title: installed.manifest.title, action: .store(.details(name))))
+    else { return ControlResponse(cancelled: true) }
+    defer { storeChanged(name) }
+    do {
+      try ExtensionCommand.uninstall(installed.folder)
+    } catch {
+      return ControlResponse(error: "ripcord: \(name): \(error.localizedDescription)")
+    }
+    return ControlResponse(output: "Uninstalled \(name)")
   }
 
   /// `ripcord open`: the panel, with `query` typed if given; one already open stays open.

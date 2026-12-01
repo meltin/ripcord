@@ -46,6 +46,47 @@ public enum MCP {
         ],
       ],
       [
+        "name": "list_extensions",
+        "annotations": ["readOnlyHint": true],
+        "description":
+          "List the extensions installed in Ripcord, one a line: its name, version and title.",
+        "inputSchema": ["type": "object", "properties": [:] as [String: Any]],
+      ],
+      [
+        "name": "install_extension",
+        "description":
+          "Install an extension from a folder on this Mac, copying it into Ripcord's extensions. Ripcord asks the user in its panel first, naming the permissions the extension declares; declined, nothing is installed and the tool ends as an error.",
+        "inputSchema": [
+          "type": "object",
+          "properties": [
+            "folder": [
+              "type": "string", "description": "The extension's folder, as an absolute path.",
+            ]
+          ],
+          "required": ["folder"],
+        ],
+      ],
+      [
+        "name": "update_extension",
+        "description":
+          "Update an installed extension to the version Ripcord's Store lists. Ripcord asks the user in its panel first; declined, nothing changes and the tool ends as an error.",
+        "inputSchema": [
+          "type": "object",
+          "properties": ["name": ["type": "string", "description": "The extension's name."]],
+          "required": ["name"],
+        ],
+      ],
+      [
+        "name": "remove_extension",
+        "description":
+          "Uninstall an extension: its folder goes to the Trash, or a linked one loses its link. Ripcord asks the user in its panel first; declined, nothing changes and the tool ends as an error.",
+        "inputSchema": [
+          "type": "object",
+          "properties": ["name": ["type": "string", "description": "The extension's name."]],
+          "required": ["name"],
+        ],
+      ],
+      [
         "name": "set_config",
         "description":
           "Validate and apply a change to one top-level key of Ripcord's configuration. The value replaces the key's whole value; null clears a key that can be left out. A value Ripcord can't take is refused and nothing changes.",
@@ -116,14 +157,34 @@ public enum MCP {
         let json = try? JSONSerialization.data(withJSONObject: value, options: .fragmentsAllowed)
       else { return toolResult("set_config needs a key and a value.", isError: true) }
       request = .configSet(key: key, json: String(decoding: json, as: UTF8.self))
+    case "list_extensions":
+      request = .extensionList
+    case "install_extension":
+      // Absolute only: the app can't know what a relative one was relative to.
+      guard let folder = arguments["folder"] as? String, folder.hasPrefix("/") else {
+        return toolResult("install_extension needs folder, an absolute path.", isError: true)
+      }
+      request = .extensionInstall(folder: folder)
+    case "update_extension", "remove_extension":
+      guard let name = arguments["name"] as? String else {
+        return toolResult("This tool needs name, an extension's name.", isError: true)
+      }
+      request =
+        params["name"] as? String == "update_extension"
+        ? .extensionUpdate(name: name) : .extensionRemove(name: name)
     case let name:
       return ["error": error(-32602, "Unknown tool: \(name ?? "none")")]
     }
     let response = send(request)
+    let cancelled: String =
+      switch request {
+      case .pick: "The panel was closed without picking a line."
+      default: "The user declined in Ripcord's panel; nothing changed."
+      }
     let text =
       response.error
-      ?? (response.cancelled ? "The panel was closed without picking a line." : nil)
-      ?? response.output ?? "Done."
+      ?? (response.cancelled ? cancelled : nil)
+      ?? response.output ?? (request == .extensionList ? "No extensions are installed." : "Done.")
     return toolResult(text, isError: response.error != nil || response.cancelled)
   }
 
