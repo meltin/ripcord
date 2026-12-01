@@ -510,8 +510,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launcher.perform(.cleanShot(command))
       } else if let (command, browser) = ArcBrowser.command(forKey: key) {
         launcher.perform(.arc(command, in: browser))
-      } else if key.hasPrefix("extension:") {
-        launcher.perform(.openExtension(key))
       } else if key.hasPrefix("script:") {
         launcher.perform(.runScript(String(key.dropFirst("script:".count))))
       } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: key)

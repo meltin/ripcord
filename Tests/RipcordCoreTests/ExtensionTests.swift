@@ -238,8 +238,9 @@ import Testing
       #expect(command.fields == builtIn.arguments ?? [], "\(builtIn)")
       for choice in [""] + (builtIn.arguments?.first?.data?.map(\.value) ?? []) {
         let (named, _) = command.arguments(from: [choice])
-        try ExtensionRunner.run(command, arguments: named, path: bin.path + ":/usr/bin:/bin")
-          .get()
+        try ExtensionRunner.run(
+          command, arguments: named, path: bin.path + ":/usr/bin:/bin", timeout: 10
+        ).get()
         #expect(
           (try? String(contentsOf: opened, encoding: .utf8))
             == builtIn.url(argument: choice)?
@@ -321,7 +322,8 @@ import Testing
     func run(_ script: String) throws -> Result<String?, ExtensionRunner.Failure> {
       let (command, cleanup) = try command(script)
       defer { cleanup() }
-      return ExtensionRunner.run(command, arguments: ["a": "1"], path: "/usr/bin:/bin")
+      return ExtensionRunner.run(
+        command, arguments: ["a": "1"], path: "/usr/bin:/bin", timeout: 10)
     }
     #expect(try run("cat > /dev/null").get() == nil)
     #expect(try run(#"printf '{"hud":"Done"}'"#).get() == "Done")
