@@ -119,6 +119,11 @@ import Testing
     ).flatMap(\.results)
     #expect(rows.map(\.title) == ["Another", "Demo"])
     #expect(rows.map(\.tags) == [[], ["Installed"]])
+    #expect(
+      Search.storeSections(
+        for: "", entries: [Store.Entry(name: "a", title: "A", author: "meltin", path: "a")],
+        installed: [:], icon: { _ in nil }
+      ).first?.results.first?.tags == ["meltin"])
     #expect(rows[0].action == .store(.details("other")))
     // Typed: by title or description.
     #expect(
@@ -134,9 +139,12 @@ import Testing
     #expect(
       Search.storeDetailRow(demo, installed: "0.9.0", icon: nil).menu?.map(\.title)
         == ["Update Extension", "View Source", "Uninstall Extension…"])
+    // Installed as listed: Return opens its page in Settings; ⌘K still uninstalls it.
+    let current = Search.storeDetailRow(demo, installed: "1.0.0", icon: nil)
+    #expect(current.action == .configure("extension:demo"))
     #expect(
-      Search.storeDetailRow(demo, installed: "1.0.0", icon: nil).action
-        == .store(.uninstall("demo")))
+      current.menu?.map(\.title)
+        == ["Open Extension Settings", "View Source", "Uninstall Extension…"])
   }
 
   @Test func neverReplacesALinkedFolder() throws {

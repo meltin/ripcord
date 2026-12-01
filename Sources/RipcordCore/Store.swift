@@ -245,7 +245,9 @@ extension Search {
       var row = SearchResult(
         id: "store:\(entry.name)", title: entry.title, subtitle: entry.description, keyword: nil,
         kind: .storeExtension, action: .store(.details(entry.name)), thumbnail: icon(entry.name))
-      row.tags = installed[entry.name].map { [$0 == entry.version ? "Installed" : "Update"] } ?? []
+      row.tags =
+        (installed[entry.name].map { [$0 == entry.version ? "Installed" : "Update"] } ?? [])
+        + (entry.author.isEmpty ? [] : [entry.author])
       row.menu = storeMenu(
         entry, installed: installed[entry.name], primary: "Show Details",
         action: .store(.details(entry.name)))
@@ -255,14 +257,15 @@ extension Search {
   }
 
   /// The one row behind an extension's details, whose Return installs it, updates it, or for
-  /// one installed as it is, does nothing more than say so.
+  /// one installed as it is, opens its page in Settings; ⌘K uninstalls one installed.
   public static func storeDetailRow(_ entry: Store.Entry, installed: String?, icon: URL?)
     -> SearchResult
   {
     let primary: (String, SearchResult.Action) =
       switch installed {
       case nil: ("Install Extension", .store(.install(entry.name)))
-      case entry.version?: ("Uninstall Extension…", .store(.uninstall(entry.name)))
+      case entry.version?:
+        ("Open Extension Settings", .configure("extension:\(entry.name)"))
       default: ("Update Extension", .store(.install(entry.name)))
       }
     var row = SearchResult(
@@ -275,14 +278,14 @@ extension Search {
   private static func storeMenu(
     _ entry: Store.Entry, installed: String?, primary: String, action: SearchResult.Action
   ) -> [MenuAction] {
-    var menu = [
-      MenuAction(title: primary, symbol: "square.and.arrow.down", shortcut: "↵", action: action)
-    ]
+    // Settings' gear for one installed as listed; a download for one to install or update.
+    let symbol = if case .configure = action { "gearshape" } else { "square.and.arrow.down" }
+    var menu = [MenuAction(title: primary, symbol: symbol, shortcut: "↵", action: action)]
     menu.append(
       MenuAction(
         title: "View Source", symbol: "arrow.up.forward.app", shortcut: "⌘O",
         action: .store(.viewSource(entry.name)), startsSection: true))
-    if installed != nil, action != .store(.uninstall(entry.name)) {
+    if installed != nil {
       menu.append(
         MenuAction(
           title: "Uninstall Extension…", symbol: "trash", shortcut: "⌃X",

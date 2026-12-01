@@ -1310,7 +1310,7 @@ struct SettingsView: View {
       // An extension's command turns to its extension's page; a key no page lists as a command
       // is an app's, or a Quicklink's.
       if let installed = model.extensions.first(where: { installed in
-        installed.commands.contains { $0.settingsKey == key }
+        installed.settingsKey == key || installed.commands.contains { $0.settingsKey == key }
       }) {
         selection = .extension(installed.id)
       } else {
