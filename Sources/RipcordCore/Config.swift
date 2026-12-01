@@ -51,6 +51,9 @@ public struct Config: Codable, Equatable, Sendable {
   public var datePicker: DatePickerSettings
   /// Where the root search pins Lid Awake's and Coffee's rows while they're on.
   public var pinnedRows: PinnedRows
+  /// Each installed extension's preferences set in Settings, by extension then preference name;
+  /// one left unset runs with its manifest's default. Nil while none is set, so it isn't written.
+  public var extensionPreferences: [String: [String: String]]?
 
   public init(
     hotkey: String, launchAtLogin: Bool = false, quicklinks: [Quicklink],
@@ -67,7 +70,8 @@ public struct Config: Codable, Equatable, Sendable {
     notes: NotesSettings = NotesSettings(),
     quicklinkSettings: QuicklinkSettings = QuicklinkSettings(),
     systemActions: SystemActionSettings = SystemActionSettings(), bookmarksFile: String? = nil,
-    datePicker: DatePickerSettings = DatePickerSettings(), pinnedRows: PinnedRows = .aboveFavorites
+    datePicker: DatePickerSettings = DatePickerSettings(), pinnedRows: PinnedRows = .aboveFavorites,
+    extensionPreferences: [String: [String: String]]? = nil
   ) {
     self.hotkey = hotkey
     self.launchAtLogin = launchAtLogin
@@ -98,6 +102,7 @@ public struct Config: Codable, Equatable, Sendable {
     self.bookmarksFile = bookmarksFile
     self.datePicker = datePicker
     self.pinnedRows = pinnedRows
+    self.extensionPreferences = extensionPreferences
   }
 
   // Files written before a key existed still load, with that key's default.
@@ -153,6 +158,8 @@ public struct Config: Codable, Equatable, Sendable {
       ?? DatePickerSettings()
     pinnedRows =
       (try? container.decodeIfPresent(PinnedRows.self, forKey: .pinnedRows)) ?? .aboveFavorites
+    extensionPreferences = try container.decodeIfPresent(
+      [String: [String: String]].self, forKey: .extensionPreferences)
   }
 
   public static let `default` = Config(

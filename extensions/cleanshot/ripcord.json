@@ -2,6 +2,9 @@
   "apiVersion": 1,
   "name": "cleanshot",
   "title": "CleanShot X",
+  "description": "Capture, record and annotate with CleanShot X, through its URL scheme.",
+  "version": "0.1.0",
+  "author": "meltin",
   "icon": "icon.png",
   "commands": [
     {

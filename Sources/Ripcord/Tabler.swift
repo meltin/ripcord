@@ -62,6 +62,7 @@ enum Tabler {
     "doc.plaintext.fill": "outline/file-text",
     "doc.text": "outline/file-text",
     "eject.fill": "outline/player-eject",
+    "ellipsis": "outline/dots",
     "envelope": "outline/mail",
     "equal": "outline/menu-deep",
     "exclamationmark.triangle": "outline/alert-triangle",

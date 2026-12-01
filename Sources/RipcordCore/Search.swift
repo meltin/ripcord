@@ -546,6 +546,7 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
       return [primary, .configure(command.settingsKey(in: browser))]
     case .window(let layout): return [primary, .configure(layout.settingsKey)]
     case .runScript(let path): return [primary, .configure("script:\(path)")]
+    case .openExtension(let key): return [primary, .configure(key)]
     default:
       return [primary]
     }
@@ -993,13 +994,9 @@ public enum Search {
     let cut =
       actions.indices.dropFirst().first { actions[$0].startsSection }
       ?? actions.count - (configure == nil ? 0 : 1)
-    // Last and red, as Raycast's. Not on a script, which Settings lists only by its folder, nor
-    // an extension's command, which it doesn't list yet: there'd be no turning either back on.
-    let listed: Bool = {
-      if case .openExtension = result.action { return false }
-      return result.kind != .script
-    }()
-    let disable = listed ? [MenuAction.disable(key)] : []
+    // Last and red, as Raycast's. Not on a script, which Settings lists only by its folder:
+    // there'd be no turning it back on.
+    let disable = result.kind != .script ? [MenuAction.disable(key)] : []
     var menu = Array(actions[..<cut]) + favorite + Array(actions[cut...])
     if ranking.uses[key] != nil {
       let configured = menu.firstIndex {
@@ -1242,7 +1239,9 @@ public enum Search {
     }
     let extensionCandidates: [Candidate] = extensions.compactMap { command in
       let settings = items[command.settingsKey] ?? ItemSettings()
-      guard settings.isEnabled else { return nil }
+      // Its own switch, and its extension's.
+      let whole = items[ExtensionCommand.settingsKey(of: command.manifest)] ?? ItemSettings()
+      guard settings.isEnabled, whole.isEnabled else { return nil }
       return (
         [command.command.title], settings.alias ?? command.command.keyword,
         SearchResult(

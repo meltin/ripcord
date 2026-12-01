@@ -20,6 +20,24 @@ final class SettingsModel {
   var failedHotkeys: Set<HotkeyTarget> = []
   /// Scanned when the Applications page first appears, so the window costs nothing until then.
   var apps: [AppEntry] = []
+  /// The installed extensions, each a page in the sidebar; read as the window opens.
+  var extensions: [InstalledExtension] = []
+
+  func rescanExtensions() { extensions = InstalledExtension.scan(ExtensionCommand.root()) }
+
+  /// A preference as set here; nil while it runs with its default.
+  func preference(_ name: String, of id: String) -> String? {
+    config.extensionPreferences?[id]?[name]
+  }
+
+  /// Set empty, a preference goes back to its default; nothing is written while none is set.
+  func setPreference(_ value: String, _ name: String, of id: String) {
+    var all = config.extensionPreferences ?? [:]
+    var own = all[id] ?? [:]
+    own[name] = value.isEmpty ? nil : value
+    all[id] = own.isEmpty ? nil : own
+    config.extensionPreferences = all.isEmpty ? nil : all
+  }
   /// Its daily check is a General setting; nil leaves the row out.
   var updater: Updater?
   /// What's typed in the sidebar's "Search settings...".
@@ -186,6 +204,9 @@ final class SettingsModel {
       return title
     }
     if let (command, _) = ArcBrowser.command(forKey: key) { return command.title }
+    if let command = extensions.lazy.flatMap(\.commands).first(where: { $0.settingsKey == key }) {
+      return command.command.title
+    }
     return WindowLayout.allCases.first { $0.settingsKey == key }?.title
   }
 
@@ -314,6 +335,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
   /// accessory app ask to come forward, and the request loses to the app the user was in.
   /// `configuring` turns to the page of the command or app with that settings key.
   func show(configuring key: String? = nil) {
+    model.rescanExtensions()
     if let key { model.requestedKey = key }
     // On the screen the panel was on, the pointer's: `center()` alone uses the screen macOS
     // counts as main, which can be another display, and a closed window keeps its old place.
@@ -968,300 +990,310 @@ extension BuiltinCommand {
 
 struct SettingsView: View {
   @Bindable var model: SettingsModel
-  @State private var page = SettingsPage.general
+  @State private var selection = SettingsSelection.page(.general)
 
   var body: some View {
     // Laid out by hand rather than with NavigationSplitView, which shrank the sidebar to fit
     // and cut its labels short.
     HStack(spacing: 0) {
-      Sidebar(page: $page, model: model)
+      Sidebar(selection: $selection, model: model)
         .frame(width: 220)
       Divider()
       Group {
-        switch page {
-        case .general: PageScroll(model: model) { GeneralPage(model: model) }
-        case .permissions:
-          PageScroll(model: model) {
-            PageHeader(page: .permissions)
-            PermissionsCard()
-          }
-        case .applications: ApplicationsPage(model: model)
-        case .quicklinks:
-          PageScroll(model: model) {
-            PageHeader(page: .quicklinks)
-            Card {
-              SettingRow(
-                title: SettingText.passSelectedText.title,
-                description: SettingText.passSelectedText.detail
-              ) {
-                Toggle(
-                  SettingText.passSelectedText.title,
-                  isOn: $model.config.quicklinkSettings.passSelectedText
-                )
-                .labelsHidden()
-                .toggleStyle(.switch)
-              }
-              Divider()
-              SettingRow(
-                title: SettingText.quicklinkDeleteWarning.title,
-                description: SettingText.quicklinkDeleteWarning.detail
-              ) {
-                Toggle(
-                  SettingText.quicklinkDeleteWarning.title,
-                  isOn: $model.config.quicklinkSettings.showDeleteWarning
-                )
-                .labelsHidden()
-                .toggleStyle(.switch)
-              }
+        switch selection {
+        case .extension(let id):
+          if let installed = model.extensions.first(where: { $0.id == id }) {
+            ExtensionPage(installed: installed, model: model) {
+              selection = .page(.general)
             }
-            QuicklinksPage(model: model)
-            CommandsList(model: model, page: .quicklinks)
           }
-        case .colorPicker:
-          PageScroll(model: model) {
-            PageHeader(page: .colorPicker)
-            Card {
-              SettingRow(
-                title: SettingText.colorFormat.title, description: SettingText.colorFormat.detail
-              ) {
-                Picker("Format", selection: $model.config.colorFormat) {
-                  ForEach(ColorFormat.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .labelsHidden()
-                .fixedSize()
-              }
-              Divider()
-              SettingRow(
-                title: SettingText.showColorName.title,
-                description: SettingText.showColorName.detail
-              ) {
-                Toggle(SettingText.showColorName.title, isOn: $model.config.showColorName)
+        case .page(let page):
+          switch page {
+          case .general: PageScroll(model: model) { GeneralPage(model: model) }
+          case .permissions:
+            PageScroll(model: model) {
+              PageHeader(page: .permissions)
+              PermissionsCard()
+            }
+          case .applications: ApplicationsPage(model: model)
+          case .quicklinks:
+            PageScroll(model: model) {
+              PageHeader(page: .quicklinks)
+              Card {
+                SettingRow(
+                  title: SettingText.passSelectedText.title,
+                  description: SettingText.passSelectedText.detail
+                ) {
+                  Toggle(
+                    SettingText.passSelectedText.title,
+                    isOn: $model.config.quicklinkSettings.passSelectedText
+                  )
                   .labelsHidden()
                   .toggleStyle(.switch)
-              }
-            }
-            CommandsList(model: model, page: .colorPicker)
-          }
-        case .bookmarks:
-          PageScroll(model: model) {
-            PageHeader(page: .bookmarks)
-            BookmarksFileCard(path: $model.config.bookmarksFile)
-            CommandsList(model: model, page: .bookmarks)
-          }
-        case .systemActions:
-          PageScroll(model: model) {
-            PageHeader(page: .systemActions)
-            SystemActionSettingsCards(settings: $model.config.systemActions)
-            CommandsList(model: model, page: .systemActions)
-          }
-        case .notes:
-          PageScroll(model: model) {
-            PageHeader(page: .notes)
-            Card {
-              SettingRow(
-                title: SettingText.escapeLosesFocus.title,
-                description: SettingText.escapeLosesFocus.detail
-              ) {
-                Toggle(
-                  SettingText.escapeLosesFocus.title, isOn: $model.config.notes.escapeLosesFocus
-                )
-                .labelsHidden()
-                .toggleStyle(.switch)
-              }
-              Divider()
-              SettingRow(
-                title: SettingText.moveCheckedTasks.title,
-                description: SettingText.moveCheckedTasks.detail
-              ) {
-                Toggle(
-                  SettingText.moveCheckedTasks.title,
-                  isOn: $model.config.notes.moveCheckedTasksToBottom
-                )
-                .labelsHidden()
-                .toggleStyle(.switch)
-              }
-              Divider()
-              NotesZoomRow()
-            }
-            CommandsList(model: model, page: .notes)
-          }
-        case .httpStatusCodes:
-          PageScroll(model: model) {
-            PageHeader(page: .httpStatusCodes)
-            Card {
-              SettingRow(
-                title: SettingText.httpStatusPicture.title,
-                description: SettingText.httpStatusPicture.detail
-              ) {
-                Picker(
-                  SettingText.httpStatusPicture.title, selection: $model.config.httpStatusPicture
-                ) {
-                  ForEach(HTTPStatusPicture.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                .labelsHidden()
-                .fixedSize()
-              }
-            }
-            CommandsList(model: model, page: .httpStatusCodes)
-          }
-        case .snippets:
-          PageScroll(model: model) {
-            PageHeader(page: .snippets)
-            SnippetExpansionSettings(expansion: $model.config.snippetExpansion)
-            CommandsList(model: model, page: .snippets)
-          }
-        case .clipboardHistory:
-          PageScroll(model: model) {
-            PageHeader(page: .clipboardHistory)
-            ClipboardHistorySettings(model: model)
-            CommandsList(model: model, page: .clipboardHistory)
-          }
-        case .dummyText:
-          PageScroll(model: model) {
-            PageHeader(page: .dummyText)
-            Card {
-              SettingRow(
-                title: SettingText.dummyTextLanguage.title,
-                description: SettingText.dummyTextLanguage.detail
-              ) {
-                Picker(
-                  SettingText.dummyTextLanguage.title, selection: $model.config.dummyTextLanguage
+                Divider()
+                SettingRow(
+                  title: SettingText.quicklinkDeleteWarning.title,
+                  description: SettingText.quicklinkDeleteWarning.detail
                 ) {
-                  ForEach(DummyText.Language.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .labelsHidden()
-                .fixedSize()
-              }
-            }
-            CommandsList(model: model, page: .dummyText)
-          }
-        case .datePicker:
-          PageScroll(model: model) {
-            PageHeader(page: .datePicker)
-            DatePickerSettingsCard(settings: $model.config.datePicker)
-            CommandsList(model: model, page: .datePicker)
-          }
-        case .repositories:
-          PageScroll(model: model) {
-            PageHeader(page: .repositories)
-            RepositoriesSettings(model: model)
-            CommandsList(model: model, page: .repositories)
-          }
-        case .scripts:
-          PageScroll(model: model) {
-            PageHeader(page: .scripts)
-            Card {
-              SettingRow(
-                title: SettingText.scriptFolders.title,
-                description: SettingText.scriptFolders.detail
-              ) { EmptyView() }
-              FolderList(folders: $model.config.scriptFolders)
-            }
-            CommandsList(model: model, page: .scripts)
-          }
-        case .lidAwake:
-          PageScroll(model: model) {
-            PageHeader(page: .lidAwake)
-            LidAwakeSettings(model: model)
-            CommandsList(model: model, page: .lidAwake)
-          }
-        case .emoji:
-          PageScroll(model: model) {
-            PageHeader(page: .emoji)
-            EmojiSettingsCard(model: model)
-            CommandsList(model: model, page: .emoji)
-          }
-        case .cleanKeyboard:
-          PageScroll(model: model) {
-            PageHeader(page: .cleanKeyboard)
-            Card {
-              SettingRow(
-                title: SettingText.cleanDuration.title,
-                description: SettingText.cleanDuration.detail
-              ) {
-                Picker(
-                  SettingText.cleanDuration.title,
-                  selection: $model.config.cleanKeyboard.defaultDuration
-                ) {
-                  ForEach(CleanKeyboardSettings.Duration.allCases, id: \.self) {
-                    Text($0.title).tag($0)
-                  }
-                }
-                .labelsHidden()
-                .fixedSize()
-              }
-              Divider()
-              SettingRow(
-                title: SettingText.lockFunctionKeys.title,
-                description: SettingText.lockFunctionKeys.detail
-              ) {
-                Toggle(
-                  SettingText.lockFunctionKeys.title,
-                  isOn: $model.config.cleanKeyboard.lockFunctionKeys
-                )
-                .labelsHidden()
-                .toggleStyle(.switch)
-              }
-              Divider()
-              SettingRow(
-                title: SettingText.lockMouseClicks.title,
-                description: SettingText.lockMouseClicks.detail
-              ) {
-                Toggle(
-                  SettingText.lockMouseClicks.title,
-                  isOn: $model.config.cleanKeyboard.lockMouseClicks
-                )
-                .labelsHidden()
-                .toggleStyle(.switch)
-              }
-            }
-            CommandsList(model: model, page: .cleanKeyboard)
-          }
-        case .coffee:
-          PageScroll(model: model) {
-            PageHeader(page: .coffee)
-            Card {
-              let rows: [(SettingsSearch.Item, WritableKeyPath<CoffeeSettings, Bool>)] = [
-                (SettingText.preventDisplay, \.preventDisplay),
-                (SettingText.preventSystem, \.preventSystem),
-                (SettingText.preventDisk, \.preventDisk),
-                (SettingText.preventSleepOnAC, \.preventSleepOnAC),
-                (SettingText.coffeeOnLaunch, \.startOnLaunch),
-              ]
-              ForEach(rows.indices, id: \.self) { index in
-                if index > 0 { Divider() }
-                SettingRow(title: rows[index].0.title, description: rows[index].0.detail) {
                   Toggle(
-                    rows[index].0.title, isOn: $model.config.coffee[dynamicMember: rows[index].1]
+                    SettingText.quicklinkDeleteWarning.title,
+                    isOn: $model.config.quicklinkSettings.showDeleteWarning
                   )
                   .labelsHidden()
                   .toggleStyle(.switch)
                 }
               }
+              QuicklinksPage(model: model)
+              CommandsList(model: model, page: .quicklinks)
             }
-            CommandsList(model: model, page: .coffee)
-          }
-        case .windowManagement:
-          PageScroll(model: model) {
-            PageHeader(page: .windowManagement)
-            Card {
-              GapRow(item: SettingText.windowGap, gap: $model.config.windowGap)
-              Divider()
-              GapRow(item: SettingText.screenGap, gap: $model.config.screenGap)
-              Divider()
-              SettingRow(title: SettingText.cycling.title, description: SettingText.cycling.detail)
-              {
-                Toggle(SettingText.cycling.title, isOn: $model.config.cycleHalves)
+          case .colorPicker:
+            PageScroll(model: model) {
+              PageHeader(page: .colorPicker)
+              Card {
+                SettingRow(
+                  title: SettingText.colorFormat.title, description: SettingText.colorFormat.detail
+                ) {
+                  Picker("Format", selection: $model.config.colorFormat) {
+                    ForEach(ColorFormat.allCases, id: \.self) { Text($0.title).tag($0) }
+                  }
+                  .labelsHidden()
+                  .fixedSize()
+                }
+                Divider()
+                SettingRow(
+                  title: SettingText.showColorName.title,
+                  description: SettingText.showColorName.detail
+                ) {
+                  Toggle(SettingText.showColorName.title, isOn: $model.config.showColorName)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                }
+              }
+              CommandsList(model: model, page: .colorPicker)
+            }
+          case .bookmarks:
+            PageScroll(model: model) {
+              PageHeader(page: .bookmarks)
+              BookmarksFileCard(path: $model.config.bookmarksFile)
+              CommandsList(model: model, page: .bookmarks)
+            }
+          case .systemActions:
+            PageScroll(model: model) {
+              PageHeader(page: .systemActions)
+              SystemActionSettingsCards(settings: $model.config.systemActions)
+              CommandsList(model: model, page: .systemActions)
+            }
+          case .notes:
+            PageScroll(model: model) {
+              PageHeader(page: .notes)
+              Card {
+                SettingRow(
+                  title: SettingText.escapeLosesFocus.title,
+                  description: SettingText.escapeLosesFocus.detail
+                ) {
+                  Toggle(
+                    SettingText.escapeLosesFocus.title, isOn: $model.config.notes.escapeLosesFocus
+                  )
                   .labelsHidden()
                   .toggleStyle(.switch)
+                }
+                Divider()
+                SettingRow(
+                  title: SettingText.moveCheckedTasks.title,
+                  description: SettingText.moveCheckedTasks.detail
+                ) {
+                  Toggle(
+                    SettingText.moveCheckedTasks.title,
+                    isOn: $model.config.notes.moveCheckedTasksToBottom
+                  )
+                  .labelsHidden()
+                  .toggleStyle(.switch)
+                }
+                Divider()
+                NotesZoomRow()
               }
+              CommandsList(model: model, page: .notes)
             }
-            CommandsList(model: model, page: .windowManagement)
-          }
-        default:
-          PageScroll(model: model) {
-            PageHeader(page: page)
-            CommandsList(model: model, page: page)
+          case .httpStatusCodes:
+            PageScroll(model: model) {
+              PageHeader(page: .httpStatusCodes)
+              Card {
+                SettingRow(
+                  title: SettingText.httpStatusPicture.title,
+                  description: SettingText.httpStatusPicture.detail
+                ) {
+                  Picker(
+                    SettingText.httpStatusPicture.title, selection: $model.config.httpStatusPicture
+                  ) {
+                    ForEach(HTTPStatusPicture.allCases, id: \.self) { Text($0.title).tag($0) }
+                  }
+                  .labelsHidden()
+                  .fixedSize()
+                }
+              }
+              CommandsList(model: model, page: .httpStatusCodes)
+            }
+          case .snippets:
+            PageScroll(model: model) {
+              PageHeader(page: .snippets)
+              SnippetExpansionSettings(expansion: $model.config.snippetExpansion)
+              CommandsList(model: model, page: .snippets)
+            }
+          case .clipboardHistory:
+            PageScroll(model: model) {
+              PageHeader(page: .clipboardHistory)
+              ClipboardHistorySettings(model: model)
+              CommandsList(model: model, page: .clipboardHistory)
+            }
+          case .dummyText:
+            PageScroll(model: model) {
+              PageHeader(page: .dummyText)
+              Card {
+                SettingRow(
+                  title: SettingText.dummyTextLanguage.title,
+                  description: SettingText.dummyTextLanguage.detail
+                ) {
+                  Picker(
+                    SettingText.dummyTextLanguage.title, selection: $model.config.dummyTextLanguage
+                  ) {
+                    ForEach(DummyText.Language.allCases, id: \.self) { Text($0.title).tag($0) }
+                  }
+                  .labelsHidden()
+                  .fixedSize()
+                }
+              }
+              CommandsList(model: model, page: .dummyText)
+            }
+          case .datePicker:
+            PageScroll(model: model) {
+              PageHeader(page: .datePicker)
+              DatePickerSettingsCard(settings: $model.config.datePicker)
+              CommandsList(model: model, page: .datePicker)
+            }
+          case .repositories:
+            PageScroll(model: model) {
+              PageHeader(page: .repositories)
+              RepositoriesSettings(model: model)
+              CommandsList(model: model, page: .repositories)
+            }
+          case .scripts:
+            PageScroll(model: model) {
+              PageHeader(page: .scripts)
+              Card {
+                SettingRow(
+                  title: SettingText.scriptFolders.title,
+                  description: SettingText.scriptFolders.detail
+                ) { EmptyView() }
+                FolderList(folders: $model.config.scriptFolders)
+              }
+              CommandsList(model: model, page: .scripts)
+            }
+          case .lidAwake:
+            PageScroll(model: model) {
+              PageHeader(page: .lidAwake)
+              LidAwakeSettings(model: model)
+              CommandsList(model: model, page: .lidAwake)
+            }
+          case .emoji:
+            PageScroll(model: model) {
+              PageHeader(page: .emoji)
+              EmojiSettingsCard(model: model)
+              CommandsList(model: model, page: .emoji)
+            }
+          case .cleanKeyboard:
+            PageScroll(model: model) {
+              PageHeader(page: .cleanKeyboard)
+              Card {
+                SettingRow(
+                  title: SettingText.cleanDuration.title,
+                  description: SettingText.cleanDuration.detail
+                ) {
+                  Picker(
+                    SettingText.cleanDuration.title,
+                    selection: $model.config.cleanKeyboard.defaultDuration
+                  ) {
+                    ForEach(CleanKeyboardSettings.Duration.allCases, id: \.self) {
+                      Text($0.title).tag($0)
+                    }
+                  }
+                  .labelsHidden()
+                  .fixedSize()
+                }
+                Divider()
+                SettingRow(
+                  title: SettingText.lockFunctionKeys.title,
+                  description: SettingText.lockFunctionKeys.detail
+                ) {
+                  Toggle(
+                    SettingText.lockFunctionKeys.title,
+                    isOn: $model.config.cleanKeyboard.lockFunctionKeys
+                  )
+                  .labelsHidden()
+                  .toggleStyle(.switch)
+                }
+                Divider()
+                SettingRow(
+                  title: SettingText.lockMouseClicks.title,
+                  description: SettingText.lockMouseClicks.detail
+                ) {
+                  Toggle(
+                    SettingText.lockMouseClicks.title,
+                    isOn: $model.config.cleanKeyboard.lockMouseClicks
+                  )
+                  .labelsHidden()
+                  .toggleStyle(.switch)
+                }
+              }
+              CommandsList(model: model, page: .cleanKeyboard)
+            }
+          case .coffee:
+            PageScroll(model: model) {
+              PageHeader(page: .coffee)
+              Card {
+                let rows: [(SettingsSearch.Item, WritableKeyPath<CoffeeSettings, Bool>)] = [
+                  (SettingText.preventDisplay, \.preventDisplay),
+                  (SettingText.preventSystem, \.preventSystem),
+                  (SettingText.preventDisk, \.preventDisk),
+                  (SettingText.preventSleepOnAC, \.preventSleepOnAC),
+                  (SettingText.coffeeOnLaunch, \.startOnLaunch),
+                ]
+                ForEach(rows.indices, id: \.self) { index in
+                  if index > 0 { Divider() }
+                  SettingRow(title: rows[index].0.title, description: rows[index].0.detail) {
+                    Toggle(
+                      rows[index].0.title, isOn: $model.config.coffee[dynamicMember: rows[index].1]
+                    )
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                  }
+                }
+              }
+              CommandsList(model: model, page: .coffee)
+            }
+          case .windowManagement:
+            PageScroll(model: model) {
+              PageHeader(page: .windowManagement)
+              Card {
+                GapRow(item: SettingText.windowGap, gap: $model.config.windowGap)
+                Divider()
+                GapRow(item: SettingText.screenGap, gap: $model.config.screenGap)
+                Divider()
+                SettingRow(
+                  title: SettingText.cycling.title, description: SettingText.cycling.detail
+                ) {
+                  Toggle(SettingText.cycling.title, isOn: $model.config.cycleHalves)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                }
+              }
+              CommandsList(model: model, page: .windowManagement)
+            }
+          default:
+            PageScroll(model: model) {
+              PageHeader(page: page)
+              CommandsList(model: model, page: page)
+            }
           }
         }
       }
@@ -1275,50 +1307,89 @@ struct SettingsView: View {
       guard let key = model.requestedKey else { return }
       // The page turned to shows in the sidebar's list, not under a search left in it.
       model.sidebarQuery = ""
-      // A key no page lists as a command is an app's, or a Quicklink's.
-      page =
-        key.hasPrefix("quicklink:")
-        ? .quicklinks
-        : SettingsPage.allCases.first { $0.commandKeys?.contains(key) == true } ?? .applications
+      // An extension's command turns to its extension's page; a key no page lists as a command
+      // is an app's, or a Quicklink's.
+      if let installed = model.extensions.first(where: { installed in
+        installed.commands.contains { $0.settingsKey == key }
+      }) {
+        selection = .extension(installed.id)
+      } else {
+        selection = .page(
+          key.hasPrefix("quicklink:")
+            ? .quicklinks
+            : SettingsPage.allCases.first { $0.commandKeys?.contains(key) == true }
+              ?? .applications)
+      }
       model.requestedKey = nil
     }
     // A recording left running on a page no longer shown would swallow every key typed.
-    .onChange(of: page) {
+    .onChange(of: selection) {
       model.stopRecording()
       model.editingAlias = nil
     }
   }
 }
 
-/// The pages, on the translucent sidebar material: General, then a gap, then the extensions.
-/// ↑ and ↓ step through the pages, as in Raycast's settings. "Search settings..." stays at the
-/// top; typing lists the pages found, with their settings and commands that match, and ↑ ↓
-/// and Return pick one, as Raycast's does.
+/// What the sidebar has selected: one of Ripcord's own pages, or an installed extension's, by
+/// its id.
+private enum SettingsSelection: Hashable {
+  case page(SettingsPage)
+  case `extension`(String)
+}
+
+/// The pages, on the translucent sidebar material: General, then a gap, then the built-in
+/// features, then the installed extensions under their heading, as Raycast lists store ones.
+/// ↑ and ↓ step through them, as in Raycast's settings. "Search settings..." stays at the top;
+/// typing lists the pages found, with their settings and commands that match, and ↑ ↓ and
+/// Return pick one, as Raycast's does.
 private struct Sidebar: View {
-  @Binding var page: SettingsPage
+  @Binding var selection: SettingsSelection
   @Bindable var model: SettingsModel
   /// The highlighted result, by its place among `rows`.
-  @State private var selection = 0
+  @State private var highlighted = 0
 
   /// A result row: its page, and the setting or command it names, if it isn't the page's own.
   private struct Row: Hashable {
-    let page: SettingsPage
+    let target: SettingsSelection
     let title: String?
   }
 
-  private var results: [(page: SettingsPage, found: SettingsSearch.Page)]? {
+  /// Every page in the sidebar's order, built-in then extensions.
+  private var targets: [SettingsSelection] {
+    SettingsPage.allCases.map { .page($0) } + model.extensions.map { .extension($0.id) }
+  }
+
+  private var results: [(target: SettingsSelection, found: SettingsSearch.Page)]? {
     let updates = model.updater?.isAvailable == true
-    return SettingsSearch.results(
-      model.sidebarQuery, in: SettingsPage.allCases.map { $0.searchPage(updates: updates) }
-    )?
-    .compactMap { found in SettingsPage(rawValue: found.name).map { ($0, found) } }
+    let query = model.sidebarQuery
+    guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+    // One page at a time, so a built-in and an extension of the same name stay apart.
+    return targets.compactMap { target in
+      SettingsSearch.results(query, in: [searchPage(target, updates: updates)])?.first.map {
+        (target, $0)
+      }
+    }
+  }
+
+  private func searchPage(_ target: SettingsSelection, updates: Bool) -> SettingsSearch.Page {
+    switch target {
+    case .page(let page): return page.searchPage(updates: updates)
+    case .extension(let id):
+      let installed = model.extensions.first { $0.id == id }
+      return SettingsSearch.Page(
+        name: installed?.manifest.title ?? id,
+        settings: (installed?.manifest.preferences ?? []).map {
+          SettingsSearch.Item(title: $0.title ?? $0.name, detail: $0.description ?? "")
+        },
+        commands: (installed?.commands ?? []).map { SettingsSearch.Item(title: $0.command.title) })
+    }
   }
 
   private var rows: [Row] {
     (results ?? []).flatMap { result in
-      [Row(page: result.page, title: nil)]
+      [Row(target: result.target, title: nil)]
         + (result.found.settings + result.found.commands).map {
-          Row(page: result.page, title: $0.title)
+          Row(target: result.target, title: $0.title)
         }
     }
   }
@@ -1336,11 +1407,20 @@ private struct Sidebar: View {
             if let results {
               found(results)
             } else {
-              row(.general)
-              row(.permissions)
+              row(.page(.general))
+              row(.page(.permissions))
               Spacer().frame(height: 14)
               ForEach(SettingsPage.allCases.filter { $0 != .general && $0 != .permissions }) {
-                row($0)
+                row(.page($0))
+              }
+              if !model.extensions.isEmpty {
+                Text("Extensions")
+                  .font(.system(size: Metrics.settingsSidebarSectionFontSize, weight: .medium))
+                  .foregroundStyle(.secondary)
+                  .padding(.horizontal, 8)
+                  .padding(.top, 14)
+                  .padding(.bottom, 2)
+                ForEach(model.extensions) { row(.extension($0.id)) }
               }
             }
           }
@@ -1349,8 +1429,8 @@ private struct Sidebar: View {
         // A margin rather than padding, so a page scrolled into view stops short of the edge.
         .contentMargins(.bottom, 12, for: .scrollContent)
         // A short window cuts the list off; ↑ and ↓ keep the page they reach in view.
-        .onChange(of: page) { proxy.scrollTo(page) }
         .onChange(of: selection) { proxy.scrollTo(selection) }
+        .onChange(of: highlighted) { proxy.scrollTo(highlighted) }
       }
     }
     .scrollIndicators(.never)
@@ -1371,13 +1451,13 @@ private struct Sidebar: View {
         focusRequest: model.sidebarFocusRequest,
         onChange: {
           model.sidebarQuery = $0
-          selection = 0
+          highlighted = 0
         },
         onCommand: { command in
           switch command {
           case .up: step(-1)
           case .down: step(1)
-          case .submit: open(selection)
+          case .submit: open(highlighted)
           default: break
           }
         })
@@ -1399,24 +1479,26 @@ private struct Sidebar: View {
 
   /// The pages found, each with "Settings" and "Commands" under it for what matched.
   @ViewBuilder
-  private func found(_ results: [(page: SettingsPage, found: SettingsSearch.Page)]) -> some View {
+  private func found(_ results: [(target: SettingsSelection, found: SettingsSearch.Page)])
+    -> some View
+  {
     if results.isEmpty {
       Text("No Results").font(.system(size: Metrics.settingsSidebarFontSize))
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity).padding(.top, 12)
     }
     let rows = rows
-    ForEach(results, id: \.page) { result in
-      resultRow(rows, Row(page: result.page, title: nil))
-      section("Settings", result.found.settings, of: result.page, rows: rows)
-      section("Commands", result.found.commands, of: result.page, rows: rows)
+    ForEach(results, id: \.target) { result in
+      resultRow(rows, Row(target: result.target, title: nil))
+      section("Settings", result.found.settings, of: result.target, rows: rows)
+      section("Commands", result.found.commands, of: result.target, rows: rows)
     }
     .padding(.bottom, 4)
   }
 
   @ViewBuilder
   private func section(
-    _ heading: String, _ items: [SettingsSearch.Item], of page: SettingsPage, rows: [Row]
+    _ heading: String, _ items: [SettingsSearch.Item], of target: SettingsSelection, rows: [Row]
   ) -> some View {
     if !items.isEmpty {
       Text(heading)
@@ -1424,7 +1506,7 @@ private struct Sidebar: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, 18)
         .padding(.top, 2)
-      ForEach(items, id: \.title) { resultRow(rows, Row(page: page, title: $0.title)) }
+      ForEach(items, id: \.title) { resultRow(rows, Row(target: target, title: $0.title)) }
     }
   }
 
@@ -1434,8 +1516,8 @@ private struct Sidebar: View {
       open(index)
     } label: {
       HStack(spacing: 10) {
-        PageIcon(page: row.page, size: row.title == nil ? 22 : 18)
-        Text(highlighted(row.title ?? row.page.rawValue))
+        SelectionIcon(target: row.target, model: model, size: row.title == nil ? 22 : 18)
+        Text(marked(row.title ?? name(of: row.target)))
           .font(.system(size: Metrics.settingsSidebarFontSize)).lineLimit(1)
         Spacer(minLength: 0)
       }
@@ -1444,7 +1526,7 @@ private struct Sidebar: View {
       .frame(height: row.title == nil ? 32 : 28)
       .background(
         RoundedRectangle(cornerRadius: 8)
-          .fill(index == selection ? Color.primary.opacity(0.09) : .clear)
+          .fill(index == highlighted ? Color.primary.opacity(0.09) : .clear)
       )
       .contentShape(RoundedRectangle(cornerRadius: 8))
     }
@@ -1452,8 +1534,15 @@ private struct Sidebar: View {
     .id(index)
   }
 
+  private func name(of target: SettingsSelection) -> String {
+    switch target {
+    case .page(let page): page.rawValue
+    case .extension(let id): model.extensions.first { $0.id == id }?.manifest.title ?? id
+    }
+  }
+
   /// The query's first run in the title marked, as Raycast marks it.
-  private func highlighted(_ title: String) -> AttributedString {
+  private func marked(_ title: String) -> AttributedString {
     var text = AttributedString(title)
     let query = model.sidebarQuery.trimmingCharacters(in: .whitespaces)
     if !query.isEmpty,
@@ -1467,43 +1556,75 @@ private struct Sidebar: View {
   private func open(_ index: Int) {
     let rows = rows
     guard rows.indices.contains(index) else { return }
-    selection = index
-    page = rows[index].page
+    highlighted = index
+    selection = rows[index].target
   }
 
   /// Through the results while searching, through the pages otherwise.
   private func step(_ offset: Int) {
     if results != nil {
-      selection = min(max(selection + offset, 0), max(rows.count - 1, 0))
+      highlighted = min(max(highlighted + offset, 0), max(rows.count - 1, 0))
       return
     }
-    let pages = SettingsPage.allCases
-    guard let index = pages.firstIndex(of: page) else { return }
-    page = pages[min(max(index + offset, 0), pages.count - 1)]
+    let targets = targets
+    guard let index = targets.firstIndex(of: selection) else { return }
+    selection = targets[min(max(index + offset, 0), targets.count - 1)]
   }
 
-  private func row(_ item: SettingsPage) -> some View {
+  private func row(_ item: SettingsSelection) -> some View {
     Button {
-      page = item
+      selection = item
       // Out of a field on the page, so the arrows step through pages again.
       NSApp.keyWindow?.makeFirstResponder(nil)
     } label: {
       HStack(spacing: 10) {
-        PageIcon(page: item, size: 22)
-        Text(item.rawValue).font(.system(size: Metrics.settingsSidebarFontSize)).lineLimit(1)
+        SelectionIcon(target: item, model: model, size: 22)
+        Text(name(of: item)).font(.system(size: Metrics.settingsSidebarFontSize)).lineLimit(1)
         Spacer(minLength: 0)
       }
       .padding(.horizontal, 8)
       .frame(height: 32)
       .background(
         RoundedRectangle(cornerRadius: 8)
-          .fill(item == page ? Color.primary.opacity(0.09) : .clear)
+          .fill(item == selection ? Color.primary.opacity(0.09) : .clear)
       )
       .contentShape(RoundedRectangle(cornerRadius: 8))
     }
     .buttonStyle(.plain)
-    .accessibilityAddTraits(item == page ? .isSelected : [])
+    .accessibilityAddTraits(item == selection ? .isSelected : [])
     .id(item)
+  }
+}
+
+/// A page's icon in the sidebar: a built-in's, or an extension's own.
+private struct SelectionIcon: View {
+  let target: SettingsSelection
+  let model: SettingsModel
+  let size: CGFloat
+
+  var body: some View {
+    switch target {
+    case .page(let page): PageIcon(page: page, size: size)
+    case .extension(let id):
+      ExtensionIcon(url: model.extensions.first { $0.id == id }?.icon, size: size)
+    }
+  }
+}
+
+/// An extension's icon file, or the tile the panel shows for one without.
+private struct ExtensionIcon: View {
+  let url: URL?
+  let size: CGFloat
+
+  var body: some View {
+    if let url, let image = NSImage(contentsOf: url) {
+      Image(nsImage: image).resizable().frame(width: size, height: size)
+    } else {
+      Glyph("square.grid.2x2.fill", pointSize: size * 0.55)
+        .foregroundStyle(.white)
+        .frame(width: size, height: size)
+        .background(Color.gray.gradient, in: RoundedRectangle(cornerRadius: size / 4))
+    }
   }
 }
 
@@ -1797,6 +1918,128 @@ private struct CommandsList: View {
   }
 }
 
+/// An installed extension's page, as Raycast's settings show a store extension's: its icon,
+/// name and description, a switch for the whole of it and a ⋯ menu, its Options (preferences)
+/// and its commands.
+private struct ExtensionPage: View {
+  let installed: InstalledExtension
+  @Bindable var model: SettingsModel
+  /// After Uninstall, which leaves no page to show.
+  let onUninstalled: () -> Void
+  @State private var confirmingUninstall = false
+  @State private var uninstallError: String?
+
+  private var manifest: ExtensionManifest { installed.manifest }
+  private var readme: URL? {
+    let url = installed.folder.appending(path: "README.md")
+    return FileManager.default.fileExists(atPath: url.path) ? url : nil
+  }
+  /// Linked in, as one being written is: Uninstall takes away the link only.
+  private var isLinked: Bool {
+    var path = installed.folder.path(percentEncoded: false)
+    while path.count > 1, path.hasSuffix("/") { path.removeLast() }
+    return (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) != nil
+  }
+
+  var body: some View {
+    PageScroll(model: model) {
+      HStack(alignment: .top, spacing: 12) {
+        ExtensionIcon(url: installed.icon, size: 36)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(manifest.title).font(
+            .system(size: Metrics.settingsPageTitleFontSize, weight: .semibold))
+          if let description = manifest.description {
+            Text(description).font(.system(size: Metrics.settingsPageSummaryFontSize))
+              .foregroundStyle(.secondary)
+          }
+          let about = [manifest.version, manifest.author].compactMap(\.self)
+          if !about.isEmpty {
+            Text(about.joined(separator: " · "))
+              .font(.system(size: Metrics.settingsRowDescriptionFontSize))
+              .foregroundStyle(.tertiary)
+          }
+        }
+        Spacer(minLength: 16)
+        Menu {
+          Button("View README") { readme.map { _ = NSWorkspace.shared.open($0) } }
+            .disabled(readme == nil)
+          Button("Show in Finder") {
+            NSWorkspace.shared.activateFileViewerSelecting([installed.folder])
+          }
+          Divider()
+          Button("Uninstall Extension…", role: .destructive) { confirmingUninstall = true }
+        } label: {
+          Glyph("ellipsis", pointSize: 14)
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        Toggle(
+          "On",
+          isOn: Binding(
+            get: { model.isEnabled(.item(installed.settingsKey)) },
+            set: { model.setEnabled($0, for: .item(installed.settingsKey)) })
+        )
+        .labelsHidden()
+        .toggleStyle(.switch)
+      }
+      if let preferences = manifest.preferences, !preferences.isEmpty {
+        Card {
+          ForEach(Array(preferences.enumerated()), id: \.offset) { index, preference in
+            if index > 0 { Divider() }
+            SettingRow(
+              title: preference.title ?? preference.name,
+              description: preference.description ?? ""
+            ) {
+              TextField(
+                preference.default ?? "",
+                text: Binding(
+                  get: { model.preference(preference.name, of: installed.id) ?? "" },
+                  set: { model.setPreference($0, preference.name, of: installed.id) })
+              )
+              .textFieldStyle(.roundedBorder)
+              .frame(width: 280)
+            }
+          }
+        }
+      }
+      ShortcutsCard(
+        title: "Commands",
+        entries: installed.commands.map {
+          CatalogEntry(
+            target: .item($0.settingsKey), title: $0.command.title, kind: .command, appURL: nil)
+        }, model: model, page: .applications, extensionIcon: .some(installed.icon))
+    }
+    .alert("Uninstall “\(manifest.title)”?", isPresented: $confirmingUninstall) {
+      Button("Uninstall", role: .destructive, action: uninstall)
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text(
+        isLinked
+          ? "Its link in ~/.config/ripcord/extensions is removed; the folder it links to stays."
+          : "Its folder moves to the Trash.")
+    }
+    .alert(
+      "Couldn't uninstall “\(manifest.title)”",
+      isPresented: Binding(get: { uninstallError != nil }, set: { if !$0 { uninstallError = nil } })
+    ) {
+      Button("OK") { uninstallError = nil }
+    } message: {
+      Text(uninstallError ?? "")
+    }
+  }
+
+  private func uninstall() {
+    do {
+      try ExtensionCommand.uninstall(installed.folder)
+      model.rescanExtensions()
+      onUninstalled()
+    } catch {
+      uninstallError = error.localizedDescription
+    }
+  }
+}
+
 /// Column headings over rows of a page's items.
 private struct ShortcutsCard: View {
   let title: String
@@ -1804,13 +2047,17 @@ private struct ShortcutsCard: View {
   @Bindable var model: SettingsModel
   let page: SettingsPage
   var showsAlias = true
+  /// An extension's rows show its icon (nil: the tile for one without) rather than the page's.
+  var extensionIcon: URL?? = nil
 
   var body: some View {
     Card {
       ShortcutsHeading(title: title, showsAlias: showsAlias)
       ForEach(entries) { entry in
         Divider()
-        ShortcutRow(entry: entry, model: model, page: page, showsAlias: showsAlias)
+        ShortcutRow(
+          entry: entry, model: model, page: page, showsAlias: showsAlias,
+          extensionIcon: extensionIcon)
       }
     }
   }
@@ -1886,6 +2133,7 @@ private struct ShortcutRow: View {
   @Bindable var model: SettingsModel
   let page: SettingsPage
   var showsAlias = true
+  var extensionIcon: URL?? = nil
 
   var body: some View {
     HStack(spacing: 10) {
@@ -1914,6 +2162,8 @@ private struct ShortcutRow: View {
   @ViewBuilder private var icon: some View {
     if let appURL = entry.appURL {
       Image(nsImage: appIcon(appURL)).resizable()
+    } else if let extensionIcon {
+      ExtensionIcon(url: extensionIcon, size: 20)
     } else {
       PageIcon(page: page, size: 20)
     }

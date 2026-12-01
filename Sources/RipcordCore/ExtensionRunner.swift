@@ -29,9 +29,11 @@ public enum ExtensionRunner {
 
   /// `path` is the PATH it runs with, the login shell's as Script Commands get.
   public static func list(
-    _ command: ExtensionCommand, query: String, path: String, timeout: TimeInterval = timeout
+    _ command: ExtensionCommand, query: String, preferences: [String: String] = [:], path: String,
+    timeout: TimeInterval = timeout
   ) -> Result<ExtensionList, Failure> {
-    answer(command, input: command.request(query: query), path: path, timeout: timeout)
+    let input = command.request(query: query, preferences: preferences)
+    return answer(command, input: input, path: path, timeout: timeout)
       .flatMap { data in
         (try? JSONDecoder().decode(ExtensionList.self, from: data)).map { .success($0) }
           ?? .failure(.badAnswer)
@@ -41,10 +43,10 @@ public enum ExtensionRunner {
   /// Runs a `run` command with its fields' values; its answer is nothing, or a line to show over
   /// the screen (`{"hud": "Copied"}`).
   public static func run(
-    _ command: ExtensionCommand, arguments: [String: String], path: String,
-    timeout: TimeInterval = timeout
+    _ command: ExtensionCommand, arguments: [String: String],
+    preferences: [String: String] = [:], path: String, timeout: TimeInterval = timeout
   ) -> Result<String?, Failure> {
-    let input = command.request(query: "", arguments: arguments)
+    let input = command.request(query: "", arguments: arguments, preferences: preferences)
     return answer(command, input: input, path: path, timeout: timeout).flatMap { data in
       if String(decoding: data, as: UTF8.self).allSatisfy(\.isWhitespace) { return .success(nil) }
       return (try? JSONDecoder().decode(RunAnswer.self, from: data)).map { .success($0.hud) }
