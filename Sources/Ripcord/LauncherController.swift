@@ -24,6 +24,8 @@ struct Confirmation {
     case command(BuiltinCommand)
     case system(SystemAction)
     case script
+    /// An extension's icon, or the app it's for.
+    case file(URL?)
   }
 
   let icon: Icon
@@ -1446,6 +1448,48 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
   }
 
+  private var isRunningExtensionAction = false
+
+  /// A row's `run` action in an extension's open list: asked first when it has a question, then
+  /// its command runs again with it, off the main thread. The panel stays, and shows the list
+  /// that comes back, on the same row when it's still there; a failure leaves the list as it was.
+  private func runExtension(action: ExtensionList.Action, of key: String, confirmed: Bool) {
+    model.menu = nil
+    guard model.mode == .extensionList, let command = openExtension?.command,
+      command.settingsKey == key, let name = action.action
+    else { return NSSound.beep() }
+    // One at a time: a second Return before the answer would run it twice.
+    guard !isRunningExtensionAction else { return }
+    if let question = action.confirm, !confirmed {
+      model.confirmation = Confirmation(
+        icon: .file(command.icon), title: question, message: "", confirmTitle: action.title,
+        action: .extensionRun(key, action, confirmed: true),
+        isDestructive: action.style == "destructive")
+      return
+    }
+    model.confirmation = nil
+    isRunningExtensionAction = true
+    let preferences = extensionPreferences[command.manifest.name] ?? [:]
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let result = ExtensionRunner.act(
+        command, action: name, data: action.data, preferences: preferences,
+        path: ScriptRunner.loginPath)
+      DispatchQueue.main.async { [weak self] in
+        self?.isRunningExtensionAction = false
+        switch result {
+        case .success(let answer):
+          if let line = answer.hud { HUD.show(line, .on) }
+          // Another command's list opened meanwhile isn't this one's to replace.
+          guard let self, openExtension?.command == command else { return }
+          openExtension = (command, answer.list)
+          if model.mode == .extensionList { refreshRows(selecting: model.selected?.id) }
+        case .failure(let failure):
+          HUD.show("\(command.manifest.title): \(failure.message)", .failed)
+        }
+      }
+    }
+  }
+
   /// Runs a Script Command as its mode says: silent closes the panel and shows the last line
   /// over the screen; compact keeps the panel and shows it over the footer; fullOutput opens a
   /// view that shows all of it once the script ends. A failure shows the exit code and the last
@@ -2215,6 +2259,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
         }
       }
     }
+    if case .extensionRun(let key, let run, let confirmed) = action {
+      return runExtension(action: run, of: key, confirmed: confirmed)
+    }
     if action == .run(.createQuicklink) {
       putBackSetAside()
       // A new one left half typed stays, as Raycast's drafts do; an edit left open doesn't.
@@ -2693,7 +2740,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       .editBookmark, .moveBookmarkMenu, .moveBookmark,
       .run(.searchEmoji), .emoji, .emojiSkinToneMenu, .togglePinnedEmoji, .resetEmojiRanking,
       .toggleFavorite,
-      .openDraft, .discardDraft, .runScript, .openExtension, .store, .run(.store),
+      .openDraft, .discardDraft, .runScript, .openExtension, .extensionRun, .store, .run(.store),
       .run(.searchNotes), .deleteNote,
       .copyNoteAsMenu,
       .duplicateNote, .deleteAllNotes,

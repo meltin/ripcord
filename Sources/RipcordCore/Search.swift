@@ -270,6 +270,9 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case window(WindowLayout)
     /// A folder opened in a chosen app, as a repository is.
     case openWith(URL, app: URL)
+    /// An extension row's `run` action, for the command with this settings key whose list is
+    /// open; `confirmed` once its question has been answered, or for one with none.
+    case extensionRun(String, ExtensionList.Action, confirmed: Bool = false)
     /// Settings, at the page that lists the command with this settings key.
     case configure(String)
     /// The Configure Command submenu of the command with this settings key.

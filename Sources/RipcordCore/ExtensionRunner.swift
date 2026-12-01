@@ -57,6 +57,41 @@ public enum ExtensionRunner {
     }
   }
 
+  /// Runs a row's `run` action: the same command again, with the action's name and data. Its
+  /// answer is a new list, a line to show, both or nothing; with no list in it, the command is
+  /// asked for its list again.
+  public static func act(
+    _ command: ExtensionCommand, action: String, data: JSONValue? = nil,
+    preferences: [String: String] = [:], path: String, timeout: TimeInterval? = nil
+  ) -> Result<ActionAnswer, Failure> {
+    struct Answer: Decodable {
+      var sections: [ExtensionList.Section]?
+      var hud: String?
+    }
+    let input = command.request(query: "", preferences: preferences, action: action, data: data)
+    return answer(command, input: input, path: path, timeout: timeout ?? command.timeout)
+      .flatMap { output -> Result<Answer, Failure> in
+        if String(decoding: output, as: UTF8.self).allSatisfy(\.isWhitespace) {
+          return .success(Answer())
+        }
+        return (try? JSONDecoder().decode(Answer.self, from: output)).map { .success($0) }
+          ?? .failure(.badAnswer)
+      }
+      .flatMap { answer in
+        if let sections = answer.sections {
+          return .success(ActionAnswer(hud: answer.hud, list: ExtensionList(sections: sections)))
+        }
+        return list(command, query: "", preferences: preferences, path: path, timeout: timeout)
+          .map { ActionAnswer(hud: answer.hud, list: $0) }
+      }
+  }
+
+  /// What a `run` action leaves: a line to show over the screen, and the list as it is now.
+  public struct ActionAnswer: Equatable, Sendable {
+    public var hud: String? = nil
+    public let list: ExtensionList
+  }
+
   public struct RunAnswer: Decodable, Equatable, Sendable {
     public var hud: String? = nil
     public var paste: String? = nil

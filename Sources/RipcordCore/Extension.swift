@@ -126,10 +126,10 @@ public struct ExtensionCommand: Equatable, Sendable {
   }
 
   /// What the executable reads on stdin: preferences as set in Settings (`set`), else at their
-  /// defaults, `~` expanded.
+  /// defaults, `~` expanded; a row's `run` action adds its `action` name and `data`.
   public func request(
     query: String, arguments: [String: String] = [:], preferences set: [String: String] = [:],
-    home: String = NSHomeDirectory()
+    action: String? = nil, data: JSONValue? = nil, home: String = NSHomeDirectory()
   ) -> Data {
     let preferences = Dictionary(
       (manifest.preferences ?? []).compactMap { preference in
@@ -142,7 +142,7 @@ public struct ExtensionCommand: Equatable, Sendable {
       }, uniquingKeysWith: { first, _ in first })
     let request = ExtensionRequest(
       apiVersion: Self.apiVersion, command: command.name, query: query, arguments: arguments,
-      preferences: preferences)
+      preferences: preferences, action: action, data: data)
     let encoder = JSONEncoder()
     // Slashes as they are, so a script can take a path out with sed.
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -225,6 +225,53 @@ struct ExtensionRequest: Encodable {
   let query: String
   let arguments: [String: String]
   let preferences: [String: String]
+  /// Left out of a plain request, as nil is.
+  var action: String? = nil
+  var data: JSONValue? = nil
+}
+
+/// Any JSON, kept as it came: a `run` action's `data`, handed back to its command.
+public enum JSONValue: Codable, Equatable, Sendable {
+  case null
+  case bool(Bool)
+  /// Apart from `number`, so an id past 2^53 comes back whole.
+  case integer(Int)
+  case number(Double)
+  case string(String)
+  case array([JSONValue])
+  case object([String: JSONValue])
+
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    if container.decodeNil() {
+      self = .null
+    } else if let value = try? container.decode(Bool.self) {
+      self = .bool(value)
+    } else if let value = try? container.decode(Int.self) {
+      self = .integer(value)
+    } else if let value = try? container.decode(Double.self) {
+      self = .number(value)
+    } else if let value = try? container.decode(String.self) {
+      self = .string(value)
+    } else if let value = try? container.decode([JSONValue].self) {
+      self = .array(value)
+    } else {
+      self = .object(try container.decode([String: JSONValue].self))
+    }
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var container = encoder.singleValueContainer()
+    switch self {
+    case .null: try container.encodeNil()
+    case .bool(let value): try container.encode(value)
+    case .integer(let value): try container.encode(value)
+    case .number(let value): try container.encode(value)
+    case .string(let value): try container.encode(value)
+    case .array(let value): try container.encode(value)
+    case .object(let value): try container.encode(value)
+    }
+  }
 }
 
 /// What a `list` command answers.
@@ -259,12 +306,20 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
 
   public struct Action: Decodable, Equatable, Sendable {
     public let title: String
-    /// `open` or `copy` so far; an action of another type is left out.
+    /// `open`, `copy` or `run` so far; an action of another type is left out.
     public let type: String
     public var target: String? = nil
     /// The app an `open` opens its target in, by its path; the target's default app without one.
     public var app: String? = nil
     public var text: String? = nil
+    /// What a `run` asks of its command, by name, and what it hands back with it; a `run`
+    /// without a name is left out.
+    public var action: String? = nil
+    public var data: JSONValue? = nil
+    /// `destructive` draws it red in the menu, and its question's answer.
+    public var style: String? = nil
+    /// Asked before a `run`, in the panel's own card.
+    public var confirm: String? = nil
     /// Its own keys, as `cmd+shift+c` or `⇧⌘C`: modifiers of `ctrl`, `opt`, `shift` and `cmd`,
     /// then one key. The first action is Return's and the second ⌘Return's without it.
     public var shortcut: String? = nil
@@ -325,7 +380,9 @@ extension Search {
   ) -> SearchResult? {
     let shortcuts = ["↵", "⌘↵"]
     let actions = (item.actions ?? []).compactMap { action in
-      Self.action(for: action).map { (pair: $0, keys: action.keys) }
+      Self.action(for: action, command: command).map {
+        (pair: $0, keys: action.keys, isDestructive: action.style == "destructive")
+      }
     }
     let menu = actions.enumerated().map { index, action in
       // Return's is the first whatever it asks; the others take their own keys, the second
@@ -335,7 +392,7 @@ extension Search {
       return MenuAction(
         title: action.pair.title, symbol: action.pair.symbol,
         shortcut: index == 0 ? shortcuts[0] : own ?? (index == 1 ? shortcuts[1] : ""),
-        action: action.pair.action)
+        action: action.pair.action, isDestructive: action.isDestructive)
     }
     guard let first = menu.first else { return nil }
     var row = SearchResult(
@@ -346,7 +403,7 @@ extension Search {
     return row
   }
 
-  private static func action(for action: ExtensionList.Action)
+  private static func action(for action: ExtensionList.Action, command: ExtensionCommand)
     -> (title: String, symbol: String, action: SearchResult.Action)?
   {
     switch action.type {
@@ -364,6 +421,12 @@ extension Search {
     case "copy":
       guard let text = action.text else { return nil }
       return (action.title, "doc.on.doc", .copy(text))
+    case "run":
+      guard action.action?.isEmpty == false else { return nil }
+      return (
+        action.title, action.style == "destructive" ? "trash" : "bolt",
+        .extensionRun(command.settingsKey, action)
+      )
     default:
       return nil
     }
