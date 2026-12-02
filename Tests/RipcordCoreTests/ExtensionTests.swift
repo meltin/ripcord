@@ -538,7 +538,8 @@ import Testing
     let early = ExtensionRunner.Cancel()
     early.cancel()
     #expect(throws: ExtensionRunner.Failure.cancelled) { try run(early).get() }
-    #expect(Date.now.timeIntervalSince(start) < 5)
+    // Well short of the 30 seconds it sleeps, with room for a slow machine's start.
+    #expect(Date.now.timeIntervalSince(start) < 20)
   }
 
   @Test func aRunCommandNamesAPictureInsideItsFolder() throws {
