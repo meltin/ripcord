@@ -126,13 +126,16 @@ public enum ExtensionRunner {
 
   /// Runs a row's `run` action: the same command again, with the action's name and data. Its
   /// answer is a new list, a line to show, both or nothing, or a form; with neither a list nor a
-  /// form in it, the command is asked for its list again.
+  /// form in it, the command is asked for its list again, for `query` when it's a live one's.
+  /// Text it answers to copy closes the panel, so the list isn't asked for then.
   public static func act(
-    _ command: ExtensionCommand, action: String, data: JSONValue? = nil,
+    _ command: ExtensionCommand, action: String, data: JSONValue? = nil, query: String = "",
     preferences: [String: String] = [:], path: String, timeout: TimeInterval? = nil
   ) -> Result<ActionAnswer, Failure> {
     struct Answer: Decodable {
       var hud: String?
+      @LenientKey var color: String? = nil
+      @LenientKey var copy: String? = nil
       var form: ExtensionForm?
       var menu: ExtensionMenu?
       var confirm: ExtensionConfirm?
@@ -150,30 +153,37 @@ public enum ExtensionRunner {
       }
       .flatMap { answer, shown in
         if let form = answer.form {
-          return .success(ActionAnswer(hud: answer.hud, list: nil, form: form))
+          return .success(
+            ActionAnswer(hud: answer.hud, color: answer.color, list: nil, form: form))
         }
         if let menu = answer.menu {
-          return .success(ActionAnswer(hud: answer.hud, list: nil, menu: menu))
+          return .success(
+            ActionAnswer(hud: answer.hud, color: answer.color, list: nil, menu: menu))
         }
         if let confirm = answer.confirm {
-          return .success(ActionAnswer(hud: answer.hud, list: nil, confirm: confirm))
+          return .success(
+            ActionAnswer(hud: answer.hud, color: answer.color, list: nil, confirm: confirm))
         }
-        if let shown { return .success(ActionAnswer(hud: answer.hud, list: shown)) }
+        let left = ActionAnswer(
+          hud: answer.hud, color: answer.color, list: shown, copy: answer.copy)
+        if shown != nil || answer.copy != nil { return .success(left) }
         let fresh = list(
-          command, query: "", preferences: preferences, path: path, timeout: timeout)
+          command, query: query, preferences: preferences, path: path, timeout: timeout)
         // The action is done and has its line to show: only the list stays as it was.
-        if case .failure = fresh, answer.hud != nil {
-          return .success(ActionAnswer(hud: answer.hud, list: nil))
-        }
-        return fresh.map { ActionAnswer(hud: answer.hud, list: $0) }
+        if case .failure = fresh, answer.hud != nil { return .success(left) }
+        return fresh.map { ActionAnswer(hud: answer.hud, color: answer.color, list: $0) }
       }
   }
 
   /// What a `run` action leaves: a line to show over the screen, and the list as it is now.
   public struct ActionAnswer: Equatable, Sendable {
     public var hud: String? = nil
+    /// The line's color, `#RRGGBB`: a swatch of it leads the line.
+    public var color: String? = nil
     /// nil leaves the list that's shown: under a form, or when it couldn't be read again.
     public let list: ExtensionList?
+    /// Text for the clipboard; the panel closes.
+    public var copy: String? = nil
     /// A form to show over the list, which stays as it was.
     public var form: ExtensionForm? = nil
     /// A menu to show in the action menu's place, the list staying as it was.
@@ -184,12 +194,17 @@ public enum ExtensionRunner {
 
   public struct RunAnswer: Decodable, Equatable, Sendable {
     public var hud: String? = nil
+    /// The line's color, `#RRGGBB`: a swatch of it leads the line.
+    @LenientKey public var color: String? = nil
     public var paste: String? = nil
     /// Text for the clipboard.
     public var copy: String? = nil
 
-    public init(hud: String? = nil, paste: String? = nil, copy: String? = nil) {
+    public init(
+      hud: String? = nil, color: String? = nil, paste: String? = nil, copy: String? = nil
+    ) {
       self.hud = hud
+      self.color = color
       self.paste = paste
       self.copy = copy
     }

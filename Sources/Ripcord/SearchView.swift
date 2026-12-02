@@ -484,8 +484,19 @@ struct ResultIcon: View {
     }
   }
 
+  /// A color itself as a row's icon, from its `#RRGGBB`.
+  private static func swatch(_ hex: String) -> some View {
+    RoundedRectangle(cornerRadius: 6)
+      .fill(Color(hex: hex))
+      .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.15)))
+      .frame(width: 24, height: 24)
+  }
+
   @ViewBuilder private var symbol: some View {
     switch result.action {
+    case _ where result.swatch != nil:
+      // An extension's row of a color, drawn as Color Picker's are.
+      Self.swatch(result.swatch ?? "")
     case _ where result.dot != nil:
       // The row's own mark, as Raycast's HTTP Status Codes colors each code's dot by its class.
       Circle().fill(Self.dotColor(result.dot ?? "")).frame(width: 10, height: 10)
@@ -502,15 +513,7 @@ struct ResultIcon: View {
       IconTile(art: BuiltinCommand.ripcordNotes.art)
     case _ where result.kind == .color:
       // The color itself, from the row's ID ("color:#RRGGBB").
-      let hex = UInt32(result.id.dropFirst("color:#".count).prefix(6), radix: 16) ?? 0
-      RoundedRectangle(cornerRadius: 6)
-        .fill(
-          Color(
-            red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255,
-            blue: Double(hex & 0xFF) / 255)
-        )
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.15)))
-        .frame(width: 24, height: 24)
+      Self.swatch(String(result.id.dropFirst("color:".count)))
     case .openWith(let url, let app) where !url.isFileURL:
       // A page, by the browser it opens in: favicons would send the history to a server.
       Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable()

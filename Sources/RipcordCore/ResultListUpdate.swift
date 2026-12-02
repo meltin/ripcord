@@ -107,7 +107,7 @@ extension [SearchSection] {
               && a.keyword == b.keyword && a.kind == b.kind && a.symbol == b.symbol
               && a.tags == b.tags && a.matched == b.matched && a.thumbnail == b.thumbnail
               && a.itemKey == b.itemKey && a.status == b.status
-              && a.accessory == b.accessory
+              && a.accessory == b.accessory && a.dot == b.dot && a.swatch == b.swatch
           }
       }
   }

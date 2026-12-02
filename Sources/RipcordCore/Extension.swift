@@ -38,6 +38,9 @@ public struct ExtensionManifest: Decodable, Equatable, Sendable {
     public var alternate: String? = nil
     /// A line shown over the screen while a `run` command runs: "Cloning…".
     public var running: String? = nil
+    /// A `list` command that searches by itself: asked again for what's typed while its list is
+    /// open, its rows shown as it answers them.
+    @LenientKey public var live: Bool? = nil
   }
 
   /// A field: a Script Command's argument (`type`, `placeholder`, `optional`, a dropdown's
@@ -69,8 +72,8 @@ public struct ExtensionManifest: Decodable, Equatable, Sendable {
     public var title: String? = nil
     /// `text` or `file`, both a text field so far, `app`, a dropdown of the installed apps
     /// whose value is the app's path, `dropdown`, one of its `data`, `folders`, a list of
-    /// folders with Add Folder… whose value is their paths, comma-separated, or `number`, a
-    /// stepper from `min` to `max`.
+    /// folders with Add Folder… whose value is their paths, comma-separated, `number`, a
+    /// stepper from `min` to `max`, or `checkbox`, a switch whose value is `true` or `false`.
     public var type: String? = nil
     public var min: Int? = nil
     public var max: Int? = nil
@@ -118,6 +121,17 @@ public struct ExtensionCommand: Equatable, Sendable {
 
   /// Its alias, hotkey and favorite are kept under this.
   public var settingsKey: String { "extension:\(manifest.name)/\(command.name)" }
+
+  /// Whether a list it answered for `asked` is the one to show while `typed` is in the search
+  /// field: a live command's only for what's typed now, more typed since being asked for by
+  /// itself; any other's always, as Ripcord filters it.
+  public func shows(answerFor asked: String, typed: String) -> Bool {
+    command.live != true || asked == typed
+  }
+
+  /// What its list is asked for while `typed` is in the search field: that for a live command,
+  /// nothing for any other, which Ripcord filters.
+  public func query(for typed: String) -> String { command.live == true ? typed : "" }
 
   /// Its ⌘K actions when it names Return's or has a second way; nil for the usual ones.
   public var ownMenu: [MenuAction]? {
@@ -205,15 +219,16 @@ public struct ExtensionCommand: Equatable, Sendable {
   }
 
   /// What the executable reads on stdin: preferences as set in Settings (`set`), else at their
-  /// defaults, `~` expanded; a row's `run` action adds its `action` name and `data`, as a form's
-  /// submit does.
+  /// defaults, `~` expanded, a checkbox without either `false`; a row's `run` action adds its
+  /// `action` name and `data`, as a form's submit does.
   public func request(
     query: String, arguments: [String: String] = [:], preferences set: [String: String] = [:],
     action: String? = nil, data: JSONValue? = nil, home: String = NSHomeDirectory()
   ) -> Data {
     let preferences = Dictionary(
       (manifest.preferences ?? []).compactMap { preference in
-        (set[preference.name] ?? preference.default).map { value in
+        let unset = preference.type == "checkbox" ? "false" : nil
+        return (set[preference.name] ?? preference.default ?? unset).map { value in
           (
             preference.name,
             value == "~" || value.hasPrefix("~/") ? home + value.dropFirst() : value
@@ -361,6 +376,25 @@ public enum JSONValue: Codable, Equatable, Sendable {
   }
 }
 
+/// A key the contract gained later, read when it's there and reads: one of another type is as
+/// one left out, so it never costs the manifest or the answer it's in, as a key an older Ripcord
+/// doesn't know costs nothing there.
+@propertyWrapper
+public struct LenientKey<Value: Decodable & Equatable & Sendable>: Decodable, Equatable, Sendable {
+  public var wrappedValue: Value?
+
+  public init(wrappedValue: Value? = nil) { self.wrappedValue = wrappedValue }
+
+  public init(from decoder: Decoder) { wrappedValue = try? Value(from: decoder) }
+}
+
+extension KeyedDecodingContainer {
+  /// What the synthesized decoding calls for such a key: nothing there is nil too.
+  func decode<Value>(_ type: LenientKey<Value>.Type, forKey key: Key) -> LenientKey<Value> {
+    (try? decodeIfPresent(type, forKey: key)) ?? LenientKey()
+  }
+}
+
 /// What a `list` command answers.
 public struct ExtensionList: Decodable, Equatable, Sendable {
   public let sections: [Section]
@@ -388,7 +422,7 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
     /// Text at the row's right end, cut at its head when long, as a folder's path is shown;
     /// a row is found by what it holds too, a pasted path matching its `~` form.
     public var accessory: String? = nil
-    /// Its own icon in place of the extension's: a dot in a named color so far.
+    /// Its own icon in place of the extension's: a dot in a named color, or a swatch of any.
     public var icon: Icon? = nil
     public var actions: [Action]? = nil
   }
@@ -396,16 +430,28 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
   public struct Icon: Decodable, Equatable, Sendable {
     /// A filled dot in this color, as Raycast marks an HTTP status by its class.
     public var dot: String? = nil
+    /// A swatch of this color, `#RRGGBB`, as Color Picker's rows show theirs; it wins over `dot`.
+    @LenientKey public var color: String? = nil
 
     /// The colors a dot takes; another name leaves the extension's icon.
     public static let dotColors = [
       "blue", "green", "yellow", "orange", "red", "purple", "pink", "gray",
     ]
+
+    /// A color as `#RRGGBB` in capitals, from six hex digits with or without the `#`; nil for
+    /// anything else, which leaves a row the extension's icon, and a line over the screen bare.
+    public static func hex(_ color: String?) -> String? {
+      guard let digits = color.map({ $0.hasPrefix("#") ? $0.dropFirst() : Substring($0) }),
+        digits.count == 6, digits.allSatisfy({ $0.isASCII && $0.isHexDigit })
+      else { return nil }
+      return "#" + digits.uppercased()
+    }
   }
 
   public struct Action: Decodable, Equatable, Sendable {
     public let title: String
-    /// `open`, `reveal`, `copy` or `run` so far; an action of another type is left out.
+    /// `open`, `reveal`, `copy`, `paste`, `run` or `menu` so far; an action of another type is
+    /// left out.
     public let type: String
     /// Its icon in the menu, by a name in Ripcord's icon table (`pencil`, `link`, `folder`); its
     /// type's own without one, or with a name the table doesn't have.
@@ -416,6 +462,8 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
     /// The app an `open` opens its target in, by its path; the target's default app without one.
     public var app: String? = nil
     public var text: String? = nil
+    /// A `menu`'s own actions, opened where the row's were; a `menu` among them is left out.
+    @LenientKey public var actions: [Action]? = nil
     /// What a `run` asks of its command, by name, and what it hands back with it; a `run`
     /// without a name is left out.
     public var action: String? = nil
@@ -573,7 +621,8 @@ public struct ExtensionForm: Decodable, Equatable, Sendable {
 
 extension Search {
   /// An extension's list, filtered by what's typed: each section in its order, its items in
-  /// theirs, those whose title, subtitle or keywords match.
+  /// theirs, those whose title, subtitle or keywords match. A live command's rows are all shown,
+  /// in its order: it searched for what's typed itself.
   public static func extensionSections(
     for query: String, list: ExtensionList, command: ExtensionCommand,
     home: String = NSHomeDirectory()
@@ -585,7 +634,7 @@ extension Search {
       // order theirs; rows that match as well stay in the extension's order.
       let scored = section.items.enumerated().compactMap {
         offset, item -> (Int, Int, ExtensionList.Item)? in
-        guard !trimmed.isEmpty else { return (0, offset, item) }
+        guard !trimmed.isEmpty, command.command.live != true else { return (0, offset, item) }
         let texts = [item.title, item.subtitle ?? ""] + (item.keywords ?? [])
         // What's at the right end is held, not matched loosely: a path matches every short word.
         let held = item.accessory?.localizedStandardContains(Search.tildePath(trimmed, home: home))
@@ -620,17 +669,19 @@ extension Search {
       thumbnail: icon, tags: item.tags ?? [], menu: menu)
     row.accessory = item.accessory
     row.dot = item.icon?.dot.flatMap { ExtensionList.Icon.dotColors.contains($0) ? $0 : nil }
+    row.swatch = ExtensionList.Icon.hex(item.icon?.color)
     return row
   }
 
   /// A row's actions as its menu, those Ripcord can't run left out: the first on Return and the
   /// second on ⌘Return with `defaults` of those, as a row's own have; a menu an action answered
-  /// has neither.
+  /// or opens has neither, and one `nested` in another holds no `menu` of its own.
   public static func menu(
-    for actions: [ExtensionList.Action], command: ExtensionCommand, defaults: [String] = []
+    for actions: [ExtensionList.Action], command: ExtensionCommand, defaults: [String] = [],
+    nested: Bool = false
   ) -> [MenuAction] {
     let actions = actions.compactMap { action in
-      Self.action(for: action, command: command).map { (pair: $0, asked: action) }
+      Self.action(for: action, command: command, nested: nested).map { (pair: $0, asked: action) }
     }
     return actions.enumerated().map { index, action in
       // Return's is the first whatever it asks; the others take their own keys, the second
@@ -647,9 +698,9 @@ extension Search {
     }
   }
 
-  private static func action(for action: ExtensionList.Action, command: ExtensionCommand)
-    -> (title: String, symbol: String, action: SearchResult.Action)?
-  {
+  private static func action(
+    for action: ExtensionList.Action, command: ExtensionCommand, nested: Bool = false
+  ) -> (title: String, symbol: String, action: SearchResult.Action)? {
     switch action.type {
     case "open":
       guard let target = action.target, !target.isEmpty else { return nil }
@@ -673,6 +724,15 @@ extension Search {
     case "copy":
       guard let text = action.text else { return nil }
       return (action.title, "doc.on.doc", .copy(text))
+    case "paste":
+      guard let text = action.text else { return nil }
+      return (action.title, "return", .pasteText(text))
+    case "menu":
+      // One level, as the built-in submenus go; one with nothing to run is left out.
+      guard !nested else { return nil }
+      let items = menu(for: action.actions ?? [], command: command, nested: true)
+      guard !items.isEmpty else { return nil }
+      return (action.title, "list.bullet", .submenu(title: action.title, items: items))
     case "run":
       guard action.action?.isEmpty == false else { return nil }
       return (

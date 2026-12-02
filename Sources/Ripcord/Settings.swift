@@ -1903,6 +1903,21 @@ private struct ExtensionPage: View {
                 Stepper(
                   "\(value.wrappedValue)", value: value,
                   in: low...max(low, preference.max ?? 99))
+              } else if preference.type == "checkbox" {
+                Toggle(
+                  preference.title ?? preference.name,
+                  isOn: Binding(
+                    get: {
+                      (model.preference(preference.name, of: installed.id) ?? preference.default)
+                        == "true"
+                    },
+                    set: {
+                      model.setPreference(
+                        $0 ? "true" : "false", preference.name, of: installed.id)
+                    })
+                )
+                .labelsHidden()
+                .toggleStyle(.switch)
               } else if preference.type == "folders" {
                 EmptyView()
               } else if preference.type == "dropdown", let choices = preference.data {
