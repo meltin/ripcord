@@ -469,6 +469,10 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
     public var dot: String? = nil
     /// A swatch of this color, `#RRGGBB`; it wins over `dot`.
     @LenientKey public var color: String? = nil
+    /// A glyph on a tile, as a built-in row's, by a name in Ripcord's icon table, as an action's
+    /// `icon`; `color` and `dot` win over it, and one the table doesn't have leaves the
+    /// extension's icon.
+    @LenientKey public var name: String? = nil
 
     /// The colors a dot takes; another name leaves the extension's icon.
     public static let dotColors = [
@@ -707,6 +711,7 @@ extension Search {
     row.accessory = item.accessory
     row.dot = item.icon?.dot.flatMap { ExtensionList.Icon.dotColors.contains($0) ? $0 : nil }
     row.swatch = ExtensionList.Icon.hex(item.icon?.color)
+    row.symbol = item.icon?.name
     return row
   }
 

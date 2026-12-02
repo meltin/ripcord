@@ -1088,6 +1088,13 @@ import os
     #expect(both.swatch == "#FF8800" && both.dot == "blue")
     let dot = try row(#"{"color": "orange", "dot": "blue"}"#)
     #expect(dot.swatch == nil && dot.dot == "blue")
+    // A glyph by its name; one of another type is as one left out, and a color or a dot
+    // beside it stays, being what's drawn.
+    #expect(try row(#"{"name": "clock"}"#).symbol == "clock")
+    #expect(try row(#"{"name": 3, "dot": "blue"}"#).symbol == nil)
+    #expect(try row(#"{"name": 3, "dot": "blue"}"#).dot == "blue")
+    let all = try row(##"{"name": "clock", "color": "#FF8800", "dot": "blue"}"##)
+    #expect(all.swatch == "#FF8800" && all.dot == "blue" && all.symbol == "clock")
   }
 
   @Test func anActionPastesItsTextOrOpensAMenuOfActionsOneLevelDeep() throws {

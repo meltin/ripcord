@@ -197,6 +197,10 @@ seconds it has otherwise ending it under the picture.
   `"icon": {"color": "#FF8800"}` draws a swatch of any color there, as Color Picker's rows show
   theirs: six hex digits, with or without the `#`. One that doesn't read leaves the extension's
   icon; with a `dot` beside it the swatch is drawn, and the dot by an older Ripcord.
+  `"icon": {"name": "clock"}` draws that glyph on a gray tile, as a built-in row's, by a name in
+  Ripcord's icon table as an action's `icon` is, so rows tell themselves apart as Clean Keyboard's
+  durations do: `stopwatch`, `clock`, `hourglass`, `infinity`. A `color` or a `dot` beside it is
+  what's drawn; a name the table doesn't have, or an older Ripcord, leaves the extension's icon.
 - **Actions** are `open` (URL or path; with `app`, an app's path, opened in that app), `copy`,
   `paste`, `run` (calls the same executable with `action` and `data`, and takes its response: a
   new list, a `detail`, a `hud` or nothing), `push` (another command's view) and `quicklook`. The
