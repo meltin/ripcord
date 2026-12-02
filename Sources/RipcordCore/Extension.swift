@@ -249,10 +249,12 @@ public struct ExtensionCommand: Equatable, Sendable {
 
   /// What the executable reads on stdin: preferences as set in Settings (`set`), else at their
   /// defaults, `~` expanded, a checkbox without either `false`; a row's `run` action adds its
-  /// `action` name and `data`, as a form's submit does.
+  /// `action` name and `data`, as a form's submit does. `lines` says this run's answers are read
+  /// as they come, with something to stop it: only then is it in the request.
   public func request(
     query: String, arguments: [String: String] = [:], preferences set: [String: String] = [:],
-    action: String? = nil, data: JSONValue? = nil, home: String = NSHomeDirectory()
+    action: String? = nil, data: JSONValue? = nil, lines: Bool = false,
+    home: String = NSHomeDirectory()
   ) -> Data {
     let preferences = Dictionary(
       (manifest.preferences ?? []).compactMap { preference in
@@ -266,7 +268,7 @@ public struct ExtensionCommand: Equatable, Sendable {
       }, uniquingKeysWith: { first, _ in first })
     let request = ExtensionRequest(
       apiVersion: Self.apiVersion, command: command.name, query: query, arguments: arguments,
-      preferences: preferences, action: action, data: data)
+      preferences: preferences, lines: lines ? true : nil, action: action, data: data)
     let encoder = JSONEncoder()
     // Slashes as they are, so a script can take a path out with sed.
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -351,6 +353,9 @@ struct ExtensionRequest: Encodable {
   let query: String
   let arguments: [String: String]
   let preferences: [String: String]
+  /// True, and left out otherwise, when this run's answers are read in lines as they come and
+  /// something can stop it: what Clean Keyboard waits for to lock the keyboard.
+  var lines: Bool? = nil
   /// Left out of a plain request, as nil is.
   var action: String? = nil
   var data: JSONValue? = nil
@@ -433,6 +438,9 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
   /// Ripcord's own words without.
   public var empty: String? = nil
   public var noMatch: String? = nil
+  /// The heading over `empty` in a list with no rows, in the place of "No Results", as Clean
+  /// Keyboard's countdown is.
+  @LenientKey public var emptyTitle: String? = nil
   /// `contains` keeps the rows that hold what's typed, in the list's order, as a built-in list
   /// of a file's lines did; without it rows match fuzzily, the best first.
   public var match: String? = nil

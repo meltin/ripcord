@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import os
 
 @testable import RipcordCore
 
@@ -198,6 +199,53 @@ import Testing
       String(decoding: request, as: UTF8.self)
         == #"{"apiVersion":1,"arguments":{},"command":"search","preferences":{"file":"/Users/me/.config/ripcord/links.md"},"query":"gi"}"#
     )
+  }
+
+  @Test func aRequestSaysLinesOnlyWhenItsAnswersAreReadAsTheyCome() throws {
+    #expect(
+      String(decoding: try shelf().request(query: "", lines: true), as: UTF8.self)
+        == #"{"apiVersion":1,"arguments":{},"command":"books","lines":true,"preferences":{},"query":""}"#
+    )
+    // Left out otherwise, not false: what an older Ripcord, which waits for the exit, sends.
+    let plain = [
+      try links().request(query: ""),
+      try shelf().request(query: "", action: "delete"),
+      try shelf().request(query: "", arguments: ["title": "Dune"], action: "submit"),
+    ]
+    for request in plain {
+      let sent = try #require(try JSONSerialization.jsonObject(with: request) as? [String: Any])
+      #expect(sent["lines"] == nil)
+    }
+  }
+
+  @Test func aListsHeadingForNoRowsIsReadAndOneOfAnotherTypeLeftOut() throws {
+    func list(_ json: String) throws -> ExtensionList {
+      try JSONDecoder().decode(ExtensionList.self, from: Data(json.utf8))
+    }
+    #expect(try list(#"{"sections": [], "emptyTitle": "Empty"}"#).emptyTitle == "Empty")
+    #expect(try list(#"{"sections": [], "empty": "None"}"#).emptyTitle == nil)
+    // It doesn't cost the list it's in.
+    let wrong = try list(#"{"sections": [], "empty": "None", "emptyTitle": 3}"#)
+    #expect(wrong.emptyTitle == nil && wrong.empty == "None")
+  }
+
+  @Test func aRunActionsAnswerInLinesCarriesItsListsWords() throws {
+    // Clean Keyboard's countdown, and its last line.
+    let counting = try ExtensionRunner.actionAnswer(
+      Data(
+        #"{"empty":"Press ⌃U at any time to unlock the keyboard.","emptyTitle":"Cleaning keyboard for 14 seconds…","sections":[]}"#
+          .utf8)
+    ).get()
+    #expect(counting.list?.emptyTitle == "Cleaning keyboard for 14 seconds…")
+    #expect(counting.list?.empty == "Press ⌃U at any time to unlock the keyboard.")
+    #expect(counting.list?.sections.isEmpty == true && !counting.asksForList)
+    let done = try ExtensionRunner.actionAnswer(
+      Data(
+        #"{"hud":"Keyboard unlocked","placeholder":"Lock keyboard for…","sections":[{"title":"Durations","items":[{"id":"15","title":"15 seconds"}]}]}"#
+          .utf8)
+    ).get()
+    #expect(done.hud == "Keyboard unlocked" && done.list?.placeholder == "Lock keyboard for…")
+    #expect(done.list?.sections[0].items.map(\.title) == ["15 seconds"] && !done.asksForList)
   }
 
   @Test func sectionsKeepTheirOrderAndFilterByTitleSubtitleAndKeywords() throws {
@@ -540,6 +588,157 @@ import Testing
     #expect(throws: ExtensionRunner.Failure.cancelled) { try run(early).get() }
     // Well short of the 30 seconds it sleeps, with room for a slow machine's start.
     #expect(Date.now.timeIntervalSince(start) < 20)
+  }
+
+  @Test func whatsWrittenIsSplitIntoAnswersAtTheLinesThatEndOne() throws {
+    var lines = ExtensionRunner.AnswerLines()
+    func take(_ text: String) -> [String] {
+      lines.take(Data(text.utf8)).map { String(decoding: $0, as: UTF8.self) }
+    }
+    // One to a line, and two that came together.
+    #expect(take("{\"hud\": \"a\"}\n") == ["{\"hud\": \"a\"}\n"])
+    #expect(take("{\"a\": 1}\n{\"b\": 2}\n") == ["{\"a\": 1}\n", "{\"b\": 2}\n"])
+    // Printed over several lines, in pieces, a brace inside it ending a line: still one.
+    #expect(take("{\n  \"sections\": [\n    {\"items\": [\n      {\"id\": \"1\",") == [])
+    #expect(take(" \"title\": \"}\"}\n    ]}\n  ]") == [])
+    #expect(
+      take("\n}\n{\"hud\":")
+        == [
+          "{\n  \"sections\": [\n    {\"items\": [\n      {\"id\": \"1\", \"title\": \"}\"}\n    ]}\n  ]\n}\n"
+        ])
+    // What's left with no newline after it waits for the exit.
+    #expect(take(" \"last\"}") == [])
+    #expect(String(decoding: lines.rest, as: UTF8.self) == "{\"hud\": \"last\"}")
+    // What isn't an object is never an answer, and what follows it gathers with it.
+    var wrong = ExtensionRunner.AnswerLines()
+    #expect(wrong.take(Data("hello\n[1]\n{\"a\": 1}\n".utf8)) == [])
+  }
+
+  /// What `script`'s list command answers, each as it comes, and how it ended.
+  private func answers(
+    _ script: String, timeout: TimeInterval = 5, cancel: ExtensionRunner.Cancel? = nil,
+    onAnswer: (@Sendable () -> Void)? = nil
+  ) throws -> (
+    came: [(titles: [String], at: Date)], result: Result<ExtensionList, ExtensionRunner.Failure>
+  ) {
+    let (command, cleanup) = try command(script)
+    defer { cleanup() }
+    let came = OSAllocatedUnfairLock(initialState: [(titles: [String], at: Date)]())
+    let result = ExtensionRunner.list(
+      command, query: "", path: "/usr/bin:/bin", timeout: timeout, cancel: cancel
+    ) { list in
+      came.withLock { $0.append((list.sections.flatMap(\.items).map(\.title), .now)) }
+      onAnswer?()
+    }
+    return (came.withLock { $0 }, result)
+  }
+
+  /// A list of one row, as a script prints it.
+  private func row(_ title: String) -> String {
+    #"{"sections":[{"items":[{"id":"1","title":"\#(title)"}]}]}"#
+  }
+
+  @Test func answersComeInOrderEachAsItsWritten() throws {
+    // The last with no newline after it, as one that answers once often has none.
+    let (came, result) = try answers(
+      "echo '\(row("3"))'; sleep 0.5; echo '\(row("2"))'; sleep 0.5; printf '\(row("1"))'")
+    #expect(came.map(\.titles) == [["3"], ["2"], ["1"]])
+    // As written, not all at the exit: the first well before the last.
+    #expect(try #require(came.last).at.timeIntervalSince(try #require(came.first).at) > 0.5)
+    #expect(try result.get().sections[0].items[0].title == "1")
+  }
+
+  @Test func onlyAListReadAsItComesIsToldSo() throws {
+    // The row says whether the request had `lines`.
+    let script =
+      #"grep -q '"lines":true' && t=lines || t=plain; printf '{"sections":[{"items":[{"id":"1","title":"%s"}]}]}' $t"#
+    #expect(try answers(script).came.map(\.titles) == [["lines"]])
+    #expect(try list(script).get().sections[0].items[0].title == "plain")
+    // Nor is a row's action that isn't, or the list it asks for again.
+    let (command, cleanup) = try command(script)
+    defer { cleanup() }
+    let acted = try ExtensionRunner.act(command, action: "x", path: "/usr/bin:/bin").get()
+    #expect(acted.list?.sections[0].items[0].title == "plain")
+  }
+
+  @Test func oneThatAnswersOnceIsHandedThatAnswerAsItAlwaysRead() throws {
+    #expect(try answers("printf '\(row("a"))'").came.map(\.titles) == [["a"]])
+    // Printed over several lines.
+    let printed = try answers(
+      #"printf '{\n  "sections": [\n    {"items": [{"id": "1", "title": "a"}]}\n  ]\n}\n'"#)
+    #expect(printed.came.map(\.titles) == [["a"]])
+    #expect(try printed.result.get().sections.count == 1)
+    // A long one with a brace ending a line in every row is read once, not at each of them,
+    // which would take it past its time.
+    let long = try answers(
+      #"awk 'BEGIN { printf "{\"sections\":[{\"items\":[\n"; for (i = 0; i < 8000; i++) printf "%s{\"id\":\"%d\",\"title\":\"Row %d\",\"icon\":{\n\"dot\":\"red\"\n}\n}\n", (i ? "," : ""), i, i; printf "]}]}\n" }'"#
+    )
+    #expect(try long.result.get().sections[0].items.count == 8000 && long.came.count == 1)
+    // What can't be read, at the exit or as the last of several, is said as it was.
+    let wrong = try answers("echo hello")
+    #expect(wrong.came.isEmpty && wrong.result == .failure(.badAnswer))
+    let half = try answers(#"echo '\#(row("a"))'; printf '{"sections":'"#)
+    #expect(half.came.map(\.titles) == [["a"]] && half.result == .failure(.badAnswer))
+    #expect(try answers("exit 0").result == .failure(.badAnswer))
+    // A failure after an answer is still one.
+    let failed = try answers("echo '\(row("a"))'; echo gone >&2; exit 2")
+    #expect(failed.came.map(\.titles) == [["a"]] && failed.result == .failure(.failed(2, "gone")))
+  }
+
+  @Test func theDeadlineCountsOnlyToTheFirstAnswer() throws {
+    // It answers, runs on well past its 3 seconds, which a busy machine's start fits in, and
+    // answers again.
+    let (came, result) = try answers(
+      "echo '\(row("first"))'; sleep 4; printf '\(row("last"))'", timeout: 3)
+    #expect(came.map(\.titles) == [["first"], ["last"]])
+    #expect(try result.get().sections[0].items[0].title == "last")
+    // With no answer yet, it's given up on as ever.
+    let start = Date.now
+    let late = try answers("sleep 5; echo '\(row("late"))'", timeout: 0.5)
+    #expect(late.came.isEmpty && late.result == .failure(.timedOut))
+    // Nor does an object that isn't a list end it: nothing of it is on screen to stop it from.
+    let wrong = try answers(#"echo '{"hud":"Locked"}'; exec sleep 5"#, timeout: 0.5)
+    #expect(wrong.came.isEmpty && wrong.result == .failure(.timedOut))
+    #expect(Date.now.timeIntervalSince(start) < 5)
+  }
+
+  @Test func oneStoppedAfterAnAnswerStopsAtOnce() throws {
+    // exec'd, so the signal reaches sleep itself and nothing is left running. Stopped past the
+    // 3 seconds it had to answer in, which a busy machine's start fits in.
+    let cancel = ExtensionRunner.Cancel()
+    let start = Date.now
+    let (came, result) = try answers(
+      "echo '\(row("locked"))'; exec sleep 30", timeout: 3, cancel: cancel
+    ) {
+      DispatchQueue.global().asyncAfter(deadline: .now() + 3.5) { cancel.cancel() }
+    }
+    #expect(came.map(\.titles) == [["locked"]])
+    #expect(result == .failure(.cancelled))
+    #expect(cancel.isCancelled)
+    // Well short of the 30 seconds it sleeps, with room for a slow machine's start.
+    #expect(Date.now.timeIntervalSince(start) < 20)
+  }
+
+  @Test func aRunActionsAnswersComeAsWrittenAndLeaveTheListToItsCaller() throws {
+    let (command, cleanup) = try command(
+      #"echo '{"hud":"Locked","sections":[]}'; sleep 0.2; echo '{"hud":"Unlocked"}'"#)
+    defer { cleanup() }
+    let came = OSAllocatedUnfairLock(initialState: [ExtensionRunner.ActionAnswer]())
+    let last = try ExtensionRunner.act(command, action: "lock", path: "/usr/bin:/bin") { answer in
+      came.withLock { $0.append(answer) }
+    }.get()
+    #expect(came.withLock { $0.map(\.hud) } == ["Locked", "Unlocked"])
+    #expect(came.withLock { $0.map(\.asksForList) } == [false, true])
+    // The last is the result, as written: its list isn't asked for here.
+    #expect(last.hud == "Unlocked" && last.list == nil)
+    // One that wrote nothing answered nothing, once.
+    let (silent, cleanupSilent) = try self.command("exit 0")
+    defer { cleanupSilent() }
+    let none = OSAllocatedUnfairLock(initialState: 0)
+    let nothing = try ExtensionRunner.act(silent, action: "x", path: "/usr/bin:/bin") { _ in
+      none.withLock { $0 += 1 }
+    }.get()
+    #expect(nothing.asksForList && none.withLock { $0 } == 1)
   }
 
   @Test func aRunCommandNamesAPictureInsideItsFolder() throws {

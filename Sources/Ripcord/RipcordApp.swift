@@ -193,6 +193,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     caffeinator.decaffeinate()
     notes.flushForQuit()
     control?.stop()
+    // A command still running for its list, as Clean Keyboard's lock, doesn't outlive Ripcord.
+    launcher.stopExtension()
   }
 
   /// Opening Ripcord.app again shows the panel, a way in when the hotkey or menu bar icon fails.

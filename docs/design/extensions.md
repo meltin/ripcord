@@ -87,13 +87,21 @@ my-extension/
 
 ### Running a command
 
-Ripcord starts the executable with one JSON request on stdin and reads one JSON response from
-stdout. The working folder is the extension's folder; stderr goes to the log.
+Ripcord starts the executable with one JSON request on stdin and reads its JSON response from
+stdout: one, or for a list more than one, in lines (below). The working folder is the extension's
+folder; stderr goes to the log.
 
 ```json
-{ "apiVersion": 1, "command": "search", "query": "",
+{ "apiVersion": 1, "command": "search", "query": "", "lines": true,
   "arguments": {}, "preferences": { "file": "/Users/you/.config/ripcord/bookmarks.md" } }
 ```
+
+`"lines": true` is in a request only when its answers are read in lines as they come and leaving
+the screen stops the command: a `list` command asked for the list the panel shows, and a row's
+`run` action. It's left out, never `false`, of every other request (a `run` or `form` command, a
+form's submit and the list asked for after it), and an older Ripcord sends none and waits for the
+exit. So a command that answers more than once, or starts what has to be stopped as Clean
+Keyboard's lock does, does it only with `lines`, and answers once without.
 
 A `list` response:
 
@@ -117,6 +125,24 @@ A `list` response:
 An action's `shortcut` is its own keys, written `⌘⇧C` or `cmd+shift+c`, with ⌘ or ⌃ among them.
 The first action is Return's and the second ⌘Return's unless it gives its own. While something is
 typed, a section's rows are ordered by how well they match, as the built-in lists order theirs.
+
+**An answer may come in lines.** A `list` command asked for its list, and a row's `run` action,
+may write more than one answer while it runs, each a whole JSON object ending its line, as Clean
+Keyboard writes its list again each second of its countdown and the list of durations when it's
+done. Each is acted on as it comes, as that kind of answer always was, in the place of the one
+before; an action whose last answer has no `sections` has the list asked for again once it's
+over, not before. At each newline, what has been written since the last answer is one when it reads as an
+object, so an answer printed over several lines is still one, and so is a last one with no
+newline after it: a command that answers once and exits needs nothing changed. The timeout counts
+only to the first answer. From then on the command is on screen and runs until it exits, or
+until its list is left, which stops it with SIGTERM and drops what it still writes: Esc, another
+command, the panel closing any way (the next open starts from the root search), another `run`
+action in that list, a `live` command asked again, Ripcord quitting. So what the command holds,
+as Clean Keyboard's lock, never outlives its screen. The signal goes to the command itself: one
+that starts a child ends it on SIGTERM, or `exec`s it. When it exits with 0 its last answer
+stands; with another status the failure is said and its list is left as Esc leaves it, since
+what it showed last, as a countdown, isn't true any more and asking again could start it over. An older Ripcord waits
+for the exit, within the timeout, and can't read more than one answer.
 
 A `run` command answers nothing, a line to show over the screen once the panel has closed, text
 to paste into the app you were in (as the Dummy Text extension's Generate Dummy Text pastes), or both:
@@ -193,6 +219,11 @@ seconds it has otherwise ending it under the picture.
   action's title its answer. `style: destructive` draws the row red, as Raycast does.
 - A list's own words stand beside `sections`: `placeholder` for the search field, `empty` for a
   list with no rows and `noMatch` for one where nothing matches (`{query}` is what's typed).
+  `emptyTitle` is the heading over `empty`, in the place of "No Results", as Clean Keyboard's
+  countdown is over how to unlock; an older Ripcord keeps its own heading. A list answered with
+  no rows at all says `emptyTitle` and `empty` whatever is typed, as nothing typed is what hides
+  them; `noMatch` is for rows none of which match, and for a `live` command's answer to what's
+  typed.
   `match: contains` keeps the rows that hold what's typed, in the list's order, as a built-in list
   read in a file's order did; without it rows match fuzzily, the best first.
 - **`detail`** is Markdown, with a `metadata` list as the Information pane and an optional color
@@ -332,7 +363,7 @@ manifest.
 - Each run has a timeout (default 2 s, 10 s for `form` submits). A command may ask for up to 10 s
   with `"timeout"`, as Arc's window commands do to start Arc; a `run` command, which shows nothing
   that waits on it, for up to 600 s, as a clone takes. A slow extension shows a spinner,
-  never a frozen panel.
+  never a frozen panel. A list that answers in lines has it only to its first answer.
 - Spawning costs about 3 ms for sh, 6 ms for Deno, 15 ms for Python or Bun and 37 ms for Node on an
   M-series Mac, which is why per-keystroke runs are opt-in.
 - Through Ripcord's runner (#292), the Bookmarks extension (sh and awk) answers 10 bookmarks in
@@ -360,9 +391,9 @@ executable, its loupe, and a `run` command could show a picture, its wheel.
 Neither lets an extension draw its own views either: Raycast's are React trees of its own components,
 dupin's are rows, details and forms it draws, and both keep the look and the speed that way. This
 contract is about as free as dupin's. Next to Raycast it lacks a Grid and an open view that the
-extension updates as it works (Raycast's React state); a command here answers once per run, and
-Ripcord shows a spinner while it runs. Both can come later as a new `apiVersion`, which leaves
-existing extensions working.
+extension updates as it works (Raycast's React state); the nearest here is a list answered again
+in lines while its command runs. Both can come later as a new `apiVersion`, which leaves existing
+extensions working.
 
 ## Decided
 

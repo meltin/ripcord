@@ -192,11 +192,21 @@ enum LauncherMode: CaseIterable {
   }
 }
 
+/// An extension's list's own words: the search field's, the heading and the line for no rows,
+/// and the line for none that match. `isEmpty`, its command answered no rows at all: nothing
+/// typed is what hides them, so it says the former whatever is.
+typealias ExtensionTexts = (
+  placeholder: String?, emptyTitle: String?, empty: String?, noMatch: String?, isEmpty: Bool
+)
+
 @MainActor
 @Observable
 final class LauncherModel {
   var mode = LauncherMode.root {
     didSet {
+      // An extension's list left any way while its command still runs: the command is stopped,
+      // so what it holds, as Clean Keyboard's lock, never outlives its screen.
+      if oldValue == .extensionList, mode != .extensionList { extensionRunning = nil }
       // The picture's screen left any way, before its command answered: the command is stopped.
       guard oldValue == .extensionImage, mode != .extensionImage else { return }
       extensionImage?.cancel.cancel()
@@ -220,7 +230,12 @@ final class LauncherModel {
   /// The open extension's title, for the search field's "Search …".
   var extensionTitle: String?
   /// Its list's own words: the search field's, and for no rows and none that match.
-  var extensionTexts: (placeholder: String?, empty: String?, noMatch: String?) = (nil, nil, nil)
+  var extensionTexts: ExtensionTexts = (nil, nil, nil, nil, false)
+  /// What stops the command that answered into the open extension's list and still runs, as
+  /// Clean Keyboard's does while it counts down. Replaced or cleared, that command is stopped.
+  var extensionRunning: ExtensionRunner.Cancel? {
+    didSet { if oldValue !== extensionRunning { oldValue?.cancel() } }
+  }
   /// The extension's command whose list or form is open, for the footer to name with its icon.
   var extensionCommand: (title: String, icon: URL?)?
   /// A `run` command's picture while it's shown, and what stops the command it waits on.
@@ -466,12 +481,14 @@ final class LauncherController: NSObject, NSWindowDelegate {
   private var openExtension: (command: ExtensionCommand, list: ExtensionList, query: String)? {
     didSet {
       let list = openExtension?.list
-      // As an action left it too: a row it removed doesn't flash back on the next open. A live
-      // command's only as it answered nothing typed, which is what the next open shows.
-      if let open = openExtension, open.command.shows(answerFor: open.query, typed: "") {
-        lastLists[open.command.settingsKey] = open.list
-      }
-      model.extensionTexts = (list?.placeholder, list?.empty, list?.noMatch)
+      keepList()
+      // A live command's rows answer what's typed, so none of them is still no match for it.
+      let isEmpty =
+        openExtension?.command.command.live != true
+        && list?.sections.allSatisfy(\.items.isEmpty) == true
+      model.extensionTexts = (
+        list?.placeholder, list?.emptyTitle, list?.empty, list?.noMatch, isEmpty
+      )
     }
   }
   /// What the open form held as its command answered it, to tell a draft from what it was
@@ -852,8 +869,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// `keepingMode` leaves a command's list or form as it is, to come back to (`leftOpen`).
   private func hide(keepingMode: Bool = false) {
     // A pick isn't come back to: hidden any way, it's cancelled. Nor is an extension's picture,
-    // whose command is stopped.
-    let keepingMode = keepingMode && model.mode != .pick && model.mode != .extensionImage
+    // whose command is stopped, nor a list whose command still runs, stopped too: the next open
+    // starts from the root.
+    let keepingMode =
+      keepingMode && model.mode != .pick && model.mode != .extensionImage
+      && model.extensionRunning == nil
+    model.extensionRunning = nil
     finishPick(nil)
     finishQuestion(false)
     model.backdrop?.stop()
@@ -938,31 +959,106 @@ final class LauncherController: NSObject, NSWindowDelegate {
     if model.mode == .extensionList, let open = openExtension, open.command.command.live == true,
       open.query != query
     {
-      askLiveList(open.command)
+      askList(open.command)
     }
   }
 
-  /// Asks a live command for its list for what's typed, off the main thread, and shows it when
-  /// it comes. Each change of what's typed asks by itself, with no wait before it, so an answer
-  /// may come late or out of turn: one for what's no longer typed is dropped. A failure says
-  /// nothing and leaves the rows, as a line per keystroke would bury the screen.
-  private func askLiveList(_ command: ExtensionCommand) {
-    let query = model.query
+  /// Asks the open list's command for its list again, off the main thread, and shows it when it
+  /// comes: a live command's for what's typed, each change of that asking by itself, with no
+  /// wait before it, so an answer may come late or out of turn: one for what's no longer typed
+  /// is dropped. A failure says nothing and leaves the rows, as a line per keystroke would bury
+  /// the screen. `afterAction`, a row's action left the asking: the same row stays selected, and
+  /// a failure is said when `saysFailure`.
+  private func askList(
+    _ command: ExtensionCommand, afterAction: Bool = false, saysFailure: Bool = false
+  ) {
+    // Only for a list on screen: asked with none, its command could start what only leaving
+    // its screen stops.
+    guard panel.isVisible, model.mode == .extensionList else { return }
+    let query = command.query(for: model.query)
     let preferences = extensionPreferences[command.manifest.name] ?? [:]
+    // One still running for this list is stopped first.
+    model.extensionRunning = nil
+    let cancel = ExtensionRunner.Cancel()
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
       let result = ExtensionRunner.list(
-        command, query: query, preferences: preferences, path: ScriptRunner.loginPath)
+        command, query: query, preferences: preferences, path: ScriptRunner.loginPath,
+        cancel: cancel
+      ) { [weak self] list in
+        DispatchQueue.main.async { [weak self] in
+          // Stopped meanwhile: what it still wrote is dropped.
+          guard let self, !cancel.isCancelled else { return }
+          // Left meanwhile, or another command's list in its place: not this answer's to show,
+          // and with no deadline any more its command isn't left running.
+          guard model.mode == .extensionList, openExtension?.command == command,
+            command.shows(answerFor: query, typed: model.query)
+          else { return cancel.cancel() }
+          keepRunning(cancel)
+          openExtension = (command, list, query)
+          // The row stays where it is, the first unless moved: what answers best is at the top.
+          if afterAction { refreshRows(selecting: model.selected?.id) } else { refreshRows() }
+        }
+      }
       DispatchQueue.main.async { [weak self] in
-        // Left meanwhile, or another command's list in its place: not this answer's to show.
-        guard let self, model.mode == .extensionList, openExtension?.command == command,
-          command.shows(answerFor: query, typed: model.query), case .success(let list) = result
-        else { return }
-        openExtension = (command, list, query)
-        // The row stays where it is, the first unless moved: what answers best is at the top.
-        refreshRows()
+        guard let self, !extensionEnded(cancel, command, result) else { return }
+        if saysFailure, case .failure(let failure) = result, failure != .cancelled {
+          HUD.show("\(command.manifest.title): \(failure.message)", .failed)
+        }
       }
     }
   }
+
+  /// `cancel`'s command has answered, which ends its deadline, and may run on. While its list is
+  /// on screen it's the one that leaving stops, in the place of any before it; with no screen
+  /// it's stopped now.
+  private func keepRunning(_ cancel: ExtensionRunner.Cancel) {
+    let isShown = panel.isVisible && model.mode == .extensionList
+    model.extensionRunning = isShown ? cancel : nil
+    if !isShown { cancel.cancel() }
+  }
+
+  /// Keeps the open list as its command's last, for the next open to start from. As an action
+  /// left it too: a row it removed doesn't flash back then. A live command's only as it answered
+  /// nothing typed, which is what the next open shows. Not while its command still runs: an
+  /// answer on the way to its last, as a countdown, isn't what to start from.
+  private func keepList() {
+    guard model.extensionRunning == nil, let open = openExtension,
+      open.command.shows(answerFor: open.query, typed: "")
+    else { return }
+    lastLists[open.command.settingsKey] = open.list
+  }
+
+  /// `cancel`'s command is over, so nothing of it is left to stop. Ended well, the list it left
+  /// is kept as its last; stopped midway or failed, what it showed last may not be one. Failed
+  /// with its answers on screen, the last of them, as a countdown, isn't true any more, and
+  /// asking again could start it over: the list is left as Esc leaves it and why is said, which
+  /// is what true says.
+  private func extensionEnded<Answer>(
+    _ cancel: ExtensionRunner.Cancel, _ command: ExtensionCommand,
+    _ result: Result<Answer, ExtensionRunner.Failure>
+  ) -> Bool {
+    let wasRunning = model.extensionRunning === cancel
+    if wasRunning { model.extensionRunning = nil }
+    guard case .failure(let failure) = result else {
+      if openExtension?.command == command { keepList() }
+      return false
+    }
+    guard wasRunning, failure != .cancelled else { return false }
+    if closesOnCancel { hide() } else { goBack() }
+    HUD.show("\(command.manifest.title): \(failure.message)", .failed)
+    return true
+  }
+
+  /// Whether `command`'s list as it answers nothing typed is the one open: fresh rows take the
+  /// old ones' place. Not a live command's once something is typed, which it's asked for by
+  /// itself.
+  private func isOpen(_ command: ExtensionCommand) -> Bool {
+    model.mode == .extensionList && openExtension?.command == command
+      && command.shows(answerFor: "", typed: model.query)
+  }
+
+  /// Quitting: a command still running for its list goes with the app.
+  func stopExtension() { model.extensionRunning = nil }
 
   private func sections(for query: String) -> [SearchSection] {
     if model.mode == .clipboard {
@@ -1462,11 +1558,16 @@ final class LauncherController: NSObject, NSWindowDelegate {
     return image
   }
 
-  private var isRunningExtensionAction = false
+  /// The row's action that has still to answer, and whether a form's submit has.
+  private var waitingAction: ExtensionRunner.Cancel?
+  private var isSubmittingExtensionForm = false
+  private var isRunningExtensionAction: Bool { waitingAction != nil || isSubmittingExtensionForm }
 
   /// A row's `run` action in an extension's open list: asked first when it has a question, then
   /// its command runs again with it, off the main thread. The panel stays, and shows the list
   /// that comes back, on the same row when it's still there; a failure leaves the list as it was.
+  /// Each answer is shown as it comes, when the command writes more than one and runs on; one
+  /// with nothing for the list's place has the list asked for again once the command is over.
   private func runExtension(action: ExtensionList.Action, of key: String, confirmed: Bool) {
     model.menu = nil
     guard model.mode == .extensionList, let command = openExtension?.command,
@@ -1482,22 +1583,29 @@ final class LauncherController: NSObject, NSWindowDelegate {
       return
     }
     model.confirmation = nil
-    isRunningExtensionAction = true
+    // One still running for this list, as the list's own command may be, is stopped first.
+    model.extensionRunning = nil
+    let cancel = ExtensionRunner.Cancel()
+    waitingAction = cancel
     let preferences = extensionPreferences[command.manifest.name] ?? [:]
     let query = command.query(for: model.query)
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
       let result = ExtensionRunner.act(
-        command, action: name, data: action.data, query: query, preferences: preferences,
-        path: ScriptRunner.loginPath)
-      DispatchQueue.main.async { [weak self] in
-        self?.isRunningExtensionAction = false
-        switch result {
-        case .success(let answer):
+        command, action: name, data: action.data, preferences: preferences,
+        path: ScriptRunner.loginPath, cancel: cancel
+      ) { [weak self] answer in
+        DispatchQueue.main.async { [weak self] in
+          // Stopped meanwhile: what it still wrote is dropped.
+          guard let self, !cancel.isCancelled else { return }
+          // It has answered: the next action needn't wait for it to end, and stops it.
+          if waitingAction === cancel { waitingAction = nil }
           if let line = answer.hud {
             HUD.show(line, ExtensionList.Icon.hex(answer.color).map(HUD.Mark.swatch) ?? .on)
           }
-          // Another command's list opened meanwhile isn't this one's to replace.
-          guard let self, openExtension?.command == command else { return }
+          // Another command's list opened meanwhile isn't this one's to replace, and with no
+          // deadline any more its command isn't left running.
+          guard openExtension?.command == command else { return cancel.cancel() }
+          keepRunning(cancel)
           if let form = answer.form {
             guard model.mode == .extensionList else { return }
             let list = (model.query, model.selected?.id)
@@ -1523,18 +1631,35 @@ final class LauncherController: NSObject, NSWindowDelegate {
             model.menu = OpenMenu(title: menu.title ?? action.title, items: items, isRoot: false)
             return
           }
-          // Without one, the list couldn't be read again: what's shown stays. A live command's
-          // for what was typed then is asked for again when more was typed since.
+          // Without one, what's shown stays until the command is over. A live command's for
+          // what was typed then is asked for again when more was typed since.
           if let list = answer.list {
             if command.shows(answerFor: query, typed: model.query) {
               openExtension = (command, list, query)
             } else if model.mode == .extensionList {
-              askLiveList(command)
+              askList(command)
             }
           }
           // Text it answers closes the panel, as a row's own copy does.
           if model.mode == .extensionList, let text = answer.copy { perform(.copy(text)) }
           if model.mode == .extensionList { refreshRows(selecting: model.selected?.id) }
+        }
+      }
+      DispatchQueue.main.async { [weak self] in
+        guard let self else { return }
+        if waitingAction === cancel { waitingAction = nil }
+        guard !extensionEnded(cancel, command, result) else { return }
+        switch result {
+        // It left nothing for the list's place: the command is asked for its list again.
+        case .success(let answer) where answer.asksForList:
+          if panel.isVisible, model.mode == .extensionList, openExtension?.command == command {
+            askList(command, afterAction: true, saysFailure: answer.hud == nil)
+          } else {
+            // Left meanwhile: the list as kept may hold what the action removed.
+            lastLists[key] = nil
+          }
+        // Stopped by leaving or by the next run, which says nothing.
+        case .success, .failure(.cancelled): break
         case .failure(let failure):
           HUD.show("\(command.manifest.title): \(failure.message)", .failed)
         }
@@ -1602,7 +1727,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
     // One at a time: a second ⌘Return before the answer would submit it twice.
     guard !isRunningExtensionAction else { return NSSound.beep() }
-    isRunningExtensionAction = true
+    isSubmittingExtensionForm = true
     let values = model.extensionFormValues
     let preferences = extensionPreferences[command.manifest.name] ?? [:]
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -1619,7 +1744,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
           nil
         }
       DispatchQueue.main.async { [weak self] in
-        self?.isRunningExtensionAction = false
+        self?.isSubmittingExtensionForm = false
         let title = command.manifest.title
         let answer: ExtensionRunner.SubmitAnswer
         switch result {
@@ -2413,6 +2538,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
       else { return NSSound.beep() }
       if command.command.mode == "run" { return runExtension(command) }
       if command.command.mode == "form" { return openExtensionForm(command) }
+      // Over an extension's open list, its own hotkey's too, the panel closes, as open(_:) has
+      // it: nothing is asked for a list that won't show, which could start what only leaving
+      // its screen stops.
+      if panel.isVisible, model.mode == .extensionList { return hide() }
       // As it was when asked: a panel closed or moved on meanwhile mustn't come back for it,
       // while one run by a hotkey, the panel closed throughout, opens.
       let (wasVisible, mode) = (panel.isVisible, model.mode)
@@ -2425,35 +2554,48 @@ final class LauncherController: NSObject, NSWindowDelegate {
       }
       // The list as it last answered shows at once, while a fresh one is asked for.
       let known = lastLists[key]
+      // Another list's command still running is stopped first, as this one's own is.
+      model.extensionRunning = nil
       if let known { show(known) }
+      let cancel = ExtensionRunner.Cancel()
       return DispatchQueue.global(qos: .userInitiated).async {
         let result = ExtensionRunner.list(
-          command, query: "", preferences: preferences, path: ScriptRunner.loginPath)
+          command, query: "", preferences: preferences, path: ScriptRunner.loginPath,
+          cancel: cancel
+        ) { list in
+          DispatchQueue.main.async { [self] in
+            // Stopped meanwhile: what it still wrote is dropped.
+            guard !cancel.isCancelled else { return }
+            if known != nil || model.extensionRunning === cancel {
+              // Left meanwhile: with no deadline any more, its command isn't left running.
+              guard isOpen(command) else { return cancel.cancel() }
+              keepRunning(cancel)
+              // Still on it, the same row selected.
+              if list != openExtension?.list {
+                openExtension = (command, list, "")
+                refreshRows(selecting: model.selected?.id)
+              }
+            } else {
+              guard panel.isVisible == wasVisible, model.mode == mode else {
+                return cancel.cancel()
+              }
+              // Before its list shows, which may be the first of several, not one to keep.
+              model.extensionRunning = cancel
+              show(list)
+              keepRunning(cancel)
+            }
+          }
+        }
         DispatchQueue.main.async { [weak self] in
           guard let self else { return }
+          let left = extensionEnded(cancel, command, result)
+          // Its last answer is its list, shown or not.
           if case .success(let list) = result { lastLists[key] = list }
-          guard known == nil else {
-            // Still on it: the fresh rows take the old ones' place, the same row selected. Not
-            // a live command's once something is typed, which it's asked for by itself.
-            guard model.mode == .extensionList, openExtension?.command == command,
-              command.shows(answerFor: "", typed: model.query)
-            else { return }
-            switch result {
-            case .success(let list) where list != known:
-              openExtension = (command, list, "")
-              refreshRows(selecting: model.selected?.id)
-            case .success: break
-            case .failure(let failure):
-              HUD.show("\(command.manifest.title): \(failure.message)", .failed)
-            }
-            return
-          }
-          guard panel.isVisible == wasVisible, model.mode == mode else { return }
-          switch result {
-          case .success(let list): show(list)
-          case .failure(let failure):
-            HUD.show("\(command.manifest.title): \(failure.message)", .failed)
-          }
+          // One that never answered says how it failed where it was asked.
+          guard !left, case .failure(let failure) = result, failure != .cancelled,
+            known != nil ? isOpen(command) : panel.isVisible == wasVisible && model.mode == mode
+          else { return }
+          HUD.show("\(command.manifest.title): \(failure.message)", .failed)
         }
       }
     }

@@ -309,8 +309,15 @@ private struct EmptyState: View {
   let mode: LauncherMode
   var storeStatus = StoreStatus.ready
   /// The open extension's own words for a list with no rows, and one where nothing matches.
-  var extensionTexts: (placeholder: String?, empty: String?, noMatch: String?) = (nil, nil, nil)
+  var extensionTexts: ExtensionTexts = (nil, nil, nil, nil, false)
   var storeFilter: Store.Filter?
+
+  /// An extension's list with no rows to match, rather than none that match: its command
+  /// answered none, whatever is typed, or nothing is typed.
+  private var isEmptyExtensionList: Bool {
+    mode == .extensionList
+      && (extensionTexts.isEmpty || query.trimmingCharacters(in: .whitespaces).isEmpty)
+  }
 
   private var message: String {
     switch mode {
@@ -354,7 +361,7 @@ private struct EmptyState: View {
       "No emoji or symbol matches “\(query)”."
     case .pick:
       "No line matches “\(query)”."
-    case .extensionList where query.trimmingCharacters(in: .whitespaces).isEmpty:
+    case .extensionList where isEmptyExtensionList:
       extensionTexts.empty ?? "Nothing to show."
     case .extensionList:
       extensionTexts.noMatch?.replacing("{query}", with: query) ?? "Nothing matches “\(query)”."
@@ -379,10 +386,12 @@ private struct EmptyState: View {
       } else {
         Glyph("magnifyingglass", pointSize: 34)
           .foregroundStyle(.tertiary)
-        // Search in Files lists nothing until a word is typed: that's no failed search.
+        // Search in Files lists nothing until a word is typed: that's no failed search. Nor is
+        // an extension's list with no rows, when it has its own heading for that.
         Text(
           mode == .filesContent && query.trimmingCharacters(in: .whitespaces).isEmpty
-            ? "Search in Files" : "No Results"
+            ? "Search in Files"
+            : (isEmptyExtensionList ? extensionTexts.emptyTitle : nil) ?? "No Results"
         )
         .font(.system(size: Metrics.emptyTitleFontSize, weight: .semibold))
       }
