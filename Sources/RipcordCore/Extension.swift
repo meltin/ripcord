@@ -1,8 +1,8 @@
 import Foundation
 
 /// An installed extension's `ripcord.json`, as docs/design/extensions.md describes it. Only what
-/// `list`, `run`, `form` and `calendar` commands need is read so far; other modes are left out of
-/// the root search.
+/// `list`, `run`, `form`, `calendar` and `background` commands need is read so far; other modes
+/// are left out of the root search.
 public struct ExtensionManifest: Decodable, Equatable, Sendable {
   public let apiVersion: Int
   public let name: String
@@ -55,6 +55,12 @@ public struct ExtensionManifest: Decodable, Equatable, Sendable {
     /// A `run` command's picture, a file in the extension's folder: the panel stays and shows it
     /// while the command runs, as Color Picker's Color Wheel shows its wheel under the loupe.
     @LenientKey public var image: String? = nil
+    /// A `background` command's executable that puts right what its process set, written as
+    /// `run` is: run once the process has ended, however it did.
+    @LenientKey public var cleanup: String? = nil
+    /// A `background` command that starts as Ripcord does while the checkbox preference of this
+    /// name is on, as Coffee's Start Caffeination When Ripcord Starts.
+    @LenientKey public var launch: String? = nil
   }
 
   /// Whether `path` stays inside the extension's folder: relative, with no `.`, `..` or empty
@@ -114,6 +120,9 @@ public struct ExtensionCommand: Equatable, Sendable {
   /// The app it's for, when that's installed, to draw the app's own icon; else the extension's
   /// icon file, when it names one that's there.
   public let icon: URL?
+  /// Its extension's data folder, each run's `RIPCORD_DATA`; nil for one not scanned with a
+  /// place for them, which gets none.
+  public var data: URL? = nil
 
   init(folder: URL, manifest: ExtensionManifest, command: ExtensionManifest.Command) {
     // Found once, here: finding the app asks the system, and the root search reads it per key.
@@ -203,8 +212,15 @@ public struct ExtensionCommand: Equatable, Sendable {
   }
 
   /// The executable and its arguments; nil when `run` is empty or leaves the folder.
-  public var executable: (url: URL, arguments: [String])? {
-    let parts = command.run.split(separator: " ").map(String.init)
+  public var executable: (url: URL, arguments: [String])? { executable(command.run) }
+
+  /// A `background` command's `cleanup`, read as `run` is; nil without one.
+  public var cleanup: (url: URL, arguments: [String])? {
+    command.mode == "background" ? command.cleanup.flatMap(executable) : nil
+  }
+
+  private func executable(_ run: String) -> (url: URL, arguments: [String])? {
+    let parts = run.split(separator: " ").map(String.init)
     guard let first = parts.first else { return nil }
     let url = folder.appending(path: first).standardizedFileURL
     guard url.path.hasPrefix(folder.standardizedFileURL.path + "/") else { return nil }
@@ -250,12 +266,16 @@ public struct ExtensionCommand: Equatable, Sendable {
   /// What the executable reads on stdin: preferences as set in Settings (`set`), else at their
   /// defaults, `~` expanded, a checkbox without either `false`; a row's `run` action adds its
   /// `action` name and `data`, as a form's submit does. `lines` says this run's answers are read
-  /// as they come, with something to stop it: only then is it in the request.
+  /// as they come, with something to stop it: only then is it in the request. `resume` is in a
+  /// `background` command's when Ripcord starts again what was on as it last went.
   public func request(
     query: String, arguments: [String: String] = [:], preferences set: [String: String] = [:],
     action: String? = nil, data: JSONValue? = nil, lines: Bool = false,
-    dates: ExtensionDates? = nil, home: String = NSHomeDirectory()
+    dates: ExtensionDates? = nil, resume: ExtensionResume? = nil,
+    running: [String: ExtensionRunning]? = nil, home: String = NSHomeDirectory()
   ) -> Data {
+    // Its extension's background commands that are on, in every request; left out with none.
+    let running = running ?? Self.running(manifest.name)
     let preferences = Dictionary(
       (manifest.preferences ?? []).compactMap { preference in
         let unset = preference.type == "checkbox" ? "false" : nil
@@ -268,17 +288,19 @@ public struct ExtensionCommand: Equatable, Sendable {
       }, uniquingKeysWith: { first, _ in first })
     let request = ExtensionRequest(
       apiVersion: Self.apiVersion, command: command.name, query: query, arguments: arguments,
-      preferences: preferences, lines: lines ? true : nil, dates: dates, action: action, data: data)
+      preferences: preferences, lines: lines ? true : nil, dates: dates, resume: resume,
+      running: running.isEmpty ? nil : running, action: action, data: data)
     let encoder = JSONEncoder()
     // Slashes as they are, so a script can take a path out with sed.
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     return (try? encoder.encode(request)) ?? Data()
   }
 
-  /// The `list`, `run`, `form` and `calendar` commands of the extensions in `root`'s folders, by
-  /// folder name; a folder without a readable manifest, or one for another API version, is left
-  /// out.
-  public static func scan(_ root: URL) -> [ExtensionCommand] {
+  /// The `list`, `run`, `form`, `calendar` and `background` commands of the extensions in `root`'s
+  /// folders, by folder name; a folder without a readable manifest, or one for another API
+  /// version, is left out. `data` is where their data folders go, each under its extension's
+  /// name; without it they have none.
+  public static func scan(_ root: URL, data dataRoot: URL? = nil) -> [ExtensionCommand] {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
     return names.sorted().filter { !$0.hasPrefix(".") }.flatMap { name -> [ExtensionCommand] in
       let folder = root.appending(path: name, directoryHint: .isDirectory)
@@ -288,9 +310,14 @@ public struct ExtensionCommand: Equatable, Sendable {
       else { return [] }
       // Once for the extension, whose commands share it.
       let icon = icon(of: manifest, in: folder, appURL: appURL)
-      let known = ["list", "run", "form", "calendar"]
+      let known = ["list", "run", "form", "calendar", "background"]
+      // Only a name that is one folder's, as the Store installs: a linked one's could leave it.
+      let isOne = ExtensionManifest.isInside(manifest.name) && !manifest.name.contains("/")
+      let own = isOne ? dataRoot : nil
       return manifest.commands.filter { known.contains($0.mode) }.map {
-        ExtensionCommand(folder: folder, manifest: manifest, command: $0, icon: icon)
+        var command = ExtensionCommand(folder: folder, manifest: manifest, command: $0, icon: icon)
+        command.data = own?.appending(path: manifest.name, directoryHint: .isDirectory)
+        return command
       }
     }
   }
@@ -318,6 +345,12 @@ public struct ExtensionCommand: Equatable, Sendable {
   /// Where extensions are installed.
   public static func root(home: String = NSHomeDirectory()) -> URL {
     URL(fileURLWithPath: home + "/.config/ripcord/extensions", isDirectory: true)
+  }
+
+  /// Where extensions keep what must outlive an update, a folder each: beside `root`, whose
+  /// folders the Store replaces.
+  public static func dataRoot(home: String = NSHomeDirectory()) -> URL {
+    URL(fileURLWithPath: home + "/.config/ripcord/data", isDirectory: true)
   }
 }
 
@@ -360,6 +393,10 @@ struct ExtensionRequest: Encodable {
   var lines: Bool? = nil
   /// The days picked on a `calendar` command's calendar; left out of every other request.
   var dates: ExtensionDates? = nil
+  /// In a `background` command's request when it's started again at launch; left out otherwise.
+  var resume: ExtensionResume? = nil
+  /// The extension's background commands that are on, by name; left out with none.
+  var running: [String: ExtensionRunning]? = nil
   /// Left out of a plain request, as nil is.
   var action: String? = nil
   var data: JSONValue? = nil
@@ -495,8 +532,8 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
 
   public struct Action: Decodable, Equatable, Sendable {
     public let title: String
-    /// `open`, `reveal`, `copy`, `paste`, `run` or `menu` so far; an action of another type is
-    /// left out.
+    /// `open`, `reveal`, `copy`, `paste`, `run`, `menu` or `background` so far; an action of
+    /// another type is left out.
     public let type: String
     /// Its icon in the menu, by a name in Ripcord's icon table (`pencil`, `link`, `folder`); its
     /// type's own without one, or with a name the table doesn't have.
@@ -513,6 +550,10 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
     /// without a name is left out.
     public var action: String? = nil
     public var data: JSONValue? = nil
+    /// The `background` command of the same extension a `background` action starts, by name, and
+    /// the arguments it starts with.
+    @LenientKey public var command: String? = nil
+    @LenientKey public var arguments: [String: String]? = nil
     /// `destructive` draws it red in the menu, and its question's answer.
     public var style: String? = nil
     /// Asked before a `run`, in the panel's own card.
@@ -784,6 +825,13 @@ extension Search {
       return (
         action.title, action.style == "destructive" ? "trash" : "bolt",
         .extensionRun(command.settingsKey, action)
+      )
+    case "background":
+      guard let name = action.command, !name.isEmpty else { return nil }
+      return (
+        action.title, "bolt",
+        .startBackground(
+          "extension:\(command.manifest.name)/\(name)", arguments: action.arguments ?? [:])
       )
     default:
       return nil

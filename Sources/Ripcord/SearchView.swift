@@ -509,8 +509,12 @@ struct ResultIcon: View {
       // The row's own glyph, by its name in the icon table, as Clean Keyboard's durations tell
       // seconds from minutes; a name the table doesn't have leaves the extension's icon.
       tile(result.symbol ?? "", .gray)
+    case .stopBackground where Tabler.symbol(result.symbol ?? "") != nil:
+      // What a background command's status names, as Coffee's row shows its cup.
+      tile(Tabler.symbol(result.symbol ?? "") ?? "", .gray)
     case _ where result.kind == .extensionItem || result.kind == .storeExtension, .openExtension,
-      .extensionAlternate, .extensionRun, .store, .discardFormDraft:
+      .extensionAlternate, .extensionRun, .startBackground, .stopBackground, .store,
+      .discardFormDraft:
       // The extension's own icon, as Raycast draws an extension's on its commands and rows.
       if let url = result.thumbnail, let icon = ExtensionIconImage(url: url, size: 24) {
         icon

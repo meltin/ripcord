@@ -144,6 +144,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self?.applyConfig()
       }
     }
+    launcher.backgrounds.onChange = { [weak self] in
+      self?.showTimersInMenuBar()
+      self?.launcher.redrawBackgrounds()
+    }
+    settings.model.onStopExtension = { [weak self] in
+      self?.launcher.backgrounds.stop(extension: $0)
+    }
     // Before anything reads an extension's icon.
     ExtensionCommand.appURL = { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
     applyConfig()
@@ -173,6 +180,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lidAwake.stop()
     // Quit ends Coffee for good; only a crash or a force quit leaves it to come back.
     caffeinator.decaffeinate()
+    // What an extension's background command set doesn't outlive Ripcord either; it's started
+    // again at the next launch.
+    launcher.backgrounds.quit()
     notes.flushForQuit()
     control?.stop()
     // A command still running for its list, as Clean Keyboard's lock, doesn't outlive Ripcord.
@@ -430,6 +440,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       if !hasAppliedConfig, !caffeinator.resume(), config.coffee.startOnLaunch {
         caffeinator.caffeinate(for: nil)
       }
+      if !hasAppliedConfig { launcher.resumeBackgrounds() }
       hasAppliedConfig = true
       applyLaunchAtLogin(config.launchAtLogin)
       // Saving mid-recording must not bring back the hotkeys the recorder turned off.
@@ -601,21 +612,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     HUD.show("Caffeinate is off", .off)
   }
 
+  /// A Stop item for each background command of an extension's that runs, above the menu's own.
+  private var stopBackgroundItems: [NSMenuItem] = []
+
+  private func showStopItems(for statuses: [BackgroundStatus]) {
+    // Only as they change: the countdown calls each second, a menu maybe open.
+    guard let menu = statusItem?.menu,
+      stopBackgroundItems.map({ $0.representedObject as? String }) != statuses.map(\.key)
+    else { return }
+    stopBackgroundItems.forEach(menu.removeItem)
+    stopBackgroundItems = statuses.map { status in
+      let item = NSMenuItem(
+        title: "Stop \(status.command)", action: #selector(stopBackground), keyEquivalent: "")
+      item.target = self
+      item.representedObject = status.key
+      return item
+    }
+    for item in stopBackgroundItems.reversed() { menu.insertItem(item, at: 0) }
+  }
+
+  @objc private func stopBackground(_ item: NSMenuItem) {
+    if let key = item.representedObject as? String { launcher.backgrounds.stop(key) }
+  }
+
   /// The menu bar while a timer runs: a moon and the time left for Sleep Timer, else a cup for
-  /// Coffee, with its time when timed, as Raycast's extensions show them; Ripcord's icon
-  /// otherwise.
+  /// Coffee, with its time when timed, as Raycast's extensions show them, else what an
+  /// extension's background command says of itself; Ripcord's icon otherwise.
   private func showTimersInMenuBar() {
     guard let statusItem, let button = statusItem.button else { return }
     decaffeinateItem.isHidden = !caffeinator.isActive
     stopSleepTimerItem.isHidden = !sleepTimer.isActive
     stopLidAwakeItem.isHidden = !lidAwake.isActive
+    let background = launcher.backgrounds.statuses
+    showStopItems(for: background)
     // Lid Awake first: a Mac that won't sleep when closed is the one to know about.
     let shown: (symbol: String, label: String, remaining: TimeInterval?)? =
       lidAwake.isActive
       ? ("sun.max", "Lid Awake", lidAwake.remaining)
       : sleepTimer.isActive
         ? ("moon.zzz.fill", "Sleep timer", sleepTimer.remaining)
-        : caffeinator.isActive ? ("cup.and.saucer.fill", "Caffeinated", caffeinator.remaining) : nil
+        : caffeinator.isActive
+          ? ("cup.and.saucer.fill", "Caffeinated", caffeinator.remaining)
+          : background.first.map {
+            // Ripcord's own icon for a status that names none the table has.
+            (
+              $0.symbol.flatMap(Tabler.symbol) ?? "", $0.title,
+              $0.endsAt.map { max(0, $0.timeIntervalSinceNow) }
+            )
+          }
     guard let shown else {
       button.image = statusIcon
       button.title = ""
@@ -626,6 +670,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let image =
       (Tabler.image(shown.symbol, size: 18)?.copy() as? NSImage)
       ?? NSImage(systemSymbolName: shown.symbol, accessibilityDescription: shown.label)
+      ?? statusIcon?.copy() as? NSImage
     image?.isTemplate = true
     image?.accessibilityDescription = shown.label
     button.image = image

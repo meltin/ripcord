@@ -292,6 +292,10 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case openExtension(String)
     /// A `run` command's second way, on ⌘Return.
     case extensionAlternate(String)
+    /// Starts the `background` command with this settings key, as a row's action asks.
+    case startBackground(String, arguments: [String: String])
+    /// Stops the `background` command with this settings key, from the row pinned while it runs.
+    case stopBackground(String)
     /// The Store's: an extension's details, installing, updating or uninstalling it by name.
     case store(StoreAction)
     /// Reopens a form left unfinished, with what was typed.
@@ -669,7 +673,7 @@ public enum Search {
     items: [String: ItemSettings] = [:], favorites: [String] = [],
     drafts: SavedDrafts = SavedDrafts(), scripts: [ScriptCommand] = [],
     extensions: [ExtensionCommand] = [], lidAwake: LidAwakeStatus? = nil,
-    coffee: CoffeeStatus? = nil,
+    coffee: CoffeeStatus? = nil, background: [BackgroundStatus] = [],
     pinnedRows: PinnedRows = .aboveFavorites, runningKeys: Set<String> = [],
     ranking: Ranking = Ranking(), now: Date = .now
   ) -> [SearchSection] {
@@ -747,10 +751,11 @@ public enum Search {
     let applications = rest.filter { $0.kind == .application }.sorted {
       $0.title.localizedStandardCompare($1.title) == .orderedAscending
     }
-    // On, Lid Awake and Coffee stay pinned with the way to turn them off, in one section, Active:
-    // at the top, or under Favorites.
-    let active = [lidAwakeSection(lidAwake, now: now), coffeeSection(coffee, now: now)]
-      .compactMap { $0 }.flatMap(\.results)
+    // On, Lid Awake, Coffee and an extension's background command stay pinned with the way to
+    // turn them off, in one section, Active: at the top, or under Favorites.
+    let active =
+      [lidAwakeSection(lidAwake, now: now), coffeeSection(coffee, now: now)]
+      .compactMap { $0 }.flatMap(\.results) + backgroundRows(background, now: now)
     let pinned =
       active.isEmpty ? [] : [SearchSection?(SearchSection(title: "Active", results: active))]
     let above = pinnedRows == .aboveFavorites
