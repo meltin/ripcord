@@ -251,6 +251,9 @@ final class LauncherModel {
   /// Search Emoji & Symbols' categories, and the one picked; nil shows them all.
   var emojiGroups: [String] = []
   var emojiCategory: Int?
+  /// The Store's categories, those its index has, and what its filter picked; nil lists all.
+  var storeCategories: [String] = []
+  var storeFilter: Store.Filter?
   /// A fullOutput Script Command's title and output; nil output while it runs.
   var scriptOutput: (title: String, output: String?, failed: Bool) = ("", nil, false)
   /// A compact Script Command's last line, shown over the footer for a moment.
@@ -337,6 +340,7 @@ enum SearchCommand {
   case toggleMenu(root: Bool)
   case filterTag(String?)
   case filterClipType(ClipType?)
+  case filterStore(Store.Filter?)
   case runMenuItem(Int)
   case selectMenuItem(Int)
   case editAlias(String)
@@ -409,7 +413,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// Installed extensions' commands, their manifests read again each time the panel shows.
   private var extensions: [ExtensionCommand] = []
   /// The Store's index, read each time it opens, and the versions installed, by name.
-  private var storeEntries: [Store.Entry] = []
+  private var storeEntries: [Store.Entry] = [] {
+    didSet { model.storeCategories = Store.categories(of: storeEntries) }
+  }
   private var storeInstalled: [String: String] = [:]
   /// The extensions the Store is installing now, by name.
   private var installing: Set<String> = []
@@ -418,6 +424,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// The Store's icons, fetched with its index, as panel rows draw only files.
   private static let storeIcons = URL.cachesDirectory.appending(
     path: "io.github.meltin.ripcord/store-icons", directoryHint: .isDirectory)
+  /// The index as last fetched, beside the icons: what the Store lists as it opens.
+  private static let storeIndex = URL.cachesDirectory.appending(
+    path: "io.github.meltin.ripcord/store-index.json")
   /// Each extension's preferences as set in Settings, by extension name; unset ones run with
   /// their defaults.
   var extensionPreferences: [String: [String: String]] = [:]
@@ -762,6 +771,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       model.snippetTag = nil
       model.clipType = nil
       model.emojiCategory = nil
+      model.storeFilter = nil
       model.mode = mode
       update("")
       model.startOverRequest += 1
@@ -873,6 +883,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     model.snippetTag = nil
     model.clipType = nil
     model.emojiCategory = nil
+    model.storeFilter = nil
     model.mode = .root
     update("")
   }
@@ -922,8 +933,15 @@ final class LauncherController: NSObject, NSWindowDelegate {
         for: query, history: clipboard.history, type: model.clipType)
     }
     if model.mode == .store {
+      // A category the index has no more lists nothing; drop it.
+      if case .category(let category) = model.storeFilter,
+        !model.storeCategories.contains(category)
+      {
+        model.storeFilter = nil
+      }
       return Search.storeSections(
-        for: query, entries: storeEntries, installed: storeInstalled, icon: storeIcon)
+        for: query, entries: storeEntries, installed: storeInstalled, filter: model.storeFilter,
+        icon: storeIcon)
     }
     if model.mode == .storeDetail, let detail = model.storeDetail {
       return [
@@ -1184,6 +1202,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
       refreshRows(selecting: nil)
     case .filterTag(let tag):
       model.snippetTag = tag
+      update(model.query)
+    case .filterStore(let filter):
+      model.storeFilter = filter
       update(model.query)
     case .runMenuItem(let index):
       if let items = model.menu?.shown, items.indices.contains(index) {
@@ -2263,22 +2284,33 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// What the open filter menu's items pick, by their tag.
   private var filterChoices: [() -> Void] = []
 
-  /// The list's filter as a menu under the search bar's right end: Clipboard History's types.
-  /// False when the list has none.
+  /// The list's filter as a menu under the search bar's right end: Clipboard History's types
+  /// and the Store's categories. False when the list has none.
   private func showFilterMenu() -> Bool {
     // Not over the ⌘K card or a question, which have the keys.
-    guard model.mode == .clipboard, model.menu == nil, model.confirmation == nil else {
-      return false
+    guard model.menu == nil, model.confirmation == nil else { return false }
+    // Each choice's title, whether it's the one picked, and what picks it.
+    let items: [(String, Bool, SearchCommand)]
+    switch model.mode {
+    case .clipboard:
+      items = ([nil] + ClipType.allCases).map {
+        ($0?.title ?? "All Types", $0 == model.clipType, .filterClipType($0))
+      }
+    case .store:
+      // Installed first, set apart, as Raycast's Store has it.
+      let filters = [.installed, nil] + model.storeCategories.map { Store.Filter.category($0) }
+      items = filters.map {
+        ($0?.title ?? "All Categories", $0 == model.storeFilter, .filterStore($0))
+      }
+    default: return false
     }
-    let items: [(String, ClipType?)] =
-      [("All Types", nil)] + ClipType.allCases.map { ($0.title, $0) }
     let menu = NSMenu()
-    filterChoices = items.map { _, type in { [weak self] in self?.handle(.filterClipType(type)) } }
-    for (index, (title, type)) in items.enumerated() {
+    filterChoices = items.map { _, _, command in { [weak self] in self?.handle(command) } }
+    for (index, (title, isOn, _)) in items.enumerated() {
       let item = NSMenuItem(title: title, action: #selector(pickFilter(_:)), keyEquivalent: "")
       item.target = self
       item.tag = index
-      item.state = type == model.clipType ? .on : .off
+      item.state = isOn ? .on : .off
       menu.addItem(item)
       if index == 0 { menu.addItem(.separator()) }
     }
@@ -3123,51 +3155,79 @@ final class LauncherController: NSObject, NSWindowDelegate {
       uniquingKeysWith: { first, _ in first })
   }
 
-  /// Opens the Store's list at once, and fills it when its index and icons have come; only now
-  /// is anything fetched, so the root search never waits on the network.
+  /// Opens the Store's list at once, with the index kept from the last time, and fetches it and
+  /// the icons afresh behind it; only now is anything fetched, so the root search never waits on
+  /// the network. With nothing kept, the list loads first.
   private func openStore() {
-    storeEntries = []
+    let kept = Store.kept(at: Self.storeIndex)
+    storeEntries = kept ?? []
     storeQuery = ""
+    model.storeFilter = nil
     refreshInstalled()
-    model.storeStatus = .loading
+    model.storeStatus = kept == nil ? .loading : .ready
     open(.store)
     Task { [weak self] in
-      let status: StoreStatus
-      var entries: [Store.Entry] = []
       do {
-        entries = try await Self.fetchStoreIndex()
+        let entries = try await Self.fetchStoreIndex()
+        // Rows don't wait for icons: one without its icon yet has the plain tile.
+        self?.showStore(entries)
         await Self.fetchStoreIcons(of: entries)
-        status = .ready
-      } catch let failure as Store.Failure {
-        status = .failed(failure.message)
+        self?.showStore(entries)
       } catch {
-        status = .failed(error.localizedDescription)
+        let reason = (error as? Store.Failure)?.message ?? error.localizedDescription
+        guard let self, model.mode == .store || model.mode == .storeDetail else { return }
+        // The kept list stays, as it was listed; only with none is the failure the list's.
+        guard kept == nil else {
+          return HUD.show("Couldn't refresh the Store: \(reason)", .failed)
+        }
+        model.storeStatus = .failed(reason)
+        if model.mode == .store { refreshRows() }
       }
-      guard let self, model.mode == .store || model.mode == .storeDetail else { return }
-      storeEntries = entries
-      model.storeStatus = status
-      if model.mode == .store { refreshRows(selecting: model.selected?.id) }
     }
   }
 
-  /// The Store's index, fetched afresh.
+  /// Lists `entries`, the index just fetched, or draws their icons just fetched, in place: the
+  /// row selected stays, and details shown are of the entry as it is now.
+  private func showStore(_ entries: [Store.Entry]) {
+    guard model.mode == .store || model.mode == .storeDetail else { return }
+    storeEntries = entries
+    model.storeStatus = .ready
+    if model.mode == .store { return refreshRows(selecting: model.selected?.id) }
+    if let name = model.storeDetail?.entry.name,
+      let entry = entries.first(where: { $0.name == name })
+    {
+      model.storeDetail = StoreDetail(
+        entry: entry, installed: storeInstalled[name], icon: storeIcon(name))
+      refreshRows()
+    }
+  }
+
+  /// The Store's index, fetched afresh, and kept for the Store's next opening.
   private static func fetchStoreIndex() async throws -> [Store.Entry] {
     let request = URLRequest(
       url: Store.indexURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
     let (data, response) = try await URLSession.shared.data(for: request)
     guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Store.Failure.badIndex }
-    return try Store.entries(from: data)
+    let entries = try Store.entries(from: data)
+    Store.keep(data, at: storeIndex)
+    return entries
   }
 
-  /// Each entry's icon, fetched into the cache the Store's rows and details draw from.
+  /// Each entry's icon, fetched at once into the cache the Store's rows and details draw from.
   private static func fetchStoreIcons(of entries: [Store.Entry]) async {
-    try? FileManager.default.createDirectory(at: storeIcons, withIntermediateDirectories: true)
-    for entry in entries {
-      guard let url = entry.iconURL,
-        let (icon, response) = try? await URLSession.shared.data(from: url),
-        (response as? HTTPURLResponse)?.statusCode == 200, icon.count < 1_000_000
-      else { continue }
-      try? icon.write(to: storeIcons.appending(path: "\(entry.name).png"))
+    let folder = storeIcons
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    await withTaskGroup(of: Void.self) { group in
+      for entry in entries {
+        group.addTask {
+          guard let url = entry.iconURL,
+            let (icon, response) = try? await URLSession.shared.data(from: url),
+            (response as? HTTPURLResponse)?.statusCode == 200, icon.count < 1_000_000
+          else { return }
+          // Whole or not at all: a row may be reading the one there.
+          try? icon.write(to: folder.appending(path: "\(entry.name).png"), options: .atomic)
+        }
+      }
     }
   }
 

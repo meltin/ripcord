@@ -111,6 +111,13 @@ struct SearchView: View {
               title: { model.emojiGroups[$0] }
             ) { onCommand(.filterCategory($0)) }
           }
+          if model.mode == .store {
+            FilterMenu(
+              icon: "square.grid.2x2.fill", allTitle: "All Categories",
+              items: model.storeCategories.map { Store.Filter.category($0) },
+              selection: model.storeFilter, title: \.title, leading: .installed
+            ) { onCommand(.filterStore($0)) }
+          }
         }
       }
       .padding(.horizontal, 20)
@@ -137,7 +144,8 @@ struct SearchView: View {
       } else if model.sections.isEmpty {
         EmptyState(
           query: model.query, mode: model.mode,
-          storeStatus: model.storeStatus, extensionTexts: model.extensionTexts)
+          storeStatus: model.storeStatus, extensionTexts: model.extensionTexts,
+          storeFilter: model.storeFilter)
       } else if model.mode == .emoji {
         EmojiGrid(model: model, onCommand: onCommand)
       } else if [
@@ -291,6 +299,7 @@ private struct EmptyState: View {
   var storeStatus = StoreStatus.ready
   /// The open extension's own words for a list with no rows, and one where nothing matches.
   var extensionTexts: (placeholder: String?, empty: String?, noMatch: String?) = (nil, nil, nil)
+  var storeFilter: Store.Filter?
 
   private var message: String {
     switch mode {
@@ -365,7 +374,8 @@ private struct EmptyState: View {
       case .loading: "Loading the Store…"
       case .failed(let reason): "Couldn't load the Store: \(reason)"
       case .ready where query.trimmingCharacters(in: .whitespaces).isEmpty:
-        "The Store lists no extensions yet."
+        storeFilter == .installed
+          ? "Extensions you install show up here." : "The Store lists no extensions yet."
       case .ready: "No extension matches “\(query)”."
       }
     case .storeDetail: ""
@@ -2315,20 +2325,27 @@ private struct EmojiGrid: View {
 }
 
 /// A list's filter dropdown at the search bar's end, as Raycast's: Clipboard History's All Types,
-/// Search Snippets' All Tags and Search Emoji's All Categories. Hidden with nothing to choose.
+/// Search Snippets' All Tags, Search Emoji's All Categories and the Store's, which has Installed
+/// set apart above it (`leading`). Hidden with nothing to choose.
 private struct FilterMenu<Item: Hashable>: View {
   let icon: String
   let allTitle: String
   let items: [Item]
   let selection: Item?
   let title: (Item) -> String
+  var leading: Item?
   let onSelect: (Item?) -> Void
 
   var body: some View {
-    if !items.isEmpty {
+    if !items.isEmpty || leading != nil {
       Menu {
+        if let leading {
+          Button(title(leading)) { onSelect(leading) }
+          Divider()
+        }
         Button(allTitle) { onSelect(nil) }
-        Divider()
+        // One rule, as Raycast's Store: its categories follow All Categories.
+        if leading == nil { Divider() }
         ForEach(items, id: \.self) { item in
           Button(title(item)) { onSelect(item) }
         }

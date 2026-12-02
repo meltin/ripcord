@@ -96,6 +96,51 @@ import Testing
     #expect(entries.map(\.app) == ["company.thebrowser.Browser", nil])
   }
 
+  @Test func filtersByWhatsInstalledOrACategory() throws {
+    // An index from before categories still reads.
+    let entries = try Store.entries(
+      from: Data(
+        #"""
+        {"format": 1, "extensions": [
+          {"name": "web", "title": "Web Thing", "path": "web", "categories": ["Web", "Applications"]},
+          {"name": "dev", "title": "Dev Thing", "path": "dev",
+           "categories": ["Developer Tools", "Web"]},
+          {"name": "old", "title": "Old Thing", "path": "old"}]}
+        """#.utf8))
+    #expect(entries.map(\.categories.count) == [2, 2, 0])
+    #expect(Store.categories(of: entries) == ["Applications", "Developer Tools", "Web"])
+    func titles(_ query: String, _ filter: Store.Filter?) -> [String] {
+      Search.storeSections(
+        for: query, entries: entries, installed: ["old": "1", "dev": ""], filter: filter,
+        icon: { _ in nil }
+      ).flatMap(\.results).map(\.title)
+    }
+    #expect(titles("", nil) == ["Dev Thing", "Old Thing", "Web Thing"])
+    // One with an update is installed too.
+    #expect(titles("", .installed) == ["Dev Thing", "Old Thing"])
+    #expect(titles("", .category("Web")) == ["Dev Thing", "Web Thing"])
+    #expect(titles("", .category("Fun")) == [])
+    // With what's typed.
+    #expect(titles("web", .category("Web")) == ["Web Thing"])
+    #expect(titles("old", .installed) == ["Old Thing"])
+    #expect(Store.Filter.installed.title == "Installed")
+    #expect(Store.Filter.category("Web").title == "Web")
+  }
+
+  @Test func keepsTheIndexForTheNextOpening() throws {
+    let scratch = try Scratch()
+    let file = scratch.url.appending(path: "cache/store-index.json")
+    #expect(Store.kept(at: file) == nil)
+    let index = #"{"format": 1, "extensions": [{"name": "demo", "title": "Demo", "path": "demo"}]}"#
+    Store.keep(Data(index.utf8), at: file)
+    #expect(Store.kept(at: file)?.map(\.name) == ["demo"])
+    // One an older or newer Ripcord kept, or a broken one, is as none.
+    Store.keep(Data(#"{"format": 2, "extensions": []}"#.utf8), at: file)
+    #expect(Store.kept(at: file) == nil)
+    Store.keep(Data("<html>".utf8), at: file)
+    #expect(Store.kept(at: file) == nil)
+  }
+
   @Test func offersAnAppsExtensionOnlyWithTheApp() {
     let entries = [
       Store.Entry(name: "arc", title: "Arc", path: "extensions/arc", app: "arc.id"),
