@@ -1630,7 +1630,14 @@ final class LauncherController: NSObject, NSWindowDelegate {
         // Sent: its draft goes even with the panel hidden meanwhile, or it would be sent twice.
         switch answer {
         case .list, .done:
-          if list == nil { saveDrafts { $0.forms?[command.settingsKey] = nil } }
+          if list == nil {
+            dropFormDraft(command.settingsKey)
+            // Left meanwhile and kept to come back to: it's sent, so it doesn't come back.
+            if model.mode != .extensionForm, model.extensionForm == form {
+              model.extensionForm = nil
+              model.extensionFormValues = [:]
+            }
+          }
         case .errors, .form: break
         }
         // A form left meanwhile, or another's in its place, isn't this answer's to change.
@@ -1669,6 +1676,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
             update(list.query)
             refreshRows(selecting: list.row)
           } else {
+            // Gone before the panel is, which would keep what's typed as a draft again.
+            model.extensionForm = nil
             hide()
           }
         }
@@ -1764,6 +1773,13 @@ final class LauncherController: NSObject, NSWindowDelegate {
       || model.draft.icon != nil
   }
 
+  private func dropFormDraft(_ key: String) {
+    saveDrafts { drafts in
+      drafts.forms?[key] = nil
+      if drafts.forms?.isEmpty == true { drafts.forms = nil }
+    }
+  }
+
   /// Keeps what's typed in a new snippet or bookmark as a draft as its form is left, or drops
   /// the draft once the form is emptied, as Raycast's Drafts do.
   private func stashDraft() {
@@ -1799,7 +1815,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
         return
       }
       let values = model.extensionFormValues
-      let started = values != formOpening
+      // Emptied, it's no draft, as the built-in forms' aren't.
+      let started = values != formOpening && !form.draftName(of: values).isEmpty
       saveDrafts { drafts in
         var forms = drafts.forms ?? [:]
         forms[command.settingsKey] =
@@ -2628,7 +2645,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
     if case .discardFormDraft(let key) = action {
       model.menu = nil
-      saveDrafts { $0.forms?[key] = nil }
+      dropFormDraft(key)
       // The form kept to come back to goes too, or opening the command would bring it back.
       if openForm?.command.settingsKey == key, openForm?.list == nil {
         openForm = nil
