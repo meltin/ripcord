@@ -1371,6 +1371,8 @@ private struct FormMenuPresenter: NSViewRepresentable {
 
   final class Coordinator {
     var window: NSPanel?
+    /// One view for as long as the list is open, so it scrolls on from where it was.
+    var host: NSHostingView<AnyView>?
   }
 
   func makeCoordinator() -> Coordinator { Coordinator() }
@@ -1383,11 +1385,16 @@ private struct FormMenuPresenter: NSViewRepresentable {
       let panel = context.coordinator.window ?? Self.makePanel()
       // Room around the card for its shadow, which the window's own would draw square.
       let margin = Self.shadowMargin
-      let host = NSHostingView(
-        rootView: FormMenuCard(menu: menu)
+      let card = AnyView(
+        FormMenuCard(menu: menu)
           .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
           .padding(margin))
-      panel.contentView = host
+      let host = context.coordinator.host ?? NSHostingView(rootView: card)
+      host.rootView = card
+      if context.coordinator.host == nil {
+        panel.contentView = host
+        context.coordinator.host = host
+      }
       let size = host.fittingSize
       let field = parent.convertToScreen(view.convert(view.bounds, to: nil))
       panel.setFrame(
@@ -1408,6 +1415,7 @@ private struct FormMenuPresenter: NSViewRepresentable {
     panel.parent?.removeChildWindow(panel)
     panel.orderOut(nil)
     coordinator.window = nil
+    coordinator.host = nil
   }
 
   private static let shadowMargin: CGFloat = 24
@@ -1465,7 +1473,8 @@ private struct FormMenuCard: View {
               .thinScroller()
               .frame(height: CGFloat(Self.visibleRows) * Self.rowHeight)
               .onChange(of: menu.highlight) { _, now in proxy.scrollTo(now) }
-              .onAppear { proxy.scrollTo(menu.highlight) }
+              // On the next pass: nothing is laid out to scroll to as it appears.
+              .onAppear { DispatchQueue.main.async { proxy.scrollTo(menu.highlight) } }
           }
         } else {
           rows(shown)
@@ -1488,22 +1497,27 @@ private struct FormMenuCard: View {
   private func rows(_ shown: [FormMenu.Choice]) -> some View {
     VStack(spacing: 0) {
       ForEach(Array(shown.enumerated()), id: \.offset) { index, choice in
-        // No line over the first row, or while filtering, where the groups it parts are gone.
-        if choice.startsSection, index > 0, menu.filter.isEmpty {
-          Divider().opacity(0.5).padding(.vertical, Self.inset).padding(.horizontal, -Self.inset)
+        // One view a row, line and all: scrolling to a row whose line is a view of its own
+        // stops at the line.
+        VStack(spacing: 0) {
+          // No line over the first row, or while filtering, where the groups it parts are gone.
+          if choice.startsSection, index > 0, menu.filter.isEmpty {
+            Divider().opacity(0.5).padding(.vertical, Self.inset)
+              .padding(.horizontal, -Self.inset)
+          }
+          Text(choice.title)
+            .font(.system(size: Metrics.cardFontSize))
+            .lineLimit(1)
+            .padding(.horizontal, Self.inset)
+            .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
+            .background(
+              RoundedRectangle(cornerRadius: Metrics.cardRowRadius)
+                .fill(Color.primary.opacity(index == menu.highlight ? 0.1 : 0))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: Metrics.cardRowRadius))
+            .onTapGesture { menu.pick(choice.value) }
         }
-        Text(choice.title)
-          .font(.system(size: Metrics.cardFontSize))
-          .lineLimit(1)
-          .padding(.horizontal, Self.inset)
-          .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
-          .background(
-            RoundedRectangle(cornerRadius: Metrics.cardRowRadius)
-              .fill(Color.primary.opacity(index == menu.highlight ? 0.1 : 0))
-          )
-          .contentShape(RoundedRectangle(cornerRadius: Metrics.cardRowRadius))
-          .onTapGesture { menu.pick(choice.value) }
-          .id(index)
+        .id(index)
       }
     }
   }
