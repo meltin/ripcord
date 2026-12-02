@@ -452,7 +452,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
     path: "io.github.meltin.ripcord/store-index.json")
   /// Each extension's preferences as set in Settings, by extension name; unset ones run with
   /// their defaults.
-  var extensionPreferences: [String: [String: String]] = [:]
+  var extensionPreferences: [String: [String: String]] = [:] {
+    // A dropdown that lists an option's folders follows them.
+    didSet { if extensionPreferences != oldValue { refreshExtensionArguments() } }
+  }
+  /// Each `list` command's list as it last answered, by its settings key, until Ripcord quits.
+  private var lastLists: [String: ExtensionList] = [:]
   /// The extension command whose list is open, and what it answered.
   private var openExtension: (command: ExtensionCommand, list: ExtensionList)? {
     didSet {
@@ -1286,8 +1291,15 @@ final class LauncherController: NSObject, NSWindowDelegate {
     refreshCoffeeArguments()
     model.scriptArguments[BuiltinCommand.cloneRepo.settingsKey] = CloneRepo.arguments(
       folders: RepositoryIndex.roots(repositorySettings.folders))
-    for command in extensions where !command.fields.isEmpty {
-      model.scriptArguments[command.settingsKey] = command.fields
+    refreshExtensionArguments()
+  }
+
+  /// Each extension command's fields, with its options as they're set: a dropdown may list its
+  /// folders.
+  private func refreshExtensionArguments() {
+    for command in extensions {
+      let fields = command.fields(preferences: extensionPreferences[command.manifest.name] ?? [:])
+      if !fields.isEmpty { model.scriptArguments[command.settingsKey] = fields }
     }
   }
 
@@ -1472,6 +1484,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // Typed for this run, as a script's fields empty once it runs; a dropdown's choice stays.
     forgetTyped(key)
     if panel.isVisible { hide() }
+    if let line = command.command.running { HUD.show(line) }
     let title = command.manifest.title
     let preferences = extensionPreferences[command.manifest.name] ?? [:]
     DispatchQueue.global(qos: .userInitiated).async {
@@ -1527,6 +1540,17 @@ final class LauncherController: NSObject, NSWindowDelegate {
             guard model.mode == .extensionList else { return }
             let list = (model.query, model.selected?.id)
             return show(form, of: command, from: list)
+          }
+          // What it asks once it has looked, as Remove Repo checks for unsaved work first.
+          if let confirm = answer.confirm {
+            guard model.mode == .extensionList else { return }
+            model.menu = nil
+            model.confirmation = Confirmation(
+              icon: .file(command.icon), title: confirm.title, message: confirm.message ?? "",
+              confirmTitle: confirm.action.title,
+              action: .extensionRun(key, confirm.action, confirmed: true),
+              isDestructive: confirm.action.style == "destructive")
+            return
           }
           // Its choices where the row's actions were, as a built-in's submenu opens.
           if let menu = answer.menu {
@@ -2458,17 +2482,38 @@ final class LauncherController: NSObject, NSWindowDelegate {
       // while one run by a hotkey, the panel closed throughout, opens.
       let (wasVisible, mode) = (panel.isVisible, model.mode)
       let preferences = extensionPreferences[command.manifest.name] ?? [:]
+      func show(_ list: ExtensionList) {
+        openExtension = (command, list)
+        model.extensionTitle = command.manifest.title
+        model.extensionCommand = (command.command.title, command.icon)
+        open(.extensionList)
+      }
+      // The list as it last answered shows at once, as Search Repositories showed its last scan
+      // while a fresh one ran.
+      let known = lastLists[key]
+      if let known { show(known) }
       return DispatchQueue.global(qos: .userInitiated).async {
         let result = ExtensionRunner.list(
           command, query: "", preferences: preferences, path: ScriptRunner.loginPath)
         DispatchQueue.main.async { [weak self] in
-          guard let self, panel.isVisible == wasVisible, model.mode == mode else { return }
+          guard let self else { return }
+          if case .success(let list) = result { lastLists[key] = list }
+          guard known == nil else {
+            // Still on it: the fresh rows take the old ones' place, the same row selected.
+            guard model.mode == .extensionList, openExtension?.command == command else { return }
+            switch result {
+            case .success(let list) where list != known:
+              openExtension = (command, list)
+              refreshRows(selecting: model.selected?.id)
+            case .success: break
+            case .failure(let failure):
+              HUD.show("\(command.manifest.title): \(failure.message)", .failed)
+            }
+            return
+          }
+          guard panel.isVisible == wasVisible, model.mode == mode else { return }
           switch result {
-          case .success(let list):
-            openExtension = (command, list)
-            model.extensionTitle = command.manifest.title
-            model.extensionCommand = (command.command.title, command.icon)
-            open(.extensionList)
+          case .success(let list): show(list)
           case .failure(let failure):
             HUD.show("\(command.manifest.title): \(failure.message)", .failed)
           }

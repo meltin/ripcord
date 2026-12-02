@@ -319,10 +319,12 @@ private final class ResultCell: NSView {
     status.isHidden = result.status == nil
     status.show(result.status ?? "", size: Metrics.rowTagFontSize, color: .systemGreen)
 
-    pathShown = result.kind == .repository
+    pathShown = result.kind == .repository || result.accessory != nil
     trailing.isHidden = !pathShown && (!showsKind || result.kind == .draft)
     if pathShown {
-      trailing.show(result.subtitle, size: Metrics.rowPathFontSize, truncating: .byTruncatingHead)
+      trailing.show(
+        result.accessory ?? result.subtitle, size: Metrics.rowPathFontSize,
+        truncating: .byTruncatingHead)
     } else {
       trailing.show(result.kind.label, size: Metrics.rowKindFontSize)
     }

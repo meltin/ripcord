@@ -559,6 +559,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
   public var symbol: String? = nil
   /// A color's name, drawn as a filled dot for the row's icon, as an extension's row may ask.
   public var dot: String? = nil
+  /// An extension's row: text for its right end, where a repository's path goes.
+  public var accessory: String? = nil
   /// A snippet's tags, shown at the end of its row.
   public var tags: [String] = []
   /// A Store row of Ripcord's own, whose tag is drawn apart from an author's, whatever it reads.

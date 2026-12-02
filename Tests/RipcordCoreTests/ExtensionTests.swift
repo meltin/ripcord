@@ -57,7 +57,8 @@ import Testing
     #expect(row.actions.prefix(8).map(\.shortcut) == ["↵", "⌘↵", "⇧⌘C", "⌥⇧⌘C", "", "", "", ""])
     // The first's own keys are free, Return being its key; cut, paste, select all, undo and redo
     // are the text's, while ⌃X is a row's.
-    #expect(row.actions.dropFirst(8).map(\.shortcut) == ["⌘O", "", "", "", "", "", "⌃X"])
+    #expect(
+      row.actions.dropFirst(8).dropLast().map(\.shortcut) == ["⌘O", "", "", "", "", "", "⌃X"])
   }
 
   @Test func whatsTypedOrdersAnExtensionsRowsByMatch() throws {
@@ -117,8 +118,8 @@ import Testing
     let manifest = ExtensionManifest(apiVersion: 1, name: "e", title: "E", commands: [decoded])
     let command = ExtensionCommand(
       folder: URL(fileURLWithPath: "/tmp/e"), manifest: manifest, command: decoded)
-    #expect(command.fields.map(\.placeholder) == ["Text", "How"])
-    #expect(command.fields[1].data?.map(\.value) == ["loud", "soft"])
+    #expect(command.fields().map(\.placeholder) == ["Text", "How"])
+    #expect(command.fields()[1].data?.map(\.value) == ["loud", "soft"])
     // The required text left empty is asked for; a dropdown left alone is "", as it shows.
     #expect(command.arguments(from: []).missing == 0)
     let (named, missing) = command.arguments(from: ["hi"])
@@ -228,8 +229,8 @@ import Testing
     #expect(all.flatMap(\.results).map(\.title) == ["GitHub", "Home"])
     let github = all[0].results[0]
     #expect(github.action == .open(URL(string: "https://github.com")!))
-    #expect(github.actions.map(\.title) == ["Open in Browser", "Copy URL"])
-    #expect(github.actions.map(\.shortcut) == ["↵", "⌘↵"])
+    #expect(github.actions.map(\.title) == ["Open in Browser", "Copy URL", "Configure Command…"])
+    #expect(github.actions.map(\.shortcut) == ["↵", "⌘↵", "⇧⌘,"])
     #expect(github.tags == ["dev"])
     // A row's own dot, in a color Ripcord has; none asked, none.
     #expect(github.dot == nil)
@@ -239,7 +240,7 @@ import Testing
     #expect(all[1].results[0].action == .open(documents))
     // An app named: opened in it.
     #expect(
-      all[1].results[0].actions.last?.action
+      all[1].results[0].actions.dropLast().last?.action
         == .openWith(documents, app: URL(fileURLWithPath: "/System/Applications/TextEdit.app")))
     #expect(
       Search.extensionSections(for: "code", list: list, command: command).flatMap(\.results)
@@ -300,9 +301,9 @@ import Testing
     let row = try #require(
       Search.extensionSections(for: "", list: list, command: command).first?.results.first)
     // Return's when it's first; one without a name is left out.
-    #expect(row.actions.map(\.title) == ["Refresh", "Delete Bookmark"])
-    #expect(row.actions.map(\.shortcut) == ["↵", "⌃X"])
-    #expect(row.actions.map(\.isDestructive) == [false, true])
+    #expect(row.actions.dropLast().map(\.title) == ["Refresh", "Delete Bookmark"])
+    #expect(row.actions.dropLast().map(\.shortcut) == ["↵", "⌃X"])
+    #expect(row.actions.dropLast().map(\.isDestructive) == [false, true])
     #expect(row.actions[1].action == .extensionRun(command.settingsKey, delete))
   }
 
@@ -446,7 +447,7 @@ import Testing
 }
 
 @Suite struct ExtensionRunnerTests {
-  @Test func aCommandMayAskForMoreTimeUpToTen() throws {
+  @Test func aCommandMayAskForMoreTime() throws {
     func asking(_ seconds: Double?) -> TimeInterval {
       let manifest = ExtensionManifest(
         apiVersion: 1, name: "test", title: "Test",
@@ -457,7 +458,8 @@ import Testing
     }
     #expect(asking(nil) == 2)
     #expect(asking(10) == 10)
-    #expect(asking(30) == 10)
+    #expect(asking(30) == 30)
+    #expect(asking(900) == 600)
     #expect(asking(0) == 0.1)
     // The runner takes it when it's given none: one asking for half a second is stopped there.
     let (slow, cleanup) = try command("sleep 2")
@@ -594,6 +596,97 @@ import Testing
 }
 
 @Suite struct ExtensionContractAdditionsTests {
+  @Test func whatGitReposNeeds() throws {
+    let manifest = try JSONDecoder().decode(
+      ExtensionManifest.self,
+      from: Data(
+        #"""
+        {"apiVersion": 1, "name": "x", "title": "X",
+         "preferences": [{"name": "folders", "type": "folders", "default": "~/dev, /srv/code, /Users/me/src"},
+                         {"name": "depth", "type": "number", "min": 1, "max": 6}],
+         "commands": [
+           {"name": "clone", "title": "Clone", "mode": "run", "run": "c", "timeout": 300,
+            "running": "Cloning…", "arguments": [
+              {"name": "url", "type": "text", "placeholder": "URL"},
+              {"name": "into", "type": "dropdown", "placeholder": "Into", "optional": true,
+               "preference": "folders"}]},
+           {"name": "list", "title": "List", "mode": "list", "run": "c", "timeout": 300}]}
+        """#.utf8))
+    let folder = URL(fileURLWithPath: "/tmp/x")
+    let clone = ExtensionCommand(
+      folder: folder, manifest: manifest, command: manifest.commands[0], icon: nil)
+    let list = ExtensionCommand(
+      folder: folder, manifest: manifest, command: manifest.commands[1], icon: nil)
+    // A dropdown lists a folders option's folders: at their default, then as they're set.
+    #expect(
+      clone.fields(home: "/Users/me")[1].data
+        == [
+          .init(title: "~/dev", value: "/Users/me/dev"),
+          .init(title: "/srv/code", value: "/srv/code"),
+          .init(title: "~/src", value: "/Users/me/src"),
+        ])
+    #expect(
+      clone.fields(preferences: ["folders": " ~/a ,, "], home: "/Users/me")[1].data
+        == [.init(title: "~/a", value: "/Users/me/a")])
+    // Only a command with nothing waiting on it may run long.
+    #expect(clone.timeout == 300)
+    #expect(list.timeout == 10)
+    #expect(clone.command.running == "Cloning…")
+    #expect(manifest.preferences?[1].max == 6)
+
+    // A row's right end is held, a pasted path in its ~ form; its title still matches loosely.
+    let rows = try JSONDecoder().decode(
+      ExtensionList.self,
+      from: Data(
+        #"""
+        {"sections": [{"title": "", "items": [
+          {"id": "1", "title": "ripcord", "accessory": "~/dev/oss/ripcord",
+           "actions": [{"title": "Open", "type": "open", "target": "/Users/me/dev/oss/ripcord"}]},
+          {"id": "2", "title": "notes", "accessory": "~/src/notes",
+           "actions": [{"title": "Open", "type": "open", "target": "/Users/me/src/notes"}]}]}]}
+        """#.utf8))
+    func titles(_ query: String) -> [String] {
+      Search.extensionSections(for: query, list: rows, command: list, home: "/Users/me")
+        .flatMap(\.results).map(\.title)
+    }
+    #expect(titles("rpc") == ["ripcord"])
+    #expect(titles("dev/oss") == ["ripcord"])
+    #expect(titles("/Users/me/src") == ["notes"])
+    #expect(titles("dvs") == [])
+    let row = try #require(
+      Search.extensionSections(for: "", list: rows, command: list).first?.results.first)
+    // Return with ⌥ or ⇧ alone is a row's key, as Open With's five were.
+    func keys(_ shortcut: String) -> String? {
+      ExtensionList.Action(title: "A", type: "open", shortcut: shortcut).keys
+    }
+    #expect(
+      ["opt+return", "shift+return", "ctrl+return", "opt+c"].map(keys) == ["⌥↵", "⇧↵", "⌃↵", nil])
+    #expect(row.accessory == "~/dev/oss/ripcord")
+    #expect(row.actions.last?.title == "Configure Command…")
+  }
+
+  @Test func aRunActionMayAnswerAQuestion() throws {
+    let root = FileManager.default.temporaryDirectory
+      .appending(path: "ripcord-confirm-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(
+      at: root.appending(path: "q"), withIntermediateDirectories: true)
+    try
+      #"{"apiVersion": 1, "name": "q", "title": "Q", "commands": [{"name": "l", "title": "L", "mode": "list", "run": "run.sh"}]}"#
+      .write(to: root.appending(path: "q/ripcord.json"), atomically: true, encoding: .utf8)
+    let script = root.appending(path: "q/run.sh")
+    try
+      ("#!/bin/sh\n"
+      + #"cat > /dev/null; printf '{"confirm":{"title":"Remove “a”?","message":"To the Trash.","action":{"title":"Remove","type":"run","action":"trash","style":"destructive"}}}'"#)
+      .write(to: script, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+    let command = try #require(ExtensionCommand.scan(root).first)
+    let answer = try ExtensionRunner.act(command, action: "remove", path: "/usr/bin:/bin").get()
+    #expect(answer.confirm?.title == "Remove “a”?")
+    #expect(answer.confirm?.action.action == "trash")
+    #expect(answer.list == nil)
+  }
+
   @Test func aRunCommandNamesReturnAndASecondWayAndAnAppsCommandsHideWithoutIt() throws {
     let manifest = try JSONDecoder().decode(
       ExtensionManifest.self,
@@ -634,7 +727,7 @@ import Testing
         """#.utf8))
     let menu = try #require(
       Search.extensionSections(for: "", list: list, command: try links()).first?.results.first?
-        .menu)
+        .menu?.dropLast())
     #expect(menu.map(\.title) == ["Open", "Edit", "Reveal"])
     #expect(menu.map(\.symbol) == ["arrow.up.right.square", "pencil", "folder"])
     #expect(menu.map(\.startsSection) == [false, true, false])
