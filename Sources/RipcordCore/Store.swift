@@ -324,10 +324,19 @@ public enum Store {
   }
 }
 
+extension Store {
+  /// What an update declares that the installed copy doesn't, in the update's order: what the
+  /// user hasn't seen yet.
+  public static func addedPermissions(installed: [String], update: [String]) -> [String] {
+    update.filter { !installed.contains($0) }
+  }
+}
+
 /// What the Store does to an extension, by name; a change asks first, then runs `confirmed`.
 public enum StoreAction: Equatable, Hashable, Sendable {
   case details(String)
-  case install(String)
+  /// `confirmed` once the user has said yes to an update that declares more permissions.
+  case install(String, confirmed: Bool = false)
   case uninstall(String, confirmed: Bool = false)
   case viewSource(String)
 }
