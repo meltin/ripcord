@@ -462,6 +462,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
   private var openExtension: (command: ExtensionCommand, list: ExtensionList)? {
     didSet {
       let list = openExtension?.list
+      // As an action left it too: a row it removed doesn't flash back on the next open.
+      if let open = openExtension { lastLists[open.command.settingsKey] = open.list }
       model.extensionTexts = (list?.placeholder, list?.empty, list?.noMatch)
     }
   }
@@ -1543,7 +1545,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
           }
           // What it asks once it has looked, as Remove Repo checks for unsaved work first.
           if let confirm = answer.confirm {
-            guard model.mode == .extensionList else { return }
+            // Closed or left meanwhile: no card whose Return trashes should turn up later.
+            guard panel.isVisible, model.mode == .extensionList else { return }
             model.menu = nil
             model.confirmation = Confirmation(
               icon: .file(command.icon), title: confirm.title, message: confirm.message ?? "",

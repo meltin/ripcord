@@ -1917,9 +1917,11 @@ private struct ExtensionPage: View {
                       ?? Int(preference.default ?? "") ?? preference.min ?? 0
                   },
                   set: { model.setPreference(String($0), preference.name, of: installed.id) })
+                // A manifest whose max is under its min still draws.
+                let low = preference.min ?? 0
                 Stepper(
                   "\(value.wrappedValue)", value: value,
-                  in: (preference.min ?? 0)...(preference.max ?? 99))
+                  in: low...max(low, preference.max ?? 99))
               } else if preference.type == "folders" {
                 EmptyView()
               } else if preference.type == "dropdown", let choices = preference.data {
