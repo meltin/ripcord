@@ -477,6 +477,8 @@ public enum ExtensionRunner {
     private var isInString = false
     private var isEscaped = false
 
+    init(passesOver: Bool = false) { self.passesOver = passesOver }
+
     /// More of the output, and the answers it completes.
     mutating func take(_ more: Data, upTo limit: Int = .max) -> [Data] {
       var answers: [Data] = []
