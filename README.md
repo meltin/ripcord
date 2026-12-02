@@ -73,11 +73,6 @@ them made to work as Raycast's do:
     <td>Turn the keyboard off for a while to wipe it.</td>
   </tr>
   <tr>
-    <td><img src="./docs/icons/bookmarks.svg" width="24" height="24" alt=""></td>
-    <td><b>Bookmarks</b></td>
-    <td>Bookmarks kept as links in a Markdown file.</td>
-  </tr>
-  <tr>
     <td><img src="./docs/icons/notes.svg" width="24" height="24" alt=""></td>
     <td><b>Notes</b></td>
     <td>Markdown notes in a small floating window.</td>
@@ -106,7 +101,7 @@ them made to work as Raycast's do:
 
 These are built in for now; they're moving to
 [ripcordapp/extensions](https://github.com/ripcordapp/extensions), whose extensions the **Store**
-command lists and installs. CleanShot X, Cra, HTTP Status Codes and Dummy Text come from the Store,
+command lists and installs. Bookmarks, CleanShot X, Cra, HTTP Status Codes and Dummy Text come from the Store,
 no longer with the app; Arc's commands went with Arc, and Google Chrome has an extension. Each installed one gets a page under
 Settings › Extensions. How they work is in [Extensions](./docs/design/extensions.md).
 

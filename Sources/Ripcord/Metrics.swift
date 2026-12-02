@@ -110,7 +110,7 @@ enum Metrics {
   /// A placeholder chip under Create Snippet's text box.
   static let placeholderChipFontSize: CGFloat = 11
 
-  /// A form's fields (Create Snippet, Add Bookmark).
+  /// A form's fields (Create Snippet, Create Quicklink, an extension's).
   static let formFieldHeight: CGFloat = 36
   static let formFieldRadius: CGFloat = 12
   static let formFieldPadding: CGFloat = 12

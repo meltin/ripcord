@@ -492,7 +492,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
   case lidAwake = "Lid Awake"
   case colorPicker = "Color Picker"
   case cleanKeyboard = "Clean Keyboard"
-  case bookmarks = "Bookmarks"
   case notes = "Notes"
   case datePicker = "Date Picker"
   case scripts = "Script Commands"
@@ -535,7 +534,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .lidAwake: "sun.max"
     case .colorPicker: "eyedropper"
     case .cleanKeyboard: "keyboard"
-    case .bookmarks: "bookmark.fill"
     case .notes: "note.text"
     case .datePicker: "calendar.fill"
     case .emoji: "face.smiling"
@@ -558,7 +556,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .lidAwake: .orange
     case .colorPicker: .pink
     case .cleanKeyboard: .cyan
-    case .bookmarks: .yellow
     case .notes: .orange
     case .datePicker: .red
     case .emoji: .orange
@@ -598,8 +595,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
       "Raycast Script Commands in the folders below. Give one an alias or hotkey from its ⌘K in the panel."
     case .emoji:
       "Search emoji and symbols by their English or Japanese names, and paste or copy one."
-    case .bookmarks:
-      "Your bookmarks, kept in a Markdown file as links under # headings."
     case .notes:
       "Notes in a floating window, each kept as a Markdown file in ~/.config/ripcord/notes."
     case .datePicker:
@@ -616,7 +611,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
   var commandKeys: Set<String>? {
     switch self {
     case .clipboardHistory, .snippets, .repositories, .coffee, .sleepTimer, .lidAwake,
-      .colorPicker, .cleanKeyboard, .bookmarks, .notes, .emoji, .ripcord, .quicklinks,
+      .colorPicker, .cleanKeyboard, .notes, .emoji, .ripcord, .quicklinks,
       .scripts, .datePicker, .fileSearch:
       Set(BuiltinCommand.allCases.filter { $0.settingsPage == self }.map(\.settingsKey))
     case .systemActions:
@@ -815,9 +810,6 @@ private enum SettingText {
   static let quitOthersExcluded = SettingsSearch.Item(
     title: "Excluded Applications",
     detail: "These applications will remain open when quitting all but the frontmost one.")
-  static let bookmarksFile = SettingsSearch.Item(
-    title: "Bookmarks File",
-    detail: "Where Search Bookmarks reads and Add Bookmark writes.")
   static let windowGap = SettingsSearch.Item(
     title: "Window Gap", detail: "Gap between windows")
   static let screenGap = SettingsSearch.Item(
@@ -857,7 +849,6 @@ extension SettingsPage {
           ]
       case .colorPicker: [SettingText.colorFormat, SettingText.showColorName]
       case .quicklinks: [SettingText.passSelectedText, SettingText.quicklinkDeleteWarning]
-      case .bookmarks: [SettingText.bookmarksFile]
       case .systemActions:
         [
           SettingText.warnBeforeEmptyingTrash, SettingText.warnBeforeQuittingAll,
@@ -931,7 +922,6 @@ extension BuiltinCommand {
     case .pickColor, .colorHistory, .colorNames, .convertColor, .favoriteColors, .colorWheel:
       .colorPicker
     case .cleanKeyboard: .cleanKeyboard
-    case .searchBookmarks, .addBookmark: .bookmarks
     case .createQuicklink, .searchQuicklinks, .importQuicklinks, .exportQuicklinks: .quicklinks
     case .ripcordNotes, .createNote, .searchNotes: .notes
     case .pickDate: .datePicker
@@ -1027,12 +1017,6 @@ struct SettingsView: View {
                 }
               }
               CommandsList(model: model, page: .colorPicker)
-            }
-          case .bookmarks:
-            PageScroll(model: model) {
-              PageHeader(page: .bookmarks)
-              BookmarksFileCard(path: $model.config.bookmarksFile)
-              CommandsList(model: model, page: .bookmarks)
             }
           case .systemActions:
             PageScroll(model: model) {
@@ -3072,44 +3056,6 @@ private struct GapRow: View {
       .labelsHidden()
       .fixedSize()
     }
-  }
-}
-
-/// Settings › Bookmarks' file, as Raycast's MarkMarks has the user pick one. Its bookmarks stay
-/// where they are when another is picked; nothing is moved or written over.
-private struct BookmarksFileCard: View {
-  @Binding var path: String?
-
-  var body: some View {
-    Card {
-      SettingRow(
-        title: SettingText.bookmarksFile.title, description: SettingText.bookmarksFile.detail
-      ) {
-        HStack(spacing: 8) {
-          Text(BookmarkFileLocation.path(for: BookmarkFileLocation.url(for: path)))
-            .lineLimit(1).truncationMode(.middle)
-            .foregroundStyle(.secondary)
-            .layoutPriority(1)
-            .help(BookmarkFileLocation.url(for: path).path)
-          if path != nil {
-            Button("Reset") { path = nil }
-              .help("Back to \(BookmarkFileLocation.defaultPath)")
-              .fixedSize()
-          }
-          Button("Choose…", action: choose).fixedSize()
-        }
-      }
-    }
-  }
-
-  private func choose() {
-    NSApp.activate()
-    let panel = NSOpenPanel()
-    panel.allowedContentTypes = [.init(filenameExtension: "md") ?? .plainText]
-    panel.directoryURL = BookmarkFileLocation.url(for: path).deletingLastPathComponent()
-    guard panel.runModal() == .OK, let url = panel.url else { return }
-    let chosen = BookmarkFileLocation.path(for: url)
-    path = chosen == BookmarkFileLocation.defaultPath ? nil : chosen
   }
 }
 
