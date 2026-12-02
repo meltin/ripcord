@@ -584,7 +584,10 @@ import os
     }
     let start = Date.now
     let cancel = ExtensionRunner.Cancel()
-    DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { cancel.cancel() }
+    Thread.detachNewThread {
+      Thread.sleep(forTimeInterval: 0.3)
+      cancel.cancel()
+    }
     #expect(throws: ExtensionRunner.Failure.cancelled) { try run(cancel).get() }
     // Asked before it started, it's stopped as it starts.
     let early = ExtensionRunner.Cancel()
@@ -714,7 +717,10 @@ import os
     let (came, result) = try answers(
       "echo '\(row("locked"))'; exec sleep 30", timeout: 3, cancel: cancel
     ) {
-      DispatchQueue.global().asyncAfter(deadline: .now() + 3.5) { cancel.cancel() }
+      Thread.detachNewThread {
+        Thread.sleep(forTimeInterval: 3.5)
+        cancel.cancel()
+      }
     }
     #expect(came.map(\.titles) == [["locked"]])
     #expect(result == .failure(.cancelled))

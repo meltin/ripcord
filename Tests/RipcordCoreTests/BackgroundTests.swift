@@ -182,7 +182,10 @@ import os
     let cancel = ExtensionRunner.Cancel { id in pid.withLock { $0 = id } }
     let started = Date()
     // Past the 2 seconds another mode has to answer in.
-    DispatchQueue.global().asyncAfter(deadline: .now() + 2.3) { cancel.cancel() }
+    Thread.detachNewThread {
+      Thread.sleep(forTimeInterval: 2.3)
+      cancel.cancel()
+    }
     let result = ExtensionRunner.background(
       command, arguments: [:], path: "/usr/bin:/bin", cancel: cancel
     ) { _ in }
