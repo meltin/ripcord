@@ -585,8 +585,8 @@ import Testing
     #expect(throws: ExtensionRunner.Failure.failed(3, "gone")) { try act("{}").get() }
   }
 
-  @Test func aRunActionAnswersTextToCopyOrPasteAndItsLinesColor() throws {
-    // Asked for its list, the command fails: text to copy or paste closes the panel, so it
+  @Test func aRunActionAnswersTextToCopyAndItsLinesColor() throws {
+    // Asked for its list, the command fails: text to copy closes the panel, so it
     // isn't asked.
     func act(_ answer: String) throws -> ExtensionRunner.ActionAnswer {
       let (failing, cleanup) = try command(
@@ -598,16 +598,13 @@ import Testing
     #expect(
       try act(##"{"copy": "#FF8800", "hud": "Copied #FF8800", "color": "#FF8800"}"##)
         == .init(hud: "Copied #FF8800", color: "#FF8800", list: nil, copy: "#FF8800"))
-    #expect(try act(#"{"paste": "orange"}"#) == .init(list: nil, paste: "orange"))
-    #expect(
-      try act(#"{"copy": "a", "paste": "b"}"#) == .init(list: nil, copy: "a", paste: "b"))
     // A form, a menu or a question it answers keeps its line's color.
     #expect(
       try act(
         ##"{"hud": "Pick one", "color": "#FF8800", "menu": {"actions": []}}"##
       ).color == "#FF8800")
     // One of another type is as one left out: the line still shows.
-    #expect(try act(#"{"hud": "Done", "color": 5, "copy": 1, "paste": []}"#).hud == "Done")
+    #expect(try act(#"{"hud": "Done", "color": 5, "copy": 1}"#).hud == "Done")
   }
 
   @Test func aRunActionAsksForItsListWithTheQueryItsGiven() throws {

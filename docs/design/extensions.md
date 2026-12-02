@@ -169,10 +169,9 @@ A `run` command may name what Return does (`"action": "Paste Dummy Text"`), show
   row's were, as Color Picker's Copy as… opens its formats: actions as a row's, with their own
   `shortcut`s only, one level deep, so a `menu` inside one is left out, and so is a `menu` left
   with nothing to run. An older Ripcord leaves `paste` and `menu` actions out, the ones after
-  them moving up. A `run`'s answer may hold `copy`, `paste` or both, text for the clipboard and
-  for the app you were in, as a `run` command's may: the panel closes as it does for a row's own
-  copy or paste, the answer's `hud` shown if it has one, and the list isn't asked for again. An
-  older Ripcord ignores them and stays on the list. A `run`'s answer may hold `sections`, a `hud`, both or nothing, and without `sections` the
+  them moving up. A `run`'s answer may hold `copy`, text for the clipboard, as a `run`
+  command's may: the panel closes as it does for a row's own copy, the answer's `hud` shown if it
+  has one, and the list isn't asked for again. An older Ripcord ignores it and stays on the list. A `run`'s answer may hold `sections`, a `hud`, both or nothing, and without `sections` the
   command is asked for its list again. It may hold a `form` instead, shown over the list, or a `menu` (a `title` and `actions`), shown
   in the action menu's place as a built-in's submenu is, read as it's asked for. An action's `icon`
   names its icon in the menu, by a name in Ripcord's icon table, and `section: true` draws a line

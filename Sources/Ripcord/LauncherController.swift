@@ -1507,11 +1507,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
               askLiveList(command)
             }
           }
-          // Text it answers closes the panel, as a row's own copy or paste does; pasted only
-          // from the list still up, not into whatever app is in front once it was closed.
-          let pastes = panel.isVisible && model.mode == .extensionList
+          // Text it answers closes the panel, as a row's own copy does.
           if model.mode == .extensionList, let text = answer.copy { perform(.copy(text)) }
-          if pastes, let text = answer.paste { perform(.pasteText(text)) }
           if model.mode == .extensionList { refreshRows(selecting: model.selected?.id) }
         case .failure(let failure):
           HUD.show("\(command.manifest.title): \(failure.message)", .failed)

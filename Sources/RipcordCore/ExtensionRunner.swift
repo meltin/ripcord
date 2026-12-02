@@ -127,7 +127,7 @@ public enum ExtensionRunner {
   /// Runs a row's `run` action: the same command again, with the action's name and data. Its
   /// answer is a new list, a line to show, both or nothing, or a form; with neither a list nor a
   /// form in it, the command is asked for its list again, for `query` when it's a live one's.
-  /// Text it answers to copy or paste closes the panel, so the list isn't asked for then.
+  /// Text it answers to copy closes the panel, so the list isn't asked for then.
   public static func act(
     _ command: ExtensionCommand, action: String, data: JSONValue? = nil, query: String = "",
     preferences: [String: String] = [:], path: String, timeout: TimeInterval? = nil
@@ -136,7 +136,6 @@ public enum ExtensionRunner {
       var hud: String?
       @LenientKey var color: String? = nil
       @LenientKey var copy: String? = nil
-      @LenientKey var paste: String? = nil
       var form: ExtensionForm?
       var menu: ExtensionMenu?
       var confirm: ExtensionConfirm?
@@ -166,9 +165,8 @@ public enum ExtensionRunner {
             ActionAnswer(hud: answer.hud, color: answer.color, list: nil, confirm: confirm))
         }
         let left = ActionAnswer(
-          hud: answer.hud, color: answer.color, list: shown, copy: answer.copy,
-          paste: answer.paste)
-        if shown != nil || answer.copy != nil || answer.paste != nil { return .success(left) }
+          hud: answer.hud, color: answer.color, list: shown, copy: answer.copy)
+        if shown != nil || answer.copy != nil { return .success(left) }
         let fresh = list(
           command, query: query, preferences: preferences, path: path, timeout: timeout)
         // The action is done and has its line to show: only the list stays as it was.
@@ -184,9 +182,8 @@ public enum ExtensionRunner {
     public var color: String? = nil
     /// nil leaves the list that's shown: under a form, or when it couldn't be read again.
     public let list: ExtensionList?
-    /// Text for the clipboard, and text to paste into the app you were in; the panel closes.
+    /// Text for the clipboard; the panel closes.
     public var copy: String? = nil
-    public var paste: String? = nil
     /// A form to show over the list, which stays as it was.
     public var form: ExtensionForm? = nil
     /// A menu to show in the action menu's place, the list staying as it was.
