@@ -519,7 +519,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
   public let action: Action
   /// A clipboard image's file, drawn as the row's icon.
   public var thumbnail: URL? = nil
-  /// An SF Symbols name drawn as the row's icon, as a snippet's chosen one.
+  /// An SF Symbols name drawn as the row's icon, as a snippet's chosen one, or the name an
+  /// extension's row gave for its own.
   public var symbol: String? = nil
   /// A color's name, drawn as a filled dot for the row's icon, as an extension's row may ask.
   public var dot: String? = nil

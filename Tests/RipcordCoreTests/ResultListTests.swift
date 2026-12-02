@@ -40,6 +40,7 @@ struct ResultListUpdateTests {
     let shown = state([("", ["a", "b"])], selected: "a")
     for change in [
       \SearchResult.status, \SearchResult.accessory, \SearchResult.dot, \SearchResult.swatch,
+      \SearchResult.symbol,
     ] {
       var changed = result("b")
       changed[keyPath: change] = "Installed"

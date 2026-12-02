@@ -500,6 +500,10 @@ struct ResultIcon: View {
       // The row's own mark, as Raycast's HTTP Status Codes colors each code's dot by its class.
       Circle().fill(Self.dotColor(result.dot ?? "")).frame(width: 10, height: 10)
         .frame(width: 24, height: 24)
+    case _ where result.kind == .extensionItem && Tabler.names[result.symbol ?? ""] != nil:
+      // The row's own glyph, by its name in the icon table, as Clean Keyboard's durations tell
+      // seconds from minutes; a name the table doesn't have leaves the extension's icon.
+      tile(result.symbol ?? "", .gray)
     case _ where result.kind == .extensionItem || result.kind == .storeExtension, .openExtension,
       .extensionAlternate, .extensionRun, .store, .discardFormDraft:
       // The extension's own icon, as Raycast draws an extension's on its commands and rows.
