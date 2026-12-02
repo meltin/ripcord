@@ -9,13 +9,14 @@
 - **Installed, not compiled in.** You add and remove an extension; the app doesn't change.
 - **Anyone can write one, in any language.** An extension is a folder with a manifest and
   executables. Shell, Python, Bun, Deno or a compiled binary all work.
-- **Most features move out.** Bookmarks, Coffee, Lid Awake, Sleep Timer, Color Picker, HTTP Status
-  Codes, Dummy Text, Git Repos, CleanShot X and Arc become extensions in their own repositories.
+- **Most features move out.** Bookmarks, Coffee, Lid Awake, Sleep Timer, Color Picker, Clean
+  Keyboard, HTTP Status Codes, Dummy Text, Git Repos, CleanShot X and Arc become extensions in their own repositories.
 - **The panel stays as fast as it is.** Opening the panel and typing run no extension code by
   default (#220).
 
 Not goals, for now: a store, a sandbox that enforces permissions, Raycast compatibility, UI that an
-extension draws itself.
+extension draws itself in the panel. What its own compiled executable shows with macOS, as Color
+Picker's shows the loupe, is its own.
 
 ## What stays in the app
 
@@ -139,6 +140,16 @@ A `run` command may name what Return does (`"action": "Paste Dummy Text"`), show
 ⌘K, and a second way on ⌘Return (`"alternate": "Copy Dummy Text"`), which runs it with
 `"action": "alternate"` in the request.
 
+A `run` command may name a picture in its folder (`"image": "wheel.png"`): the panel stays and
+shows it, centered, while the command runs, and closes when it answers, as Color Picker's Color
+Wheel keeps its wheel in the panel to pick from with the loupe. A PNG's pixels are taken as 2x, so
+one 600 across is drawn 300 wide, smaller when the panel is. Leaving the screen first (Esc, another
+command, the panel closing) stops the command with SIGTERM, and what it still answers is dropped.
+The path stays inside the folder, as `binary`'s does; one that doesn't, or a file that doesn't read
+as a picture, leaves a plain `run` command, as an older Ripcord does with any `image`. It's one
+picture, not a detail view: nothing else is drawn there. Such a command sets its `timeout`, the 2
+seconds it has otherwise ending it under the picture.
+
 - **Filtering is Ripcord's.** By default the list is asked for once when the command opens and
   Ripcord filters it with its own fuzzy search, so typing runs nothing. A command that has to
   search as you type (a color typed in any format, a web API) sets `"live": true` in the
@@ -234,7 +245,6 @@ asking.
 | `ripcord storage get/set/delete KEY` | A small JSON store per extension, under `~/.config/ripcord/extensions/<name>/` |
 | `ripcord hud TEXT`, `ripcord notify TITLE [BODY]` | A HUD over the panel, a notification |
 | `ripcord clipboard read/write` | Needs the `clipboard` permission |
-| `ripcord pick-color` | macOS's color sampler, which only the app can show; prints the hex |
 | `ripcord pick` (exists) | Lists lines in the panel and prints the one picked |
 
 macOS permissions (Accessibility, Screen Recording, Automation) stay with Ripcord.app. An extension
@@ -294,6 +304,16 @@ manifest.
   hyphens, its manifest names it as the index does, its permissions are the ones shown, and it
   holds no links. An extension installed already is updated in place, the old folder going to the
   Trash; a folder linked in there (one being written) is never replaced.
+- **A compiled executable**, for what a script can't do (Color Picker's loupe is AppKit's, as
+  Raycast's Color Picker ships a Swift one), isn't kept in the repository: its source is, under
+  `native/<name>`, and CI builds it for Apple silicon and Intel and releases it when a
+  `<name>-<version>` tag is pushed. The manifest names it, `"binary": {"path": "bin/color-picker",
+  "url": "https://github.com/ripcordapp/extensions/releases/download/…", "sha256": "…"}`, and
+  declares `native`. Installing fetches the file, only from that repository's releases, and puts
+  it in the folder only when its SHA-256 is the manifest's, which was reviewed: a release changed
+  later installs nothing. A child of Ripcord, it has Ripcord's macOS permissions, as a script
+  does. A Ripcord from before this installs the folder without it, so the command's own `sh`
+  wrapper says to update. A linked folder, or one of your own, brings its own.
 - Settings › Extensions lists what's installed, with a switch each, and uninstalls.
 - `ripcord ext list`, `install <folder>`, `update <name>` and `remove <name>`, and the same as
   MCP tools, ask in the panel as the Store does; a folder of one's own is copied in, checked as a
@@ -325,7 +345,7 @@ manifest.
 | Step | Contract adds | Moves out |
 | --- | --- | --- |
 | 1 | Manifest, `list`, `run`, actions, preferences, install from Git | Search Bookmarks, HTTP Status Codes, Dummy Text, Search Repositories, CleanShot X, Arc |
-| 2 | `form`, `detail`, storage, `pick-color` | Add Bookmark, Clone Repo, Color Picker |
+| 2 | `form`, `detail`, storage, compiled executables | Add Bookmark, Clone Repo, Color Picker, Clean Keyboard |
 | 3 | `background`, events, status, cleanup, `privileged` | Coffee, Sleep Timer, Lid Awake |
 
 A built-in leaves the app only when its extension matches it in speed and looks, measured as #220
@@ -349,6 +369,7 @@ existing extensions working.
 - Script Commands stay as they are; making them a kind of extension can wait.
 - No sandbox per extension yet; permissions are declarations, as above.
 - Emoji & Symbols, Pick Date and Script Commands stay in the app.
+- Compiled executables are for the extensions in `ripcordapp/extensions` only, built by its CI.
 - `privileged:<command>` is for first-party extensions only, until there is a rule for which
   commands a third-party one may name.
 

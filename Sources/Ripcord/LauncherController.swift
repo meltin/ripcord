@@ -161,6 +161,8 @@ enum LauncherMode: CaseIterable {
   case extensionList
   /// A form an extension's command answered.
   case extensionForm
+  /// An extension's `run` command's picture, up while the command runs.
+  case extensionImage
   /// The Store's list, and one extension's details.
   case store, storeDetail
 
@@ -190,7 +192,7 @@ enum LauncherMode: CaseIterable {
     case .emoji: .searchEmoji
     case .scriptOutput: nil
     case .notes: .searchNotes
-    case .pick, .extensionList, .extensionForm: nil
+    case .pick, .extensionList, .extensionForm, .extensionImage: nil
     case .store, .storeDetail: .store
     }
   }
@@ -199,7 +201,14 @@ enum LauncherMode: CaseIterable {
 @MainActor
 @Observable
 final class LauncherModel {
-  var mode = LauncherMode.root
+  var mode = LauncherMode.root {
+    didSet {
+      // The picture's screen left any way, before its command answered: the command is stopped.
+      guard oldValue == .extensionImage, mode != .extensionImage else { return }
+      extensionImage?.cancel.cancel()
+      extensionImage = nil
+    }
+  }
   /// Search Emoji & Symbols' grid width.
   var emojiColumns = 8
   /// The history the clipboard rows were built from, for the preview of the selected one.
@@ -220,6 +229,8 @@ final class LauncherModel {
   var extensionTexts: (placeholder: String?, empty: String?, noMatch: String?) = (nil, nil, nil)
   /// The extension's command whose list or form is open, for the footer to name with its icon.
   var extensionCommand: (title: String, icon: URL?)?
+  /// A `run` command's picture while it's shown, and what stops the command it waits on.
+  var extensionImage: (image: NSImage, cancel: ExtensionRunner.Cancel)?
   /// The form an extension's command answered, while it's open or kept to come back to.
   var extensionForm: ExtensionForm?
   /// What its fields hold, by name.
@@ -658,8 +669,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
     panel.escapeHandler = { [weak self] in
       // Only the form: the search field turns Esc into .cancel itself.
-      // The output view has no field either, and an argument field acts as the search field.
-      guard let self, model.mode.isForm || model.mode == .scriptOutput || model.isEditingArgument
+      // The output view has no field either, nor has an extension's picture, and an argument
+      // field acts as the search field.
+      guard let self,
+        model.mode.isForm || model.mode == .scriptOutput || model.mode == .extensionImage
+          || model.isEditingArgument
       else { return false }
       // As Raycast's: what's typed in an open dropdown's list goes first, then the list, then
       // the keys go back to the search field. The panel stays.
@@ -852,8 +866,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
 
   /// `keepingMode` leaves a command's list or form as it is, to come back to (`leftOpen`).
   private func hide(keepingMode: Bool = false) {
-    // A pick isn't come back to: hidden any way, it's cancelled.
-    let keepingMode = keepingMode && model.mode != .pick
+    // A pick isn't come back to: hidden any way, it's cancelled. Nor is an extension's picture,
+    // whose command is stopped.
+    let keepingMode = keepingMode && model.mode != .pick && model.mode != .extensionImage
     finishPick(nil)
     finishQuestion(false)
     model.backdrop?.stop()
@@ -1066,7 +1081,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
       return Search.snippetSections(for: query, snippets: snippets, tag: model.snippetTag)
     }
     // No rows behind the form, so ⌘K and row shortcuts have nothing to act on.
-    if model.mode.isForm || model.mode == .scriptOutput { return [] }
+    if model.mode.isForm || model.mode == .scriptOutput || model.mode == .extensionImage {
+      return []
+    }
     // Menu bar apps too, as Raycast offers them Quit; not Ripcord, which Restart would wait inside.
     return rootSearch.sections(
       for: query, apps: apps, quicklinks: quicklinks, items: items,
@@ -1404,7 +1421,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
 
   /// An extension's `run` command, with what its fields hold: the panel closes, and its answer,
   /// or why it failed, shows over the screen; text it answers to paste goes into the app you were
-  /// in. A required field left empty opens to type in.
+  /// in. A required field left empty opens to type in. One that names an `image` keeps the panel
+  /// open on it until it answers, as Color Wheel keeps its wheel under the loupe; left before
+  /// that, the command is stopped and what it still answers is dropped.
   private func runExtension(_ command: ExtensionCommand, alternate: Bool = false) {
     let key = command.settingsKey
     let (arguments, missing) = command.arguments(from: model.argumentValues[key] ?? [])
@@ -1415,19 +1434,42 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
     // Typed for this run, as a script's fields empty once it runs; a dropdown's choice stays.
     forgetTyped(key)
-    if panel.isVisible { hide() }
+    let image = Self.image(of: command)
+    let cancel = image == nil ? nil : ExtensionRunner.Cancel()
+    if let image, let cancel {
+      // Its hotkey again while its picture is up closes it, as Color Wheel's did.
+      if model.mode == .extensionImage, panel.isVisible { return hide() }
+      model.extensionImage = (image, cancel)
+      model.extensionCommand = (command.command.title, command.icon)
+      // Run from one of its fields, which goes with the search bar: Esc is the picture's at once.
+      model.isEditingArgument = false
+      open(.extensionImage, toggles: false)
+    } else if panel.isVisible {
+      hide()
+    }
     if let line = command.command.running { HUD.show(line) }
     let title = command.manifest.title
     let preferences = extensionPreferences[command.manifest.name] ?? [:]
     DispatchQueue.global(qos: .userInitiated).async {
       let result = ExtensionRunner.run(
         command, arguments: arguments, preferences: preferences, alternate: alternate,
-        path: ScriptRunner.loginPath)
+        path: ScriptRunner.loginPath, cancel: cancel)
       DispatchQueue.main.async {
+        if let cancel {
+          // Left meanwhile: it was stopped, and nothing it answered is copied or shown.
+          guard self.model.extensionImage?.cancel === cancel else { return }
+          // Closed before the answer is acted on, as the panel is for any run command: text to
+          // paste goes into the app behind it.
+          self.model.extensionImage = nil
+          self.hide()
+        }
         switch result {
         case .success(let answer):
           if let text = answer.copy { self.perform(.copy(text)) }
-          if let text = answer.paste { self.clipboard.pasteSnippet(text) }
+          // After a panel hidden just now has given the key back to the app being pasted into.
+          if let text = answer.paste {
+            self.clipboard.pasteSnippet(text, after: cancel == nil ? 0 : 0.05)
+          }
           if let line = answer.hud {
             HUD.show(line, ExtensionList.Icon.hex(answer.color).map(HUD.Mark.swatch) ?? .none)
           }
@@ -1435,6 +1477,17 @@ final class LauncherController: NSObject, NSWindowDelegate {
         }
       }
     }
+  }
+
+  /// The picture a `run` command names, when it's a file inside its folder that reads as one.
+  /// A PNG's pixels are taken as 2x, whatever resolution it says: 600 across is drawn 300 wide.
+  private static func image(of command: ExtensionCommand) -> NSImage? {
+    guard let image = command.image.flatMap(NSImage.init(contentsOf:)),
+      let pixels = image.representations.first, pixels.pixelsWide > 0, pixels.pixelsHigh > 0
+    else { return nil }
+    image.size = NSSize(
+      width: CGFloat(pixels.pixelsWide) / 2, height: CGFloat(pixels.pixelsHigh) / 2)
+    return image
   }
 
   private var isRunningExtensionAction = false

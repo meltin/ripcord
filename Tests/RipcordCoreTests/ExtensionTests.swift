@@ -520,6 +520,52 @@ import Testing
     }
   }
 
+  @Test func aCancelledRunStopsAtOnce() throws {
+    // exec'd, so the signal reaches sleep itself and nothing is left running.
+    let (command, cleanup) = try command("exec sleep 30")
+    defer { cleanup() }
+    func run(_ cancel: ExtensionRunner.Cancel) -> Result<
+      ExtensionRunner.RunAnswer, ExtensionRunner.Failure
+    > {
+      ExtensionRunner.run(
+        command, arguments: [:], path: "/usr/bin:/bin", timeout: 30, cancel: cancel)
+    }
+    let start = Date.now
+    let cancel = ExtensionRunner.Cancel()
+    DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { cancel.cancel() }
+    #expect(throws: ExtensionRunner.Failure.cancelled) { try run(cancel).get() }
+    // Asked before it started, it's stopped as it starts.
+    let early = ExtensionRunner.Cancel()
+    early.cancel()
+    #expect(throws: ExtensionRunner.Failure.cancelled) { try run(early).get() }
+    // Well short of the 30 seconds it sleeps, with room for a slow machine's start.
+    #expect(Date.now.timeIntervalSince(start) < 20)
+  }
+
+  @Test func aRunCommandNamesAPictureInsideItsFolder() throws {
+    func image(_ value: String, mode: String = "run") throws -> URL? {
+      let manifest = try JSONDecoder().decode(
+        ExtensionManifest.self,
+        from: Data(
+          """
+          {"apiVersion": 1, "name": "t", "title": "T", "commands": [
+            {"name": "c", "title": "C", "mode": "\(mode)", "run": "c", "image": \(value)}]}
+          """.utf8))
+      return ExtensionCommand(
+        folder: URL(fileURLWithPath: "/tmp/t"), manifest: manifest, command: manifest.commands[0],
+        icon: nil
+      ).image
+    }
+    #expect(try image(#""wheel.png""#)?.path == "/tmp/t/wheel.png")
+    #expect(try image(#""assets/wheel.png""#)?.path == "/tmp/t/assets/wheel.png")
+    // Only a `run` command's; one of another type is left out, the command staying.
+    #expect(try image(#""wheel.png""#, mode: "list") == nil)
+    #expect(try image("3") == nil)
+    for outside in ["/tmp/w.png", "../w.png", "a/../../w.png", "./w.png", "a//w.png", ""] {
+      #expect(try image("\"\(outside)\"") == nil)
+    }
+  }
+
   @Test func aFailureSaysWhatItWroteLast() throws {
     #expect(throws: ExtensionRunner.Failure.failed(3, "no file there")) {
       try list("echo starting >&2; echo 'no file there' >&2; exit 3").get()

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 
@@ -19,7 +20,7 @@ import Testing
   /// An archive as GitHub serves the repository: one top folder holding the extensions.
   private func archive(
     in scratch: Scratch, name: String = "demo", manifestName: String = "demo",
-    permissions: [String] = ["exec"], link: Bool = false
+    permissions: [String] = ["exec"], link: Bool = false, binary: [String: String]? = nil
   ) throws -> URL {
     let source = scratch.url.appending(path: "src-\(UUID().uuidString)")
     let top = source.appending(path: "extensions-main")
@@ -29,7 +30,7 @@ import Testing
     let manifest: [String: Any] = [
       "apiVersion": 1, "name": manifestName, "title": "Demo", "permissions": permissions,
       "commands": [["name": "go", "title": "Go", "mode": "run", "run": "bin/go"]],
-    ]
+    ].merging(binary.map { ["binary": $0] } ?? [:]) { $1 }
     try JSONSerialization.data(withJSONObject: manifest).write(
       to: folder.appending(path: "ripcord.json"))
     let script = folder.appending(path: "bin/go")
@@ -91,6 +92,58 @@ import Testing
         try FileManager.default.removeItem(at: $0)
       })
     #expect(trashed == ["demo"])
+  }
+
+  @Test func fetchesTheExecutableAManifestNamesAndChecksIt() throws {
+    let scratch = try Scratch()
+    let root = scratch.url.appending(path: "extensions")
+    let native = Store.Entry(
+      name: "demo", title: "Demo", version: "1.0.0", path: "demo", permissions: ["native"])
+    let release = Store.releasesURL + "demo-1.0.0/demo"
+    // Another file's.
+    let sha = SHA256Hex.of("other")
+    func install(
+      path: String = "bin/demo", url: String = release, sha256: String = sha,
+      permissions: [String] = ["native"], fetch: (URL) throws -> Data = { _ in Data("built".utf8) }
+    ) throws -> URL {
+      var entry = native
+      entry.permissions = permissions
+      return try Store.install(
+        entry,
+        archive: archive(
+          in: scratch, permissions: permissions,
+          binary: ["path": path, "url": url, "sha256": sha256]),
+        into: root, fetch: fetch, trash: { try FileManager.default.removeItem(at: $0) })
+    }
+    let real = SHA256Hex.of("built")
+    let installed = try install(sha256: real.uppercased())
+    #expect(
+      FileManager.default.isExecutableFile(atPath: installed.appending(path: "bin/demo").path))
+    // Another file than the one published, or none: nothing new is installed.
+    #expect(throws: Store.Failure.binaryMismatch) { try install() }
+    #expect(throws: Store.Failure.cantFetch) {
+      try install(sha256: real, fetch: { _ in throw Store.Failure.cantFetch })
+    }
+    // From elsewhere, bound outside the folder, or not declared.
+    #expect(throws: Store.Failure.badBinary) {
+      try install(url: "https://example.com/demo", sha256: real)
+    }
+    #expect(throws: Store.Failure.badBinary) { try install(path: "../demo", sha256: real) }
+    #expect(throws: Store.Failure.badBinary) { try install(path: "/tmp/demo", sha256: real) }
+    #expect(throws: Store.Failure.badBinary) { try install(sha256: real, permissions: ["exec"]) }
+    #expect(throws: Store.Failure.badBinary) {
+      try install(url: Store.releasesURL + "../../../other/demo", sha256: real)
+    }
+    #expect(FileManager.default.fileExists(atPath: installed.appending(path: "bin/demo").path))
+    // A link in the folder is refused before anything is fetched through it.
+    #expect(throws: Store.Failure.holdsLink) {
+      try Store.install(
+        native,
+        archive: archive(
+          in: scratch, permissions: ["native"], link: true,
+          binary: ["path": "escape/demo", "url": release, "sha256": real]),
+        into: root, fetch: { _ in throw Store.Failure.cantFetch })
+    }
   }
 
   @Test func anEntryMayNameTheAppItsFor() throws {
@@ -316,5 +369,11 @@ import Testing
       try Store.install(demo, archive: archive(in: scratch), into: root, trash: { _ in })
     }
     #expect(FileManager.default.fileExists(atPath: mine.path))
+  }
+}
+
+private enum SHA256Hex {
+  static func of(_ text: String) -> String {
+    SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
   }
 }

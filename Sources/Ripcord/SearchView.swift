@@ -41,7 +41,9 @@ struct SearchView: View {
           Image(nsImage: logo).renderingMode(.template).foregroundStyle(.secondary)
             .transition(.opacity)
         }
-        if model.mode.isForm || model.mode == .scriptOutput || model.mode == .colorWheel {
+        if model.mode.isForm
+          || [.scriptOutput, .colorWheel, .extensionImage].contains(model.mode)
+        {
           // Only the way back, as Raycast's forms have: the footer names the command.
           Spacer()
         } else {
@@ -141,6 +143,11 @@ struct SearchView: View {
         StoreDetailView(detail: detail)
       } else if model.mode == .colorWheel {
         ColorWheel()
+      } else if model.mode == .extensionImage, let shown = model.extensionImage {
+        // Where Color Wheel's wheel is, at its own size, smaller when the panel is.
+        Image(nsImage: shown.image).resizable().scaledToFit()
+          .frame(maxWidth: shown.image.size.width, maxHeight: shown.image.size.height)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if model.mode == .datePicker {
         DateGrid(dates: model.dates, onCommand: onCommand)
       } else if model.sections.isEmpty {
@@ -199,7 +206,7 @@ struct SearchView: View {
     .overlay(alignment: .bottom) {
       Footer(
         selected: model.selected, mode: model.mode, command: model.footerCommand,
-        extensionCommand: model.mode == .extensionList
+        extensionCommand: model.mode == .extensionList || model.mode == .extensionImage
           ? model.extensionCommand
           : model.mode == .extensionForm
             ? model.extensionCommand.map { (model.extensionForm?.title ?? $0.title, $0.icon) }
@@ -348,7 +355,7 @@ private struct EmptyState: View {
       "Colors you pick with Pick Color show up here."
     case .colors:
       "No color matches “\(query)”."
-    case .colorWheel, .datePicker:
+    case .colorWheel, .datePicker, .extensionImage:
       ""
     case .favoriteColors where query.trimmingCharacters(in: .whitespaces).isEmpty:
       "Add colors to your favorites from Color History, with ⇧⌘F."
@@ -3232,7 +3239,7 @@ extension LauncherMode {
     case .colorNames: "Search HEX (#00ff00)"
     case .convertColor: "Type or paste a color..."
     case .favoriteColors: "Search favorite colors"
-    case .colorWheel: ""
+    case .colorWheel, .extensionImage: ""
     case .emoji: "Search Emoji & Symbols…"
     case .notes: "Search Notes…"
     case .snippetForm, .quicklinkForm, .extensionForm: ""
