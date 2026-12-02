@@ -130,9 +130,16 @@ A Ripcord older than `paste` ignores it.
   `paste`, `run` (calls the same executable with `action` and `data`, and takes its response: a
   new list, a `detail`, a `hud` or nothing), `push` (another command's view) and `quicklook`. The
   first is Return, the second ⌘Return, the rest in ⌘K. Ripcord runs `open`, `copy` and `run` so
-  far; a `run`'s answer may hold `sections`, a `hud`, both or nothing, and without `sections` the
-  command is asked for its list again. It may hold a `form` instead, shown over the list. `confirm` is a question the panel asks before a `run`, the
+  far, and `reveal` (a path, selected in Finder); a `run`'s answer may hold `sections`, a `hud`, both or nothing, and without `sections` the
+  command is asked for its list again. It may hold a `form` instead, shown over the list, or a `menu` (a `title` and `actions`), shown
+  in the action menu's place as a built-in's submenu is, read as it's asked for. An action's `icon`
+  names its icon in the menu, by a name in Ripcord's icon table, and `section: true` draws a line
+  above it. `confirm` is a question the panel asks before a `run`, the
   action's title its answer. `style: destructive` draws the row red, as Raycast does.
+- A list's own words stand beside `sections`: `placeholder` for the search field, `empty` for a
+  list with no rows and `noMatch` for one where nothing matches (`{query}` is what's typed).
+  `match: contains` keeps the rows that hold what's typed, in the list's order, as a built-in list
+  read in a file's order did; without it rows match fuzzily, the best first.
 - **`detail`** is Markdown, with a `metadata` list as the Information pane and an optional color
   swatch.
 - **`form`** is what a `form` command answers, or a row's `run` action, drawn as Add Bookmark's
@@ -146,7 +153,15 @@ A Ripcord older than `paste` ignores it.
   `"errors": {"url": "Enter a URL."}` keeps the form and shows each under its field; one with
   `sections` shows that list; a `hud` is shown unless there are errors. With neither, a form a
   row opened goes back to its list, which is asked for again, and a `form` command's closes the
-  panel. Esc leaves a row's form for its list, and a command's for the root search.
+  panel. Esc leaves a row's form for its list, and a command's for the root search. A submit may
+  answer a `form` again, with a `hud` saying why: it takes the open one's place, filled by the
+  command from the `arguments` it was sent, for when what the form was made from changed. A
+  field's `when` (`{"group": "new"}`) shows it only while those fields hold those values, and an
+  option's `section: true` draws a line above it. A dropdown opens as Raycast's does: a list
+  under it with a search line, which Tab reaches and the arrows, Return and typing work. A `form` command's form left unfinished is a
+  draft, kept across relaunches and listed under the root's Drafts as Create Snippet's is: only
+  once it differs from what the command filled it with, and gone once it's submitted. Opening the
+  command again asks it for its form with the draft as `arguments`, to fill it from.
 
 ### Background commands
 

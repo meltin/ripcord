@@ -591,3 +591,89 @@ import Testing
     }
   }
 }
+
+@Suite struct ExtensionContractAdditionsTests {
+  private func links() throws -> ExtensionCommand {
+    let extensions = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appending(path: "Fixtures/extensions")
+    return try #require(ExtensionCommand.scan(extensions).first { $0.manifest.name == "links" })
+  }
+
+  @Test func anActionNamesItsIconItsLineAndAFileToReveal() throws {
+    let list = try JSONDecoder().decode(
+      ExtensionList.self,
+      from: Data(
+        #"""
+        {"sections": [{"items": [{"id": "1", "title": "A", "actions": [
+          {"title": "Open", "type": "open", "target": "https://a.example"},
+          {"title": "Edit", "type": "run", "action": "edit", "icon": "pencil", "section": true},
+          {"title": "Reveal", "type": "reveal", "target": "/tmp/a.md", "shortcut": "cmd+shift+o"},
+          {"title": "Nowhere", "type": "reveal", "target": "a.md"}]}]}]}
+        """#.utf8))
+    let menu = try #require(
+      Search.extensionSections(for: "", list: list, command: try links()).first?.results.first?
+        .menu)
+    #expect(menu.map(\.title) == ["Open", "Edit", "Reveal"])
+    #expect(menu.map(\.symbol) == ["arrow.up.right.square", "pencil", "folder"])
+    #expect(menu.map(\.startsSection) == [false, true, false])
+    #expect(menu[2].action == .reveal(URL(fileURLWithPath: "/tmp/a.md")))
+    #expect(menu[2].shortcut == "⇧⌘O")
+  }
+
+  @Test func aListMatchesByContainingWhatsTypedInItsOrder() throws {
+    func titles(_ match: String, _ query: String) throws -> [String] {
+      let list = try JSONDecoder().decode(
+        ExtensionList.self,
+        from: Data(
+          """
+          {\(match)"noMatch": "No link matches “{query}”.", "sections": [{"items": [
+            {"id": "1", "title": "Garden hit", "actions": [{"title": "C", "type": "copy", "text": "a"}]},
+            {"id": "2", "title": "git", "actions": [{"title": "C", "type": "copy", "text": "b"}]}]}]}
+          """.utf8))
+      #expect(list.noMatch == "No link matches “{query}”.")
+      return Search.extensionSections(for: query, list: list, command: try links())
+        .flatMap(\.results).map(\.title)
+    }
+    // Fuzzily, "git" is in both and the closer one leads; containing it, only one has it.
+    #expect(try titles("", "git") == ["git", "Garden hit"])
+    #expect(try titles(#""match": "contains","#, "git") == ["git"])
+    #expect(try titles(#""match": "contains","#, "hit") == ["Garden hit"])
+  }
+
+  @Test func aRunActionCanAnswerAMenuAndASubmitAForm() throws {
+    let submit = try ExtensionRunner.submitAnswer(
+      Data(#"{"hud": "It changed.", "form": {"fields": [{"name": "t", "type": "text"}]}}"#.utf8)
+    ).get()
+    guard case .form(let form, let hud) = submit else {
+      Issue.record("\(submit)")
+      return
+    }
+    #expect(hud == "It changed." && form.fields.map(\.name) == ["t"])
+    let menu = try JSONDecoder().decode(
+      ExtensionMenu.self,
+      from: Data(
+        #"{"title": "Move", "actions": [{"title": "Work", "type": "run", "action": "to", "shortcut": "cmd+e"}, {"title": "Home", "type": "run", "action": "to"}]}"#
+          .utf8))
+    // A menu's actions have their own keys only: none is Return's or ⌘Return's by its place.
+    #expect(
+      Search.menu(for: menu.actions, command: try links()).map(\.shortcut) == ["⌘E", ""])
+  }
+
+  @Test func aFieldShowsForOneChoiceAndADraftIsNamedByItsFirstLine() throws {
+    let form = try JSONDecoder().decode(
+      ExtensionForm.self,
+      from: Data(
+        #"""
+        {"fields": [{"name": "title", "type": "text"}, {"name": "url", "type": "text"},
+          {"name": "group", "type": "dropdown", "options": [{"title": "None", "value": "0"}, {"title": "New…", "value": "new"}]},
+          {"name": "newGroup", "type": "text", "when": {"group": "new"}}]}
+        """#.utf8))
+    let name = form.fields[3]
+    #expect(!ExtensionForm.shows(name, with: ["group": "0"]))
+    #expect(ExtensionForm.shows(name, with: ["group": "new"]))
+    #expect(ExtensionForm.shows(form.fields[0], with: [:]))
+    #expect(
+      form.draftName(of: ["title": " ", "url": "https://a.example\nb"]) == "https://a.example")
+    #expect(form.draftName(of: [:]) == "")
+  }
+}

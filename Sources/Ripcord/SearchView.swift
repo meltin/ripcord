@@ -50,7 +50,8 @@ struct SearchView: View {
             placeholder: model.mode == .pick
               ? model.pickPlaceholder ?? model.mode.placeholder
               : model.mode == .extensionList
-                ? model.extensionTitle.map { "Search \($0)…" } ?? model.mode.placeholder
+                ? model.extensionTexts.placeholder
+                  ?? model.extensionTitle.map { "Search \($0)…" } ?? model.mode.placeholder
                 : model.mode.placeholder,
             sidewaysArrows: model.mode == .emoji || model.mode == .datePicker,
             shiftArrows: model.mode == .datePicker,
@@ -138,7 +139,7 @@ struct SearchView: View {
       } else if model.sections.isEmpty {
         EmptyState(
           query: model.query, mode: model.mode,
-          storeStatus: model.storeStatus)
+          storeStatus: model.storeStatus, extensionTexts: model.extensionTexts)
       } else if model.mode == .emoji {
         EmojiGrid(model: model, onCommand: onCommand)
       } else if [
@@ -198,6 +199,22 @@ struct SearchView: View {
             : nil,
         submitTitle: model.extensionForm?.submit ?? "Submit",
         pasteTarget: model.pasteTarget, onCommand: onCommand)
+    }
+    // A form dropdown's open list, under the dropdown, in a window of its own so it can run
+    // past the panel's edge, as Raycast's does.
+    .overlayPreferenceValue(FormMenuAnchor.self) { anchor in
+      if let menu = model.formMenu, let anchor {
+        GeometryReader { proxy in
+          let frame = proxy[anchor]
+          ZStack(alignment: .topLeading) {
+            Color.clear.contentShape(Rectangle()).onTapGesture { model.formMenu = nil }
+            FormMenuPresenter(menu: menu)
+              .frame(width: frame.width, height: frame.height)
+              .offset(x: frame.minX, y: frame.minY)
+              .allowsHitTesting(false)
+          }
+        }
+      }
     }
     // An argument dropdown's open list, under the dropdown, over the rows.
     .overlayPreferenceValue(ArgumentAnchors.self) { anchors in
@@ -274,6 +291,8 @@ private struct EmptyState: View {
   let query: String
   let mode: LauncherMode
   var storeStatus = StoreStatus.ready
+  /// The open extension's own words for a list with no rows, and one where nothing matches.
+  var extensionTexts: (placeholder: String?, empty: String?, noMatch: String?) = (nil, nil, nil)
 
   private var message: String {
     switch mode {
@@ -344,9 +363,9 @@ private struct EmptyState: View {
     case .pick:
       "No line matches “\(query)”."
     case .extensionList where query.trimmingCharacters(in: .whitespaces).isEmpty:
-      "Nothing to show."
+      extensionTexts.empty ?? "Nothing to show."
     case .extensionList:
-      "Nothing matches “\(query)”."
+      extensionTexts.noMatch?.replacing("{query}", with: query) ?? "Nothing matches “\(query)”."
     case .store:
       switch storeStatus {
       case .loading: "Loading the Store…"
@@ -469,7 +488,7 @@ struct ResultIcon: View {
       Circle().fill(Self.dotColor(result.dot ?? "")).frame(width: 10, height: 10)
         .frame(width: 24, height: 24)
     case _ where result.kind == .extensionItem || result.kind == .storeExtension, .openExtension,
-      .extensionRun, .store:
+      .extensionRun, .store, .discardFormDraft:
       // The extension's own icon, as Raycast draws an extension's on its commands and rows.
       if let url = result.thumbnail, let icon = ExtensionIconImage(url: url, size: 24) {
         icon
@@ -1126,7 +1145,7 @@ private struct BookmarkForm: View {
   @Bindable var model: LauncherModel
   @FocusState private var focus: Field?
 
-  enum Field: CaseIterable { case title, url, description, newGroup }
+  enum Field: CaseIterable { case title, url, description, group, newGroup }
 
   var body: some View {
     formGrid {
@@ -1178,22 +1197,27 @@ private struct BookmarkForm: View {
   }
 
   private var groupMenu: some View {
-    FormDropdown(title: model.bookmarkDraft.heading.map(name(of:)) ?? "New Group…") {
-      ForEach(model.bookmarkDraft.headings, id: \.line) { heading in
-        Button(name(of: heading)) { model.bookmarkDraft.heading = heading }
-      }
-      Divider()
-      Button("New Group…") {
-        model.bookmarkDraft.heading = nil
-        // On the next pass: the name field only appears with this change.
-        DispatchQueue.main.async { focus = .newGroup }
-      }
+    let headings = model.bookmarkDraft.headings
+    return FormDropdown(
+      model: model, id: "group",
+      title: model.bookmarkDraft.heading.map(name(of:)) ?? "New Group…",
+      choices: headings.map { FormMenu.Choice(title: name(of: $0), value: "\($0.line)") }
+        + [FormMenu.Choice(title: "New Group…", value: "new", startsSection: true)],
+      selected: model.bookmarkDraft.heading.map { "\($0.line)" } ?? "new",
+      isFocused: focus == .group, onFocus: { focus = .group }
+    ) { value in
+      model.bookmarkDraft.heading = headings.first { "\($0.line)" == value }
+      // On the next pass: the name field only appears with this change.
+      if value == "new" { DispatchQueue.main.async { focus = .newGroup } }
     }
+    .focused($focus, equals: .group)
+    .tabs(from: .group, focus: $focus, among: fields)
   }
 
   /// The fields Tab steps through: the new group's name only while it shows.
   private var fields: [Field] {
-    model.bookmarkDraft.heading == nil ? Field.allCases : [.title, .url, .description]
+    model.bookmarkDraft.heading == nil
+      ? Field.allCases : [.title, .url, .description, .group]
   }
 
   /// Above the first heading is Raycast's "No group".
@@ -1205,8 +1229,11 @@ private struct BookmarkForm: View {
 /// A form of one column, as Raycast lays one out: its rows under the header, clear of the
 /// floating footer.
 @MainActor private func formGrid(@ViewBuilder rows: () -> some View) -> some View {
-  Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 18, content: rows)
+  Grid(alignment: .leading, horizontalSpacing: formLabelSpacing, verticalSpacing: 18, content: rows)
     .font(.system(size: Metrics.formFontSize))
+    // As much room right of the fields as the labels take left of them, so the fields sit in
+    // the panel's middle with the labels hung beside, as Raycast's forms do.
+    .padding(.trailing, formLabelWidth + formLabelSpacing)
     .padding(.top, 28)
     // Clear of the floating footer.
     .padding(.bottom, LauncherController.footerHeight + 12)
@@ -1217,39 +1244,282 @@ private struct BookmarkForm: View {
 /// separator is, so the grid lays out the very views the forms had of their own.
 @MainActor private func formLabel(_ text: String) -> some View {
   Text(text).font(.system(size: Metrics.formLabelFontSize)).foregroundStyle(.secondary)
+    .frame(width: formLabelWidth, alignment: .trailing)
     .gridColumnAlignment(.trailing)
 }
 
+/// The label column's width, the same in every form, and its gap to the fields.
+private let formLabelWidth: CGFloat = 120
+private let formLabelSpacing: CGFloat = 20
+
 /// The line across such a form, as Add Bookmark has above its group.
 @MainActor private func formSeparator() -> some View {
-  Divider().opacity(0.5).gridCellColumns(2).padding(.vertical, 4)
-    .padding(.horizontal, 14)
+  // Across the panel, not the grid, which is set left of its middle.
+  Color.clear.frame(height: 9).gridCellColumns(2)
+    .overlay {
+      Divider().opacity(0.5).frame(width: LauncherController.size.width - 28)
+        .offset(x: (formLabelWidth + formLabelSpacing) / 2)
+    }
 }
 
-/// A form's dropdown, as a field of the same width with the choice on the left and a chevron on
-/// the right, as Raycast's dropdown is.
-private struct FormDropdown<Choices: View>: View {
+/// A form's dropdown, as Raycast's: a field of the same width with the choice on the left and a
+/// chevron on the right, which Tab reaches. Space, Return, an arrow, a letter or a click opens
+/// its list, drawn over the form by `FormMenuCard`.
+private struct FormDropdown: View {
+  let model: LauncherModel
+  let id: String
   let title: String
-  @ViewBuilder let choices: Choices
+  let choices: [FormMenu.Choice]
+  let selected: String
+  let isFocused: Bool
+  let onFocus: () -> Void
+  let onPick: (String) -> Void
+
+  private var isOpen: Bool { model.formMenu?.id == id }
 
   var body: some View {
-    Menu {
-      choices
-    } label: {
-      HStack {
-        Text(title)
-        Spacer(minLength: 8)
-        Glyph("chevron.down", pointSize: 11)
-          .foregroundStyle(.secondary)
-      }
-      .padding(.horizontal, Metrics.formFieldPadding)
-      .frame(width: Metrics.formFieldWidth, height: Metrics.formFieldHeight)
-      .contentShape(Rectangle())
+    HStack {
+      Text(title).lineLimit(1)
+      Spacer(minLength: 8)
+      Glyph(isOpen ? "chevron.up" : "chevron.down", pointSize: 11)
+        .foregroundStyle(.secondary)
     }
-    .menuStyle(.button)
-    .buttonStyle(.plain)
-    .menuIndicator(.hidden)
-    .field(isFocused: false)
+    .padding(.horizontal, Metrics.formFieldPadding)
+    .frame(width: Metrics.formFieldWidth, height: Metrics.formFieldHeight)
+    .contentShape(Rectangle())
+    .onTapGesture {
+      onFocus()
+      if isOpen { model.formMenu = nil } else { open() }
+    }
+    .field(isFocused: isFocused || isOpen)
+    .anchorPreference(key: FormMenuAnchor.self, value: .bounds) { isOpen ? $0 : nil }
+    // Takes the keys whatever the system's keyboard navigation setting says, as a field does.
+    .focusable(true, interactions: .edit)
+    .focusEffectDisabled()
+    .onKeyPress(phases: [.down, .repeat]) { press in key(press) }
+    .onChange(of: isFocused) { _, focused in
+      if !focused, isOpen { model.formMenu = nil }
+    }
+    .accessibilityElement()
+    .accessibilityLabel(title)
+    .accessibilityAddTraits(.isButton)
+  }
+
+  private func open(filter: String = "") {
+    var menu = FormMenu(id: id, choices: choices, filter: filter) { value in
+      model.formMenu = nil
+      onPick(value)
+    }
+    menu.highlight = filter.isEmpty ? choices.firstIndex { $0.value == selected } ?? 0 : 0
+    model.formMenu = menu
+  }
+
+  private func key(_ press: KeyPress) -> KeyPress.Result {
+    // ⌘ and ⌃ keys stay the form's, as ⌘↵ saves.
+    guard press.modifiers.isDisjoint(with: [.command, .control]) else { return .ignored }
+    let printable =
+      !press.characters.isEmpty
+      && press.characters.unicodeScalars.allSatisfy {
+        !CharacterSet.controlCharacters.contains($0) && !(0xF700...0xF8FF).contains($0.value)
+      }
+    guard let menu = model.formMenu, isOpen else {
+      switch press.key {
+      case .space, .return, .downArrow, .upArrow: open()
+      default:
+        guard printable else { return .ignored }
+        open(filter: press.characters)
+      }
+      return .handled
+    }
+    switch press.key {
+    case .upArrow: model.formMenu?.highlight = max(menu.highlight - 1, 0)
+    case .downArrow:
+      model.formMenu?.highlight = min(menu.highlight + 1, max(menu.shown.count - 1, 0))
+    case .return:
+      guard menu.shown.indices.contains(menu.highlight) else { return .handled }
+      menu.pick(menu.shown[menu.highlight].value)
+    case .escape: model.formMenu = nil
+    case .tab, KeyEquivalent("\u{19}"):
+      // Closed, and on to the next field.
+      model.formMenu = nil
+      return .ignored
+    // The Delete key arrives as U+007F, which `.delete` (U+0008) isn't.
+    case .delete, .deleteForward, KeyEquivalent("\u{7F}"):
+      model.formMenu?.filter = String(menu.filter.dropLast())
+      model.formMenu?.highlight = 0
+    default:
+      guard printable else { return .handled }
+      model.formMenu?.filter = menu.filter + press.characters
+      model.formMenu?.highlight = 0
+    }
+    return .handled
+  }
+}
+
+/// Where the form dropdown whose list is open sits, for the list to be drawn under it.
+private struct FormMenuAnchor: PreferenceKey {
+  static let defaultValue: Anchor<CGRect>? = nil
+  static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+    value = nextValue() ?? value
+  }
+}
+
+/// Shows a form dropdown's list in a child window under the dropdown it's laid over: the panel
+/// clips what it draws, and the list of a dropdown low in a form doesn't fit inside.
+private struct FormMenuPresenter: NSViewRepresentable {
+  let menu: FormMenu
+
+  final class Coordinator {
+    var window: NSPanel?
+    /// One view for as long as the list is open, so it scrolls on from where it was.
+    var host: NSHostingView<AnyView>?
+  }
+
+  func makeCoordinator() -> Coordinator { Coordinator() }
+  func makeNSView(context: Context) -> NSView { NSView() }
+
+  func updateNSView(_ view: NSView, context: Context) {
+    // On the next pass: the view has no window or place yet as it's made.
+    DispatchQueue.main.async {
+      guard let parent = view.window else { return }
+      let panel = context.coordinator.window ?? Self.makePanel()
+      // Room around the card for its shadow, which the window's own would draw square.
+      let margin = Self.shadowMargin
+      let card = AnyView(
+        FormMenuCard(menu: menu)
+          .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
+          .padding(margin))
+      let host = context.coordinator.host ?? NSHostingView(rootView: card)
+      host.rootView = card
+      if context.coordinator.host == nil {
+        panel.contentView = host
+        context.coordinator.host = host
+      }
+      let size = host.fittingSize
+      let field = parent.convertToScreen(view.convert(view.bounds, to: nil))
+      panel.setFrame(
+        NSRect(
+          x: field.minX - margin - FormMenuCard.overhang,
+          y: field.minY - 8 - size.height + margin, width: size.width,
+          height: size.height),
+        display: true)
+      if context.coordinator.window == nil {
+        parent.addChildWindow(panel, ordered: .above)
+        context.coordinator.window = panel
+      }
+    }
+  }
+
+  static func dismantleNSView(_ view: NSView, coordinator: Coordinator) {
+    guard let panel = coordinator.window else { return }
+    panel.parent?.removeChildWindow(panel)
+    panel.orderOut(nil)
+    coordinator.window = nil
+    coordinator.host = nil
+  }
+
+  private static let shadowMargin: CGFloat = 24
+
+  /// Never key: the keys stay with the dropdown in the panel, which would close on losing them.
+  private static func makePanel() -> NSPanel {
+    let panel = NSPanel(
+      contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
+      defer: false)
+    panel.isOpaque = false
+    panel.backgroundColor = .clear
+    panel.hasShadow = false
+    return panel
+  }
+}
+
+/// A form dropdown's open list, as Raycast's: a search line on top and the choices, filtered by
+/// what's typed, the dropdown's own width.
+private struct FormMenuCard: View {
+  let menu: FormMenu
+
+  /// Rows before the list scrolls.
+  static let visibleRows = 6
+
+  /// Wider than its dropdown by this much on each side, as Raycast's is.
+  static let overhang: CGFloat = 4
+  private static let rowHeight: CGFloat = 36
+  private static let inset: CGFloat = 8
+
+  var body: some View {
+    let shown = menu.shown
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 0) {
+        Text(menu.filter.isEmpty ? "Search…" : menu.filter)
+          .foregroundStyle(menu.filter.isEmpty ? .tertiary : .primary)
+          .lineLimit(1)
+          .truncationMode(.head)
+        // A caret, as the field the text appears to be typed into would show.
+        Rectangle().fill(Color(nsColor: FocusingTextField.caretColor)).frame(width: 2, height: 16)
+          .padding(.leading, menu.filter.isEmpty ? 0 : 1)
+        Spacer()
+      }
+      .font(.system(size: Metrics.cardFontSize))
+      .padding(.horizontal, Self.inset * 2)
+      .frame(height: 40)
+      // Edge to edge, as Raycast's line under the search is.
+      Divider().opacity(0.5)
+      Group {
+        if shown.isEmpty {
+          Text("No Results").font(.system(size: Metrics.cardFontSize)).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity).frame(height: Self.rowHeight)
+        } else if shown.count > Self.visibleRows {
+          ScrollViewReader { proxy in
+            ScrollView { rows(shown) }
+              .thinScroller()
+              .frame(height: CGFloat(Self.visibleRows) * Self.rowHeight)
+              .onChange(of: menu.highlight) { _, now in proxy.scrollTo(now) }
+              // On the next pass: nothing is laid out to scroll to as it appears.
+              .onAppear { DispatchQueue.main.async { proxy.scrollTo(menu.highlight) } }
+          }
+        } else {
+          rows(shown)
+        }
+      }
+      .padding(Self.inset)
+    }
+    .frame(width: Metrics.formFieldWidth + Self.overhang * 2)
+    // Not glass or a material: past the panel's edge it's over whatever is on screen, which
+    // shows through them. Raycast's is opaque.
+    .background(
+      Color(nsColor: .controlBackgroundColor),
+      in: RoundedRectangle(cornerRadius: Metrics.cardRadius)
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: Metrics.cardRadius)
+        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+  }
+
+  private func rows(_ shown: [FormMenu.Choice]) -> some View {
+    VStack(spacing: 0) {
+      ForEach(Array(shown.enumerated()), id: \.offset) { index, choice in
+        // One view a row, line and all: scrolling to a row whose line is a view of its own
+        // stops at the line.
+        VStack(spacing: 0) {
+          // No line over the first row, or while filtering, where the groups it parts are gone.
+          if choice.startsSection, index > 0, menu.filter.isEmpty {
+            Divider().opacity(0.5).padding(.vertical, Self.inset)
+              .padding(.horizontal, -Self.inset)
+          }
+          Text(choice.title)
+            .font(.system(size: Metrics.cardFontSize))
+            .lineLimit(1)
+            .padding(.horizontal, Self.inset)
+            .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
+            .background(
+              RoundedRectangle(cornerRadius: Metrics.cardRowRadius)
+                .fill(Color.primary.opacity(index == menu.highlight ? 0.1 : 0))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: Metrics.cardRowRadius))
+            .onTapGesture { menu.pick(choice.value) }
+        }
+        .id(index)
+      }
+    }
   }
 }
 
@@ -1266,7 +1536,9 @@ private struct ExtensionFormView: View {
     // extension needs more than fit.
     formGrid {
       ForEach(Array(form.fields.enumerated()), id: \.offset) { index, field in
-        if field.type == "separator" {
+        if !ExtensionForm.shows(field, with: model.extensionFormValues) {
+          EmptyView()
+        } else if field.type == "separator" {
           formSeparator()
         } else if let name = field.name {
           // A text box's label beside its first line, where a field's is.
@@ -1294,12 +1566,21 @@ private struct ExtensionFormView: View {
       model.extensionFormFocusRequest = nil
       if let index = typed.first(where: { form.fields[$0].name == request }) { focus = index }
     }
+    // A field a choice brought in is what's typed in next, as New Group's name is.
+    .onChange(of: typed) { old, new in
+      // On the next pass: the field only appears with this change.
+      if let shown = new.first(where: { !old.contains($0) }) {
+        DispatchQueue.main.async { focus = shown }
+      }
+    }
   }
 
-  /// The fields typed in, which Tab steps through; a dropdown is left out, as Add Bookmark's
-  /// group is.
+  /// The fields Tab steps through, a dropdown among them, as Raycast's form has it.
   private var typed: [Int] {
-    form.fields.indices.filter { ["text", "textarea"].contains(form.fields[$0].type) }
+    form.fields.indices.filter {
+      ["text", "textarea", "dropdown"].contains(form.fields[$0].type)
+        && ExtensionForm.shows(form.fields[$0], with: model.extensionFormValues)
+    }
   }
 
   private func value(of name: String) -> Binding<String> {
@@ -1336,12 +1617,16 @@ private struct ExtensionFormView: View {
     case "dropdown":
       let options = field.options ?? []
       FormDropdown(
-        title: options.first { $0.value == model.extensionFormValues[name] }?.title ?? ""
-      ) {
-        ForEach(Array(options.enumerated()), id: \.offset) { _, option in
-          Button(option.title) { model.extensionFormValues[name] = option.value }
-        }
-      }
+        model: model, id: name,
+        title: options.first { $0.value == model.extensionFormValues[name] }?.title ?? "",
+        choices: options.map {
+          FormMenu.Choice(title: $0.title, value: $0.value, startsSection: $0.section == true)
+        },
+        selected: model.extensionFormValues[name] ?? "",
+        isFocused: focus == index, onFocus: { focus = index }
+      ) { model.extensionFormValues[name] = $0 }
+      .focused($focus, equals: index)
+      .tabs(from: index, focus: $focus, among: typed)
     case "checkbox":
       Toggle(
         field.label ?? "",
