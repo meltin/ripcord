@@ -60,22 +60,41 @@ struct ConfigureEditor {
 }
 
 /// The ⌘K actions of a row, or the root menu behind the footer's left button.
-/// A form dropdown's open list, as Raycast's: its choices, what's typed to filter them, and the
-/// highlighted one.
+/// A dropdown's open list, as Raycast's: its choices, what's typed to filter them, and the
+/// highlighted one. A form's dropdown and a list's filter at the search bar's end both open one.
 struct FormMenu {
   struct Choice: Equatable {
     var title: String
     var value: String
     /// A line above it, as above New Group….
     var startsSection = false
+    /// A Tabler icon before the title, by `Glyph`'s name.
+    var icon: String?
   }
+
+  /// A list's filter, which the search field's keys go to while it's open.
+  static let filterID = "filter"
 
   /// The dropdown it belongs to, by its field's name.
   var id: String
   var choices: [Choice]
   var filter = ""
-  var highlight = 0
+  /// By the keys; `point(at:)` for the pointer's.
+  var highlight = 0 { didSet { byPointer = false } }
+  /// Whether the pointer set the highlight: the list scrolls to it only for the keys, or its
+  /// rows would run under a resting pointer.
+  private(set) var byPointer = false
+  var placeholder = "Search…"
+  /// The list's width; nil for its dropdown's.
+  var width: CGFloat?
+  /// Its right edge on the dropdown's, for one at the panel's right end.
+  var trailing = false
   var pick: (String) -> Void
+
+  mutating func point(at index: Int) {
+    highlight = index
+    byPointer = true
+  }
 
   var shown: [Choice] {
     filter.isEmpty
@@ -274,6 +293,9 @@ final class LauncherModel {
   var argumentMenu: (filter: String, highlight: Int)?
   /// A form dropdown's open list.
   var formMenu: FormMenu?
+  /// Whether the list open has a filter at the search bar's end, and ⌘P's ask to open or close it.
+  var hasFilterMenu = false
+  var filterMenuToggle = 0
   /// The search field, taken back from an argument field, selects what it holds.
   var searchSelectsAll = false
 
@@ -643,7 +665,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
     panel.typingHandler = { [weak self] event in
       guard let self else { return false }
       guard model.confirmation == nil else { return answerQuestion(event) }
-      return typeIntoMenu(event) || typeIntoArgumentDropdown(event) || spaceAfterAlias(event)
+      return typeIntoMenu(event) || typeIntoFilter(event) || typeIntoArgumentDropdown(event)
+        || spaceAfterAlias(event)
         || spaceMarksDay(event) || switchFileSearch(event)
     }
     panel.escapeHandler = { [weak self] in
@@ -1090,6 +1113,32 @@ final class LauncherController: NSObject, NSWindowDelegate {
       // A click outside the card.
       case .back: closeEditor(backToMenu: false)
       default: break
+      }
+      return
+    }
+    // A list's open filter takes the arrows, Return and Esc, as the ⌘K menu does.
+    if let list = model.formMenu, list.id == FormMenu.filterID {
+      switch command {
+      case .up: model.formMenu?.highlight = max(list.highlight - 1, 0)
+      case .down:
+        model.formMenu?.highlight = min(list.highlight + 1, max(list.shown.count - 1, 0))
+      case .submit:
+        if list.shown.indices.contains(list.highlight) {
+          list.pick(list.shown[list.highlight].value)
+        }
+      case .cancel:
+        // Esc clears what's typed first, then closes, as Raycast's does.
+        if list.filter.isEmpty {
+          model.formMenu = nil
+        } else {
+          model.formMenu?.filter = ""
+          model.formMenu?.highlight = 0
+        }
+      case .left, .right: break
+      default:
+        // Anything else is for the list behind: the filter closes first.
+        model.formMenu = nil
+        return handle(command)
       }
       return
     }
@@ -2038,6 +2087,28 @@ final class LauncherController: NSObject, NSWindowDelegate {
     return true
   }
 
+  /// Letters typed while a list's filter is open go to its search line, and Delete takes the last
+  /// one back.
+  private func typeIntoFilter(_ event: NSEvent) -> Bool {
+    guard let list = model.formMenu, list.id == FormMenu.filterID else { return false }
+    if event.keyCode == UInt16(kVK_Delete) || event.keyCode == UInt16(kVK_ForwardDelete) {
+      model.formMenu?.filter = String(list.filter.dropLast())
+      model.formMenu?.highlight = 0
+      return true
+    }
+    // ⌘ and ⌃ keys stay shortcuts, as ⌘P closes it.
+    guard event.modifierFlags.isDisjoint(with: [.command, .control]) else { return false }
+    // Printable text only: arrows and the like come as function-key characters.
+    guard let text = event.characters, !text.isEmpty,
+      text.unicodeScalars.allSatisfy({
+        !CharacterSet.controlCharacters.contains($0) && !(0xF700...0xF8FF).contains($0.value)
+      })
+    else { return false }
+    model.formMenu?.filter = list.filter + text
+    model.formMenu?.highlight = 0
+    return true
+  }
+
   /// Letters typed while a menu is open go to its "Search for actions…", and Delete takes the
   /// last one back; arrows, Return and Esc still reach the field, and shortcuts still fire.
   private func typeIntoMenu(_ event: NSEvent) -> Bool {
@@ -2230,8 +2301,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
       toggleMenu(root: false)
       return true
     }
-    // ⌘P opens the list's filter at the search bar's end, as Raycast's dropdowns.
-    if flags == .command, key == "p", showFilterMenu() { return true }
+    // ⌘P opens the list's filter at the search bar's end, as Raycast's dropdowns, and closes it.
+    if flags == .command, key == "p", model.hasFilterMenu, model.menu == nil {
+      model.filterMenuToggle += 1
+      return true
+    }
     let symbols: [(NSEvent.ModifierFlags, String)] = [
       (.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘"),
     ]
@@ -2279,50 +2353,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
         HUD.show("Restarted \(name)", .done)
       }
     }
-  }
-
-  /// What the open filter menu's items pick, by their tag.
-  private var filterChoices: [() -> Void] = []
-
-  /// The list's filter as a menu under the search bar's right end: Clipboard History's types
-  /// and the Store's categories. False when the list has none.
-  private func showFilterMenu() -> Bool {
-    // Not over the ⌘K card or a question, which have the keys.
-    guard model.menu == nil, model.confirmation == nil else { return false }
-    // Each choice's title, whether it's the one picked, and what picks it.
-    let items: [(String, Bool, SearchCommand)]
-    switch model.mode {
-    case .clipboard:
-      items = ([nil] + ClipType.allCases).map {
-        ($0?.title ?? "All Types", $0 == model.clipType, .filterClipType($0))
-      }
-    case .store:
-      // Installed first, set apart, as Raycast's Store has it.
-      let filters = [.installed, nil] + model.storeCategories.map { Store.Filter.category($0) }
-      items = filters.map {
-        ($0?.title ?? "All Categories", $0 == model.storeFilter, .filterStore($0))
-      }
-    default: return false
-    }
-    let menu = NSMenu()
-    filterChoices = items.map { _, _, command in { [weak self] in self?.handle(command) } }
-    for (index, (title, isOn, _)) in items.enumerated() {
-      let item = NSMenuItem(title: title, action: #selector(pickFilter(_:)), keyEquivalent: "")
-      item.target = self
-      item.tag = index
-      item.state = isOn ? .on : .off
-      menu.addItem(item)
-      if index == 0 { menu.addItem(.separator()) }
-    }
-    let frame = panel.frame
-    menu.popUp(
-      positioning: nil,
-      at: NSPoint(x: frame.maxX - 200, y: frame.maxY - Self.fieldHeight + 6), in: nil)
-    return true
-  }
-
-  @objc private func pickFilter(_ item: NSMenuItem) {
-    if filterChoices.indices.contains(item.tag) { filterChoices[item.tag]() }
   }
 
   /// Runs a result's action; also what app, command and Quicklink hotkeys call.

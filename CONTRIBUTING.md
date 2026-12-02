@@ -37,6 +37,12 @@ These settled after side-by-side comparisons with Raycast; new UI should follow 
   always show.
 - **Nested corners**: a rounded row inside a rounded container gets the container's radius minus
   the inset between them, so the two curves run parallel.
+- **Dropdowns in the panel**: draw the open list with `DropdownCard`, as a form's dropdown, a
+  Script Command's argument and a list's filter do. No `Menu`, `Picker` or `NSMenu` there: the
+  system's menu has its own look and a blue highlight. A card that runs past the panel's edge
+  goes in a `FloatingCard`.
+- **The pointer**: whatever can be clicked answers it, with `.onPointer`. SwiftUI's `.onHover`
+  says nothing in a window without the keys, as a `FloatingCard`'s never has.
 - **Searchable lists in a dropdown**: rounded rows with a soft highlight that follows the pointer
   and ↑↓ (held keys repeat), Return to pick, and the search field at the bottom, focused as it
   opens.

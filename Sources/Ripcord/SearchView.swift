@@ -89,14 +89,15 @@ struct SearchView: View {
           }
           if model.mode == .clipboard {
             FilterMenu(
-              icon: "line.3.horizontal.decrease", allTitle: "All Types", items: ClipType.allCases,
+              model: model, icon: "line.3.horizontal.decrease", allTitle: "All Types",
+              noun: "Type", items: ClipType.allCases,
               selection: model.clipType, title: \.title
             ) { onCommand(.filterClipType($0)) }
           }
           if model.mode == .snippets {
             // Only tags of listed snippets: one on a snippet without text would list nothing.
             FilterMenu(
-              icon: "tag", allTitle: "All Tags",
+              model: model, icon: "tag", allTitle: "All Tags", noun: "Tag",
               items: Set(model.snippets.filter { !$0.text.isEmpty }.flatMap { $0.tags ?? [] })
                 .sorted {
                   $0.localizedStandardCompare($1) == .orderedAscending
@@ -106,16 +107,17 @@ struct SearchView: View {
           }
           if model.mode == .emoji {
             FilterMenu(
-              icon: "square.grid.2x2.fill", allTitle: "All Categories",
+              model: model, icon: "list.bullet", allTitle: "All Categories", noun: "Category",
               items: Array(model.emojiGroups.indices), selection: model.emojiCategory,
               title: { model.emojiGroups[$0] }
             ) { onCommand(.filterCategory($0)) }
           }
           if model.mode == .store {
             FilterMenu(
-              icon: "square.grid.2x2.fill", allTitle: "All Categories",
+              model: model, icon: "list.bullet", allTitle: "All Categories", noun: "Category",
               items: model.storeCategories.map { Store.Filter.category($0) },
-              selection: model.storeFilter, title: \.title, leading: .installed
+              selection: model.storeFilter, title: \.title, itemIcon: storeIcon,
+              leading: .installed
             ) { onCommand(.filterStore($0)) }
           }
         }
@@ -206,7 +208,7 @@ struct SearchView: View {
         submitTitle: model.extensionForm?.submit ?? "Submit",
         pasteTarget: model.pasteTarget, onCommand: onCommand)
     }
-    // A form dropdown's open list, under the dropdown, in a window of its own so it can run
+    // A form dropdown's or a filter's open list, under it, in a window of its own so it can run
     // past the panel's edge, as Raycast's does.
     .overlayPreferenceValue(FormMenuAnchor.self) { anchor in
       if let menu = model.formMenu, let anchor {
@@ -214,10 +216,16 @@ struct SearchView: View {
           let frame = proxy[anchor]
           ZStack(alignment: .topLeading) {
             Color.clear.contentShape(Rectangle()).onTapGesture { model.formMenu = nil }
-            FormMenuPresenter(menu: menu)
-              .frame(width: frame.width, height: frame.height)
-              .offset(x: frame.minX, y: frame.minY)
-              .allowsHitTesting(false)
+            FloatingCard(
+              placement: menu.trailing ? .belowTrailing : .below, overhang: DropdownCard.overhang
+            ) {
+              DropdownCard(
+                menu: menu, width: menu.width ?? Metrics.formFieldWidth + DropdownCard.overhang * 2
+              ) { model.formMenu?.point(at: $0) }
+            }
+            .frame(width: frame.width, height: frame.height)
+            .offset(x: frame.minX, y: frame.minY)
+            .allowsHitTesting(false)
           }
         }
       }
@@ -1174,7 +1182,7 @@ private let formLabelSpacing: CGFloat = 20
 
 /// A form's dropdown, as Raycast's: a field of the same width with the choice on the left and a
 /// chevron on the right, which Tab reaches. Space, Return, an arrow, a letter or a click opens
-/// its list, drawn over the form by `FormMenuCard`.
+/// its list, drawn over the form by `DropdownCard`.
 private struct FormDropdown: View {
   let model: LauncherModel
   let id: String
@@ -1274,14 +1282,25 @@ private struct FormMenuAnchor: PreferenceKey {
   }
 }
 
-/// Shows a form dropdown's list in a child window under the dropdown it's laid over: the panel
-/// clips what it draws, and the list of a dropdown low in a form doesn't fit inside.
-private struct FormMenuPresenter: NSViewRepresentable {
-  let menu: FormMenu
+/// Shows a card in a child window beside the view it's laid over: the panel clips what it
+/// draws, and a dropdown's list low in a form, or a tip over the search bar, doesn't fit inside.
+private struct FloatingCard<Card: View>: NSViewRepresentable {
+  enum Placement {
+    /// Under the view, `overhang` wider on each side.
+    case below
+    /// Under the view, their right edges `overhang` apart.
+    case belowTrailing
+    /// Over the view, their right edges together.
+    case aboveTrailing
+  }
+
+  var placement = Placement.below
+  var overhang: CGFloat = 0
+  @ViewBuilder let card: Card
 
   final class Coordinator {
     var window: NSPanel?
-    /// One view for as long as the list is open, so it scrolls on from where it was.
+    /// One view for as long as the card is shown, so a list scrolls on from where it was.
     var host: NSHostingView<AnyView>?
   }
 
@@ -1296,7 +1315,7 @@ private struct FormMenuPresenter: NSViewRepresentable {
       // Room around the card for its shadow, which the window's own would draw square.
       let margin = Self.shadowMargin
       let card = AnyView(
-        FormMenuCard(menu: menu)
+        card
           .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
           .padding(margin))
       let host = context.coordinator.host ?? NSHostingView(rootView: card)
@@ -1307,12 +1326,18 @@ private struct FormMenuPresenter: NSViewRepresentable {
       }
       let size = host.fittingSize
       let field = parent.convertToScreen(view.convert(view.bounds, to: nil))
-      panel.setFrame(
-        NSRect(
-          x: field.minX - margin - FormMenuCard.overhang,
-          y: field.minY - 8 - size.height + margin, width: size.width,
-          height: size.height),
-        display: true)
+      let origin: NSPoint
+      switch placement {
+      case .below:
+        origin = NSPoint(
+          x: field.minX - margin - overhang, y: field.minY - 8 - size.height + margin)
+      case .belowTrailing:
+        origin = NSPoint(
+          x: field.maxX + overhang + margin - size.width, y: field.minY - 8 - size.height + margin)
+      case .aboveTrailing:
+        origin = NSPoint(x: field.maxX + margin - size.width, y: field.maxY + 6 - margin)
+      }
+      panel.setFrame(NSRect(origin: origin, size: size), display: true)
       if context.coordinator.window == nil {
         parent.addChildWindow(panel, ordered: .above)
         context.coordinator.window = panel
@@ -1328,9 +1353,9 @@ private struct FormMenuPresenter: NSViewRepresentable {
     coordinator.host = nil
   }
 
-  private static let shadowMargin: CGFloat = 24
+  private static var shadowMargin: CGFloat { 24 }
 
-  /// Never key: the keys stay with the dropdown in the panel, which would close on losing them.
+  /// Never key: the keys stay with the panel, which would close on losing them.
   private static func makePanel() -> NSPanel {
     let panel = NSPanel(
       contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
@@ -1338,34 +1363,80 @@ private struct FormMenuPresenter: NSViewRepresentable {
     panel.isOpaque = false
     panel.backgroundColor = .clear
     panel.hasShadow = false
+    // The pointer over its rows counts though it's never key.
+    panel.acceptsMouseMovedEvents = true
     return panel
   }
 }
 
-/// A form dropdown's open list, as Raycast's: a search line on top and the choices, filtered by
-/// what's typed, the dropdown's own width.
-private struct FormMenuCard: View {
-  let menu: FormMenu
+extension View {
+  /// A card's ground where it floats past the panel's edge. Not glass or a material: there it's
+  /// over whatever is on screen, which shows through them. Raycast's is opaque.
+  fileprivate func floatingCard(radius: CGFloat = Metrics.cardRadius) -> some View {
+    background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: radius))
+      .overlay(
+        RoundedRectangle(cornerRadius: radius)
+          .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+  }
+}
 
+/// Every dropdown's open list, as Raycast's: a search line on top and the choices, filtered by
+/// what's typed, one lit under the keys or the pointer. A form's dropdown, a Script Command's
+/// argument and a list's filter all draw this one.
+private struct DropdownCard: View {
+  /// What's typed, and what the search line says before anything is.
+  let filter: String
+  var placeholder = "Search…"
+  /// The choices the filter leaves.
+  let rows: [FormMenu.Choice]
+  let highlight: Int
+  /// Whether the pointer lit the row: the list follows the keys only.
+  var byPointer = false
+  let width: CGFloat
   /// Rows before the list scrolls.
-  static let visibleRows = 6
+  var visibleRows = 6
+  let onPoint: (Int) -> Void
+  let onPick: (Int) -> Void
 
-  /// Wider than its dropdown by this much on each side, as Raycast's is.
+  /// Wider than a form's dropdown by this much on each side, as Raycast's is.
   static let overhang: CGFloat = 4
   private static let rowHeight: CGFloat = 36
   private static let inset: CGFloat = 8
 
-  var body: some View {
+  init(menu: FormMenu, width: CGFloat, onPoint: @escaping (Int) -> Void) {
     let shown = menu.shown
+    self.init(
+      filter: menu.filter, placeholder: menu.placeholder, rows: shown, highlight: menu.highlight,
+      byPointer: menu.byPointer, width: width, onPoint: onPoint
+    ) { if shown.indices.contains($0) { menu.pick(shown[$0].value) } }
+  }
+
+  init(
+    filter: String, placeholder: String = "Search…", rows: [FormMenu.Choice], highlight: Int,
+    byPointer: Bool = false, width: CGFloat, visibleRows: Int = 6,
+    onPoint: @escaping (Int) -> Void, onPick: @escaping (Int) -> Void
+  ) {
+    self.filter = filter
+    self.placeholder = placeholder
+    self.rows = rows
+    self.highlight = highlight
+    self.byPointer = byPointer
+    self.width = width
+    self.visibleRows = visibleRows
+    self.onPoint = onPoint
+    self.onPick = onPick
+  }
+
+  var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 0) {
-        Text(menu.filter.isEmpty ? "Search…" : menu.filter)
-          .foregroundStyle(menu.filter.isEmpty ? .tertiary : .primary)
+        Text(filter.isEmpty ? placeholder : filter)
+          .foregroundStyle(filter.isEmpty ? .tertiary : .primary)
           .lineLimit(1)
           .truncationMode(.head)
         // A caret, as the field the text appears to be typed into would show.
         Rectangle().fill(Color(nsColor: FocusingTextField.caretColor)).frame(width: 2, height: 16)
-          .padding(.leading, menu.filter.isEmpty ? 0 : 1)
+          .padding(.leading, filter.isEmpty ? 0 : 1)
         Spacer()
       }
       .font(.system(size: Metrics.cardFontSize))
@@ -1374,58 +1445,62 @@ private struct FormMenuCard: View {
       // Edge to edge, as Raycast's line under the search is.
       Divider().opacity(0.5)
       Group {
-        if shown.isEmpty {
+        if rows.isEmpty {
           Text("No Results").font(.system(size: Metrics.cardFontSize)).foregroundStyle(.secondary)
             .frame(maxWidth: .infinity).frame(height: Self.rowHeight)
-        } else if shown.count > Self.visibleRows {
+        } else if rows.count > visibleRows {
           ScrollViewReader { proxy in
-            ScrollView { rows(shown) }
+            ScrollView { list }
               .thinScroller()
-              .frame(height: CGFloat(Self.visibleRows) * Self.rowHeight)
-              .onChange(of: menu.highlight) { _, now in proxy.scrollTo(now) }
+              .frame(
+                height: CGFloat(visibleRows) * Self.rowHeight
+                  // Whole rows show under a line too.
+                  + (filter.isEmpty
+                    && rows.prefix(visibleRows).dropFirst().contains(where: \.startsSection)
+                    ? Self.inset * 2 + 1 : 0)
+              )
+              .onChange(of: highlight) { _, now in
+                // Not for the pointer's: the rows would run on under it.
+                if !byPointer { proxy.scrollTo(now) }
+              }
               // On the next pass: nothing is laid out to scroll to as it appears.
-              .onAppear { DispatchQueue.main.async { proxy.scrollTo(menu.highlight) } }
+              .onAppear { DispatchQueue.main.async { proxy.scrollTo(highlight) } }
           }
         } else {
-          rows(shown)
+          list
         }
       }
       .padding(Self.inset)
     }
-    .frame(width: Metrics.formFieldWidth + Self.overhang * 2)
-    // Not glass or a material: past the panel's edge it's over whatever is on screen, which
-    // shows through them. Raycast's is opaque.
-    .background(
-      Color(nsColor: .controlBackgroundColor),
-      in: RoundedRectangle(cornerRadius: Metrics.cardRadius)
-    )
-    .overlay(
-      RoundedRectangle(cornerRadius: Metrics.cardRadius)
-        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+    .frame(width: width)
+    .floatingCard()
   }
 
-  private func rows(_ shown: [FormMenu.Choice]) -> some View {
+  private var list: some View {
     VStack(spacing: 0) {
-      ForEach(Array(shown.enumerated()), id: \.offset) { index, choice in
+      ForEach(Array(rows.enumerated()), id: \.offset) { index, choice in
         // One view a row, line and all: scrolling to a row whose line is a view of its own
         // stops at the line.
         VStack(spacing: 0) {
           // No line over the first row, or while filtering, where the groups it parts are gone.
-          if choice.startsSection, index > 0, menu.filter.isEmpty {
+          if choice.startsSection, index > 0, filter.isEmpty {
             Divider().opacity(0.5).padding(.vertical, Self.inset)
               .padding(.horizontal, -Self.inset)
           }
-          Text(choice.title)
-            .font(.system(size: Metrics.cardFontSize))
-            .lineLimit(1)
-            .padding(.horizontal, Self.inset)
-            .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
-            .background(
-              RoundedRectangle(cornerRadius: Metrics.cardRowRadius)
-                .fill(Color.primary.opacity(index == menu.highlight ? 0.1 : 0))
-            )
-            .contentShape(RoundedRectangle(cornerRadius: Metrics.cardRowRadius))
-            .onTapGesture { menu.pick(choice.value) }
+          HStack(spacing: 8) {
+            if let icon = choice.icon { Glyph(icon, pointSize: 13) }
+            Text(choice.title).lineLimit(1)
+          }
+          .font(.system(size: Metrics.cardFontSize))
+          .padding(.horizontal, Self.inset)
+          .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
+          .background(
+            RoundedRectangle(cornerRadius: Metrics.cardRowRadius)
+              .fill(Color.primary.opacity(index == highlight ? 0.1 : 0))
+          )
+          .contentShape(RoundedRectangle(cornerRadius: Metrics.cardRowRadius))
+          .onPointer { if $0 { onPoint(index) } }
+          .onTapGesture { onPick(index) }
         }
         .id(index)
       }
@@ -1649,7 +1724,7 @@ private struct PlaceholderChip: View {
         .contentShape(Capsule())
     }
     .buttonStyle(.plain)
-    .onHover {
+    .onPointer {
       isHovered = $0
       onHover($0)
     }
@@ -1850,7 +1925,7 @@ private struct IconPicker: View {
                   .fill(index == highlighted ? Color.primary.opacity(0.1) : .clear)
               )
               .contentShape(Rectangle())
-              .onHover { if $0 { highlighted = index } }
+              .onPointer { if $0 { highlighted = index } }
               .onTapGesture { pick(index) }
             }
           }
@@ -2070,75 +2145,25 @@ private struct ArgumentDropdown: View {
 private struct ArgumentMenuCard: View {
   let model: LauncherModel
   let onCommand: (SearchCommand) -> Void
+  /// The row the pointer lit, so the list doesn't scroll to it.
+  @State private var pointed: Int?
 
   var body: some View {
-    let filter = model.argumentMenu?.filter ?? ""
     let highlight = model.argumentMenu?.highlight ?? 0
-    let choices = model.argumentChoices
-    VStack(alignment: .leading, spacing: Metrics.cardRowSpacing) {
-      HStack(spacing: 0) {
-        Text(filter.isEmpty ? "Search…" : filter)
-          .foregroundStyle(filter.isEmpty ? .tertiary : .primary)
-          .lineLimit(1)
-          .truncationMode(.head)
-        // A caret, as the field the text appears to be typed into would show.
-        Rectangle().fill(Color(nsColor: FocusingTextField.caretColor)).frame(width: 2, height: 16)
-          .padding(.leading, filter.isEmpty ? 0 : 1)
-        Spacer()
-      }
-      .font(.system(size: Metrics.cardFontSize))
-      .padding(.horizontal, Metrics.cardRowPadding)
-      .frame(height: Metrics.cardRowHeight)
-      Divider().opacity(0.5).padding(.bottom, 4)
-      if choices.isEmpty {
-        Text("No Results").font(.system(size: Metrics.cardFontSize)).foregroundStyle(.secondary)
-          .frame(maxWidth: .infinity).frame(height: Metrics.cardRowHeight)
-      }
-      if choices.count > Self.visibleRows {
-        // Long lists scroll, following the highlight, so the card stays inside the panel.
-        ScrollViewReader { proxy in
-          ScrollView { rows(choices, highlight: highlight) }
-            .thinScroller()
-            .frame(
-              height: CGFloat(Self.visibleRows) * (Metrics.cardRowHeight + Metrics.cardRowSpacing)
-            )
-            .onChange(of: highlight) { _, now in proxy.scrollTo(now) }
-        }
-      } else {
-        rows(choices, highlight: highlight)
-      }
-    }
-    .padding(Metrics.cardPadding)
-    .frame(width: Self.width)
-    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Metrics.cardRadius))
+    DropdownCard(
+      filter: model.argumentMenu?.filter ?? "",
+      rows: model.argumentChoices.map { FormMenu.Choice(title: $0.title, value: $0.value) },
+      highlight: highlight, byPointer: pointed == highlight, width: Self.width,
+      // What fits under the header, over the list.
+      visibleRows: 8,
+      onPoint: {
+        pointed = $0
+        model.argumentMenu?.highlight = $0
+      },
+      onPick: { onCommand(.chooseArgument($0)) })
   }
 
   static let width: CGFloat = 200
-  /// Rows before the list scrolls: what fits under the header, over the list.
-  private static let visibleRows = 9
-
-  private func rows(_ choices: [(value: String, title: String)], highlight: Int) -> some View {
-    VStack(spacing: Metrics.cardRowSpacing) {
-      ForEach(Array(choices.enumerated()), id: \.offset) { index, choice in
-        Button {
-          onCommand(.chooseArgument(index))
-        } label: {
-          Text(choice.title)
-            .font(.system(size: Metrics.cardFontSize))
-            .lineLimit(1)
-            .padding(.horizontal, Metrics.cardRowPadding)
-            .frame(maxWidth: .infinity, minHeight: Metrics.cardRowHeight, alignment: .leading)
-            .background(
-              RoundedRectangle(cornerRadius: Metrics.cardRowRadius)
-                .fill(Color.primary.opacity(index == highlight ? 0.1 : 0))
-            )
-            .contentShape(RoundedRectangle(cornerRadius: Metrics.cardRowRadius))
-        }
-        .buttonStyle(.plain)
-        .id(index)
-      }
-    }
-  }
 }
 
 /// A fullOutput Script Command's output, all of it, as a terminal shows it: monospaced and
@@ -2326,42 +2351,117 @@ private struct EmojiGrid: View {
 
 /// A list's filter dropdown at the search bar's end, as Raycast's: Clipboard History's All Types,
 /// Search Snippets' All Tags, Search Emoji's All Categories and the Store's, which has Installed
-/// set apart above it (`leading`). Hidden with nothing to choose.
+/// set apart above it (`leading`). Hidden with nothing to choose. ⌘P or a click opens its list,
+/// the one every dropdown draws.
 private struct FilterMenu<Item: Hashable>: View {
+  let model: LauncherModel
   let icon: String
   let allTitle: String
+  /// What the pointer resting on it says it filters by: "Category".
+  let noun: String
   let items: [Item]
   let selection: Item?
   let title: (Item) -> String
+  var itemIcon: (Item) -> String? = { _ in nil }
   var leading: Item?
   let onSelect: (Item?) -> Void
+  @State private var isHovered = false
+
+  private var isOpen: Bool { model.formMenu?.id == FormMenu.filterID }
+
+  /// Installed, then All, then the items; the picked one's place among them.
+  private var all: [Item?] { (leading.map { [$0] } ?? []) + [nil] + items }
 
   var body: some View {
     if !items.isEmpty || leading != nil {
-      Menu {
-        if let leading {
-          Button(title(leading)) { onSelect(leading) }
-          Divider()
-        }
-        Button(allTitle) { onSelect(nil) }
-        // One rule, as Raycast's Store: its categories follow All Categories.
-        if leading == nil { Divider() }
-        ForEach(items, id: \.self) { item in
-          Button(title(item)) { onSelect(item) }
-        }
-      } label: {
-        Label {
-          Text(selection.map(title) ?? allTitle)
-        } icon: {
-          Glyph(icon)
-        }
+      HStack(spacing: 6) {
+        Glyph(selection.flatMap(itemIcon) ?? icon)
+        Text(selection.map(title) ?? allTitle).lineLimit(1)
+        Glyph(isOpen ? "chevron.up" : "chevron.down", pointSize: 11)
       }
-      .menuStyle(.borderlessButton)
-      .fixedSize()
       .font(.system(size: Metrics.filterFontSize))
       .foregroundStyle(.secondary)
+      .padding(.horizontal, 10)
+      .frame(height: 30)
+      .background(
+        Color.primary.opacity(isHovered || isOpen ? 0.08 : 0),
+        in: RoundedRectangle(cornerRadius: 8)
+      )
+      .contentShape(RoundedRectangle(cornerRadius: 8))
+      .onPointer { isHovered = $0 }
+      .onTapGesture { toggle() }
+      .anchorPreference(key: FormMenuAnchor.self, value: .bounds) { isOpen ? $0 : nil }
+      // What it does and its key, over it, while the pointer rests on it.
+      .background {
+        if isHovered, !isOpen {
+          FloatingCard(placement: .aboveTrailing) {
+            HStack(spacing: 8) {
+              Text("Filter by \(noun)").font(.system(size: Metrics.cardFontSize))
+              HStack(spacing: 2) {
+                Keycap("⌘")
+                Keycap("P")
+              }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .floatingCard(radius: 9)
+          }
+          .allowsHitTesting(false)
+        }
+      }
+      .fixedSize()
+      .onChange(of: model.filterMenuToggle) { toggle() }
+      .onAppear { model.hasFilterMenu = true }
+      .onDisappear {
+        model.hasFilterMenu = false
+        if isOpen { model.formMenu = nil }
+      }
+      .accessibilityElement()
+      .accessibilityLabel("Filter by \(noun): \(selection.map(title) ?? allTitle)")
+      .accessibilityAddTraits(.isButton)
     }
   }
+
+  private func toggle() {
+    guard !isOpen else {
+      model.formMenu = nil
+      return
+    }
+    let all = all
+    let choices = all.enumerated().map { index, item in
+      FormMenu.Choice(
+        title: item.map(title) ?? allTitle, value: "\(index)",
+        // One rule, under Installed where there is one, as Raycast's Store has it.
+        startsSection: index == 1 && leading != nil,
+        // All's own icon only beside items that have theirs.
+        icon: item.map(itemIcon) ?? (items.contains { itemIcon($0) != nil } ? icon : nil))
+    }
+    var menu = FormMenu(
+      id: FormMenu.filterID, choices: choices,
+      placeholder: "Search \(Self.plural(noun))…", width: 230, trailing: true
+    ) { value in
+      model.formMenu = nil
+      if let index = Int(value), all.indices.contains(index) { onSelect(all[index]) }
+    }
+    menu.highlight = all.firstIndex(of: selection) ?? 0
+    model.formMenu = menu
+  }
+
+  private static func plural(_ noun: String) -> String {
+    (noun.hasSuffix("y") ? noun.dropLast() + "ies" : noun + "s").lowercased()
+  }
+}
+
+/// A Store category's icon, by Raycast's names for them; the rest get dots.
+private func storeIcon(_ filter: Store.Filter) -> String {
+  guard case .category(let name) = filter else { return "checkmark.circle" }
+  let icons = [
+    "Applications": "apps", "Communication": "message", "Data": "braces",
+    "Design Tools": "palette", "Developer Tools": "terminal-2", "Documentation": "book",
+    "Finance": "credit-card", "Fun": "mood-smile", "Media": "photo", "News": "file-text",
+    "Productivity": "bolt", "Security": "shield-lock", "System": "settings", "Web": "world",
+  ]
+  return "outline/" + (icons[name] ?? "dots")
 }
 
 /// The selected snippet's text as saved, placeholders and all, then its details.
@@ -2642,6 +2742,42 @@ private struct DragArea: View {
   }
 }
 
+/// Tells whether the pointer is over a view, whatever window has the keys: SwiftUI's `onHover`
+/// says nothing in a window that isn't key, as a dropdown's list never is, nor while another app
+/// is the active one, as it is under the panel.
+private struct PointerArea: NSViewRepresentable {
+  let onChange: (Bool) -> Void
+
+  func makeNSView(context: Context) -> Tracker { Tracker() }
+  func updateNSView(_ view: Tracker, context: Context) { view.onChange = onChange }
+
+  final class Tracker: NSView {
+    var onChange: (Bool) -> Void = { _ in }
+
+    override func updateTrackingAreas() {
+      super.updateTrackingAreas()
+      trackingAreas.forEach(removeTrackingArea)
+      addTrackingArea(
+        NSTrackingArea(
+          rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+          owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { onChange(true) }
+    override func mouseExited(with event: NSEvent) { onChange(false) }
+    // Clicks are for the view it lies over.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+  }
+}
+
+extension View {
+  /// `onHover` that also works in a window without the keys. Every control in the panel that
+  /// answers the pointer uses this one.
+  func onPointer(_ onChange: @escaping (Bool) -> Void) -> some View {
+    overlay(PointerArea(onChange: onChange))
+  }
+}
+
 /// A footer button that lights up a capsule under the pointer, as Raycast's footer does.
 private struct HoverButton<Label: View>: View {
   let action: () -> Void
@@ -2655,7 +2791,7 @@ private struct HoverButton<Label: View>: View {
         .contentShape(Capsule())
     }
     .buttonStyle(.plain)
-    .onHover { isHovered = $0 }
+    .onPointer { isHovered = $0 }
   }
 }
 
@@ -2762,7 +2898,7 @@ private struct MenuCard: View {
         .buttonStyle(.plain)
         .id(index)
         // The pointer moves the selection, so Return and the click agree.
-        .onHover { if $0 { onCommand(.selectMenuItem(index)) } }
+        .onPointer { if $0 { onCommand(.selectMenuItem(index)) } }
       }
     }
   }
