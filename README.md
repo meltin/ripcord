@@ -180,7 +180,8 @@ Things Ripcord leaves as they are rather than work around with something macOS d
 - Snippets: while a Japanese input method is in kana mode, a keyword expands only if its keys stay
   a character each (no vowel, `nn` or the like), and only when Expansion Mode is Immediately.
   Ripcord takes a keyword back with as many Backspaces as its keys; Raycast does so for every
-  keyword, and takes a character too many when `;ka` has become `；か`
+  keyword, and takes a character too many when `;ka` has become `；か`. This assumes romaji
+  typing: with JIS kana typing a voiced mark joins the kana before it
   ([#79](https://github.com/ripcordapp/ripcord/issues/79)).
 - Snippets: Override System Snippets can't stop macOS's own text replacement, only stop skipping
   keywords that clash with it, so in the After Delimiter modes both can insert.
