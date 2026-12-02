@@ -8,10 +8,6 @@ the settings window opens. The settings window writes every change back to it.
   "hotkey": "cmd+space",
   "launchAtLogin": false,
   "inputSource": "com.apple.keylayout.ABC",
-  "repositories": {
-    "folders": ["~/dev"], "depth": 3,
-    "openWith": { "return": "/Applications/Visual Studio Code.app", "cmd": "/Applications/Ghostty.app" }
-  },
   "colorFormat": "hex",
   "showColorName": false,
   "emoji": { "columns": 8, "primaryAction": "paste", "disableInlinePicker": false },

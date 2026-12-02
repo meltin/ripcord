@@ -53,7 +53,7 @@ enum Metrics {
   static let rowKindFontSize: CGFloat = 13.5
   /// A row's icon, drawn at 24 and scaled.
   static let rowIconSize: CGFloat = 22
-  /// A repository's path on the right of its row.
+  /// An extension row's accessory, as a folder's path, on the right of its row.
   static let rowPathFontSize: CGFloat = 13
   /// A snippet's keyword in its row.
   static let rowKeywordFontSize: CGFloat = 13

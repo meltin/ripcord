@@ -221,7 +221,7 @@ private final class ResultCell: NSView {
     line.outline = .systemGreen
     return line
   }()
-  /// The kind, or a repository's path.
+  /// The kind, or an extension row's accessory, as a folder's path.
   private let trailing = TextLine()
   /// Raycast's Draft label is green, a color SwiftUI doesn't blend.
   private let draft = TextLine(vibrant: false)
@@ -280,8 +280,7 @@ private final class ResultCell: NSView {
       result.title, size: Metrics.rowTitleFontSize, color: .clear, matched: result.matched,
       matchedColor: .controlAccentColor)
     titleAccent.isHidden = result.matched.isEmpty
-    // A repository's path goes on the right, as Raycast lines them up.
-    subtitle.isHidden = result.subtitle.isEmpty || result.kind == .repository
+    subtitle.isHidden = result.subtitle.isEmpty
     subtitle.show(result.subtitle, size: Metrics.rowSubtitleFontSize)
     keyword.isHidden = result.keyword == nil
     keyword.show(result.keyword ?? "", size: Metrics.rowKeywordFontSize)
@@ -319,12 +318,11 @@ private final class ResultCell: NSView {
     status.isHidden = result.status == nil
     status.show(result.status ?? "", size: Metrics.rowTagFontSize, color: .systemGreen)
 
-    pathShown = result.kind == .repository || result.accessory != nil
+    pathShown = result.accessory != nil
     trailing.isHidden = !pathShown && (!showsKind || result.kind == .draft)
     if pathShown {
       trailing.show(
-        result.accessory ?? result.subtitle, size: Metrics.rowPathFontSize,
-        truncating: .byTruncatingHead)
+        result.accessory ?? "", size: Metrics.rowPathFontSize, truncating: .byTruncatingHead)
     } else {
       trailing.show(result.kind.label, size: Metrics.rowKindFontSize)
     }
@@ -333,7 +331,7 @@ private final class ResultCell: NSView {
     // Layout may have left it out last time.
     title.isHidden = false
     // The title first, as its layoutPriority gave it in SwiftUI; then the pills and the kind; the
-    // subtitle and a repository's path last, so they shrink first.
+    // subtitle and an accessory's path last, so they shrink first.
     lines =
       ([title, keyword, status] + tags + [draft] + (pathShown ? [trailing] : [trailing, subtitle]))
       .filter { !$0.isHidden }

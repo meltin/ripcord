@@ -102,11 +102,6 @@
     <td>Arc の窓を Space やシークレットで開き、閲覧履歴を検索する。</td>
   </tr>
   <tr>
-    <td><img src="./Resources/Icons/git-repos.png" width="24" height="24" alt=""></td>
-    <td><b>Git Repositories</b></td>
-    <td>フォルダ内の Git リポジトリを開く・clone する・削除する。</td>
-  </tr>
-  <tr>
     <td><img src="./Resources/Icons/http-status-codes.png" width="24" height="24" alt=""></td>
     <td><b>HTTP Status Codes</b></td>
     <td>HTTP ステータスコードを番号か名前で調べる。</td>
@@ -118,7 +113,7 @@
   </tr>
 </table>
 
-これらの機能は今は本体に組み込んでいます。順に [ripcordapp/extensions](https://github.com/ripcordapp/extensions) の拡張機能へ移しているところで、そこにある拡張機能はパネルの **Store** コマンドで一覧を見てインストールできます（Bookmarks、CleanShot X など）。インストールした拡張機能は、Settings › Extensions にそれぞれのページができます。仕組みは [Extensions](./docs/design/extensions.md) にあります。
+これらの機能は今は本体に組み込んでいます。順に [ripcordapp/extensions](https://github.com/ripcordapp/extensions) の拡張機能へ移しているところで、そこにある拡張機能はパネルの **Store** コマンドで一覧を見てインストールできます（Bookmarks、Git Repos、CleanShot X など）。インストールした拡張機能は、Settings › Extensions にそれぞれのページができます。仕組みは [Extensions](./docs/design/extensions.md) にあります。
 
 ## はじめかた
 

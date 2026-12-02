@@ -4,8 +4,6 @@ resized to 128 pixels:
 - sleep-timer.png: Sleep Timer, by dtmzr
 - color-picker.png: Color Picker, by thomas
 - clean-keyboard.png: Clean Keyboard, by ike-gg
-- git-repos.png: Git Repos, by moored. It shows the Git logo by Jason Long, licensed under the
-  Creative Commons Attribution 3.0 Unported License (https://git-scm.com/downloads/logos).
 
 They are released under the MIT License of that repository:
 
