@@ -31,6 +31,11 @@ public struct ExtensionManifest: Decodable, Equatable, Sendable {
     public var arguments: [Argument]? = nil
     /// Seconds it may take to answer, up to 10; 2 when left out.
     public var timeout: Double? = nil
+    /// What Return on a `run` command is called in the footer and ⌘K: "Paste Dummy Text".
+    public var action: String? = nil
+    /// A `run` command's second way, on ⌘Return, by its title: "Copy Dummy Text". It runs the
+    /// command with `"action": "alternate"`.
+    public var alternate: String? = nil
   }
 
   /// A field: a Script Command's argument (`type`, `placeholder`, `optional`, a dropdown's
@@ -56,9 +61,11 @@ public struct ExtensionManifest: Decodable, Equatable, Sendable {
     public let name: String
     /// Its label in Settings; the name when left out.
     public var title: String? = nil
-    /// `text` or `file`, both a text field so far, or `app`, a dropdown of the installed apps
-    /// whose value is the app's path.
+    /// `text` or `file`, both a text field so far, `app`, a dropdown of the installed apps
+    /// whose value is the app's path, or `dropdown`, one of its `data`.
     public var type: String? = nil
+    /// A dropdown's choices.
+    public var data: [ScriptCommand.Argument.Option]? = nil
     /// One line under its title in Settings.
     public var description: String? = nil
     public var `default`: String? = nil
@@ -100,9 +107,32 @@ public struct ExtensionCommand: Equatable, Sendable {
   /// Its alias, hotkey and favorite are kept under this.
   public var settingsKey: String { "extension:\(manifest.name)/\(command.name)" }
 
+  /// Its ⌘K actions when it names Return's or has a second way; nil for the usual ones.
+  public var ownMenu: [MenuAction]? {
+    guard command.mode == "run", command.action != nil || command.alternate != nil else {
+      return nil
+    }
+    let primary = MenuAction(
+      title: command.action ?? "Open Command", symbol: "return", shortcut: "↵",
+      action: .openExtension(settingsKey))
+    let second = command.alternate.map {
+      MenuAction(
+        title: $0, symbol: "doc.on.doc", shortcut: "⌘↵", action: .extensionAlternate(settingsKey))
+    }
+    return [primary] + [second].compactMap { $0 } + [.configure(settingsKey)]
+  }
+
   /// The whole extension's switch is kept under this, as a command's is under its own.
   public static func settingsKey(of manifest: ExtensionManifest) -> String {
     "extension:\(manifest.name)"
+  }
+
+  /// The commands the root search lists: not those of an extension for an app (`app`) that isn't
+  /// on this Mac, as the built-in commands for an app were hidden without it.
+  public static func listed(_ commands: [ExtensionCommand], appURL: (String) -> URL?)
+    -> [ExtensionCommand]
+  {
+    commands.filter { $0.manifest.app.map { appURL($0) != nil } ?? true }
   }
 
   /// Where the app with a bundle identifier is; the app sets it, as only it can ask the system.

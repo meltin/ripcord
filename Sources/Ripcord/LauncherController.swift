@@ -1267,7 +1267,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
   }
 
   private func rescanScripts() {
-    extensions = ExtensionCommand.scan(ExtensionCommand.root())
+    extensions = ExtensionCommand.listed(
+      ExtensionCommand.scan(ExtensionCommand.root()), appURL: ExtensionCommand.appURL)
     // The login shell's PATH, read once, ahead of the first extension opened: up to 3 s.
     if !extensions.isEmpty {
       DispatchQueue.global(qos: .utility).async { _ = ScriptRunner.loginPath }
@@ -1460,12 +1461,13 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// An extension's `run` command, with what its fields hold: the panel closes, and its answer,
   /// or why it failed, shows over the screen; text it answers to paste goes into the app you were
   /// in. A required field left empty opens to type in.
-  private func runExtension(_ command: ExtensionCommand) {
+  private func runExtension(_ command: ExtensionCommand, alternate: Bool = false) {
     let key = command.settingsKey
     let (arguments, missing) = command.arguments(from: model.argumentValues[key] ?? [])
     if let missing {
       return askForArgument(
-        missing, key: key, title: command.command.title, action: .openExtension(key))
+        missing, key: key, title: command.command.title,
+        action: alternate ? .extensionAlternate(key) : .openExtension(key))
     }
     // Typed for this run, as a script's fields empty once it runs; a dropdown's choice stays.
     forgetTyped(key)
@@ -1474,10 +1476,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
     let preferences = extensionPreferences[command.manifest.name] ?? [:]
     DispatchQueue.global(qos: .userInitiated).async {
       let result = ExtensionRunner.run(
-        command, arguments: arguments, preferences: preferences, path: ScriptRunner.loginPath)
+        command, arguments: arguments, preferences: preferences, alternate: alternate,
+        path: ScriptRunner.loginPath)
       DispatchQueue.main.async {
         switch result {
         case .success(let answer):
+          if let text = answer.copy { self.perform(.copy(text)) }
           if let text = answer.paste { self.clipboard.pasteSnippet(text) }
           if let line = answer.hud { HUD.show(line) }
         case .failure(let failure): HUD.show("\(title): \(failure.message)", .failed)
@@ -2437,6 +2441,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
     if action == .run(.searchQuicklinks) { return open(.quicklinks) }
     if action == .run(.searchScriptCommands) { return open(.scriptCommands) }
+    if case .extensionAlternate(let key) = action {
+      guard let command = extensions.first(where: { $0.settingsKey == key }),
+        command.command.mode == "run", command.command.alternate != nil
+      else { return NSSound.beep() }
+      return runExtension(command, alternate: true)
+    }
     if case .openExtension(let key) = action {
       // Switched off in Settings, with its extension: a hotkey or favorite left on it does nothing.
       guard let command = extensions.first(where: { $0.settingsKey == key }),
@@ -2884,7 +2894,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
       .run(.searchScriptCommands), .setVolume,
       .run(.searchEmoji), .emoji, .emojiSkinToneMenu, .togglePinnedEmoji, .resetEmojiRanking,
       .toggleFavorite,
-      .openDraft, .discardDraft, .discardFormDraft, .runScript, .openExtension, .extensionRun,
+      .openDraft, .discardDraft, .discardFormDraft, .runScript, .openExtension, .extensionAlternate,
+      .extensionRun,
       .store, .run(.store),
       .run(.searchNotes), .deleteNote,
       .copyNoteAsMenu,

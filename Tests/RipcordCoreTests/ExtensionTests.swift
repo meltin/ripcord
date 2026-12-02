@@ -557,6 +557,7 @@ import Testing
     #expect(
       try run(#"a=$(sed -n 's/.*"a":"\([^"]*\)".*/\1/p'); printf '{"hud":"%s"}' "$a""#).get()
         == .init(hud: "1"))
+    #expect(try run(#"printf '{"copy":"a"}'"#).get() == .init(copy: "a"))
     #expect(throws: ExtensionRunner.Failure.badAnswer) { try run("echo hello").get() }
     #expect(throws: ExtensionRunner.Failure.failed(2, "no")) {
       try run("echo no >&2; exit 2").get()
@@ -593,6 +594,27 @@ import Testing
 }
 
 @Suite struct ExtensionContractAdditionsTests {
+  @Test func aRunCommandNamesReturnAndASecondWayAndAnAppsCommandsHideWithoutIt() throws {
+    let manifest = try JSONDecoder().decode(
+      ExtensionManifest.self,
+      from: Data(
+        #"""
+        {"apiVersion": 1, "name": "x", "title": "X", "app": "com.example.x",
+         "preferences": [{"name": "l", "type": "dropdown", "data": [{"title": "A", "value": "a"}]}],
+         "commands": [{"name": "c", "title": "C", "mode": "run", "run": "c", "action": "Paste It",
+                       "alternate": "Copy It"}]}
+        """#.utf8))
+    #expect(manifest.preferences?.first?.data == [.init(title: "A", value: "a")])
+    let folder = URL(fileURLWithPath: "/tmp/x")
+    let command = ExtensionCommand(
+      folder: folder, manifest: manifest, command: manifest.commands[0], icon: nil)
+    #expect(command.ownMenu?.map(\.title) == ["Paste It", "Copy It", "Configure Command…"])
+    #expect(command.ownMenu?[1].shortcut == "⌘↵")
+    #expect(command.ownMenu?[1].action == .extensionAlternate("extension:x/c"))
+    #expect(ExtensionCommand.listed([command], appURL: { _ in nil }).isEmpty)
+    #expect(ExtensionCommand.listed([command], appURL: { _ in folder }) == [command])
+  }
+
   private func links() throws -> ExtensionCommand {
     let extensions = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
       .appending(path: "Fixtures/extensions")

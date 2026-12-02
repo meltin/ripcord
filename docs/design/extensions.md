@@ -69,7 +69,10 @@ my-extension/
   extension's does in Raycast's.
 - `preferences` become the extension's Options in Settings, drawn by Ripcord, and are passed to
   every run: as set there, else at their `default`. A `secret` preference is kept in the Keychain.
-  One of `type` `app` is a dropdown of the installed apps, its value the app's path.
+  One of `type` `app` is a dropdown of the installed apps, its value the app's path; one of
+  `type` `dropdown` is one of its `data` (`title` and `value`, as an argument's).
+- `app`, the bundle identifier of the app an extension is for, draws that app's icon on its
+  commands, and keeps them out of the root search on a Mac without the app.
 - `mode` is one of `list`, `detail`, `form`, `run` (no view, as a Script Command) or `background`.
 - `arguments` are the fields beside the search bar, as a Script Command's (`type` `text`,
   `password` or `dropdown` with its `data` choices, `placeholder`, `optional`), each with the
@@ -118,7 +121,11 @@ to paste into the app you were in (as the Dummy Text extension's Generate Dummy 
 { "paste": "吾輩は猫である。" }
 ```
 
-A Ripcord older than `paste` ignores it.
+A Ripcord older than `paste` ignores it. `{ "copy": "text" }` puts text on the clipboard instead.
+
+A `run` command may name what Return does (`"action": "Paste Dummy Text"`), shown in the footer and
+⌘K, and a second way on ⌘Return (`"alternate": "Copy Dummy Text"`), which runs it with
+`"action": "alternate"` in the request.
 
 - **Filtering is Ripcord's.** By default the list is asked for once when the command opens and
   Ripcord filters it with its own fuzzy search, so typing runs nothing. A command that has to search

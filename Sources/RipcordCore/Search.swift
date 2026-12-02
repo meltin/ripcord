@@ -334,6 +334,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case runScript(String)
     /// Opens the extension command with this settings key.
     case openExtension(String)
+    /// A `run` command's second way, on ⌘Return.
+    case extensionAlternate(String)
     /// The Store's: an extension's details, installing, updating or uninstalling it by name.
     case store(StoreAction)
     /// Reopens a form left unfinished, with what was typed.
@@ -1172,7 +1174,7 @@ public enum Search {
           id: command.settingsKey, title: command.command.title, subtitle: command.manifest.title,
           keyword: settings.alias ?? command.command.keyword, kind: .command,
           action: .openExtension(command.settingsKey), thumbnail: command.icon,
-          settingsKey: command.settingsKey)
+          menu: command.ownMenu, settingsKey: command.settingsKey)
       )
     }
     return appCandidates + linkCandidates + commandCandidates + systemCandidates

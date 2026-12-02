@@ -500,7 +500,7 @@ struct ResultIcon: View {
       Circle().fill(Self.dotColor(result.dot ?? "")).frame(width: 10, height: 10)
         .frame(width: 24, height: 24)
     case _ where result.kind == .extensionItem || result.kind == .storeExtension, .openExtension,
-      .extensionRun, .store, .discardFormDraft:
+      .extensionAlternate, .extensionRun, .store, .discardFormDraft:
       // The extension's own icon, as Raycast draws an extension's on its commands and rows.
       if let url = result.thumbnail, let icon = ExtensionIconImage(url: url, size: 24) {
         icon
