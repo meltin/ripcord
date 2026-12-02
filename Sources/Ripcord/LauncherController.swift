@@ -589,16 +589,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
   }
   /// Before Sleep puts the Mac to sleep: Lid Awake would keep it awake.
   var onBeforeSleep: () -> Void = {}
-  /// Clean Keyboard: block the keyboard for this many seconds.
-  var onCleanKeyboard: (TimeInterval) -> Void = { _ in }
   /// The emoji skin tone, for Settings, which shows and sets it: 1 lightest to 5 darkest.
   var emojiSkinTone: Int? { emojiHistory.skinTone }
   func setEmojiSkinTone(_ tone: Int?) {
     do { try emojiHistory.setSkinTone(tone) } catch { onError(error.localizedDescription) }
     if model.mode == .emoji { refreshRows(selecting: model.selected?.id) }
   }
-  /// What Clean Keyboard runs for with no time typed; Always Ask asks for one.
-  var cleanKeyboardDuration = CleanKeyboardSettings.Duration.ask
   var onImportSnippets: () -> Void = {}
   var onImportQuicklinks: () -> Void = {}
   /// Empty Trash's and the Quit Alls' warnings and excluded apps, from the settings.
@@ -2783,14 +2779,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
       return
     }
     if case .saveAsSnippet(let text) = action { return saveAsSnippet(text) }
-    // Clean Keyboard with a Default Duration runs for it at once.
-    if action == .run(.cleanKeyboard), let seconds = cleanKeyboardDuration.seconds {
-      hide()
-      return onCleanKeyboard(seconds)
-    }
     // A command that takes a time: its title in the field and the time to be typed after it, as
     // Raycast asks for an argument.
-    if case .run(let command) = action, [.sleepTimer, .cleanKeyboard].contains(command) {
+    if case .run(let command) = action, command == .sleepTimer {
       // Set Alias…'s card would stay up over rows that changed under it.
       closeEditor(backToMenu: false)
       if !panel.isVisible { show() }
@@ -2971,14 +2962,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
       onLidAwake(seconds)
     case .stopLidAwake, .run(.turnOffLidAwake):
       onStopLidAwake()
-    case .cleanKeyboard(let seconds):
-      onCleanKeyboard(seconds)
     case .run(.resetWindowPosition), .run(.clipboardHistory), .run(.searchSnippets),
       .run(.runningApplications),
       .run(.searchFiles), .searchFiles, .searchSnippets,
       .run(.pickDate),
       .run(.sleepTimer),
-      .run(.cleanKeyboard),
       .run(.searchQuicklinks), .run(.createQuicklink), .editQuicklink, .deleteQuicklink,
       .duplicateQuicklink, .deleteAllQuicklinks,
       .run(.searchScriptCommands), .setVolume,

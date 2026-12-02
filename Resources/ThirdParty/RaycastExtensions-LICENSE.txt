@@ -2,7 +2,6 @@ These icons in Resources/Icons are the icons of Raycast store extensions (github
 resized to 128 pixels:
 
 - sleep-timer.png: Sleep Timer, by dtmzr
-- clean-keyboard.png: Clean Keyboard, by ike-gg
 
 They are released under the MIT License of that repository:
 

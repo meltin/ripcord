@@ -119,8 +119,8 @@ enum Metrics {
   /// A text box of several lines in an extension's form.
   static let formTextAreaHeight: CGFloat = 108
 
-  // Text in Ripcord's other windows: Settings, the first-run window, Notes, Clean Keyboard and
-  // a Script Command's message.
+  // Text in Ripcord's other windows: Settings, the first-run window, Notes and a Script
+  // Command's message.
   /// A page in Settings' sidebar, and a search result there.
   static let settingsSidebarFontSize: CGFloat = 13
   /// A heading over pages in Settings' sidebar.
@@ -178,14 +178,6 @@ enum Metrics {
   static let notesToastFontSize: CGFloat = 13
   /// Notes' Undo.
   static let notesToastButtonFontSize: CGFloat = 13
-  /// Clean Keyboard's title.
-  static let cleanKeyboardTitleFontSize: CGFloat = 28
-  /// Clean Keyboard's countdown.
-  static let cleanKeyboardCountdownFontSize: CGFloat = 48
-  /// Clean Keyboard's warning when keys get through.
-  static let cleanKeyboardWarningFontSize: CGFloat = 15
-  /// Clean Keyboard's line under the countdown.
-  static let cleanKeyboardMessageFontSize: CGFloat = 15
   /// A silent Script Command's message on screen.
   static let scriptHUDFontSize: CGFloat = 14
 }

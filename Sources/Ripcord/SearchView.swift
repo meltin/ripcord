@@ -576,8 +576,6 @@ struct ResultIcon: View {
       IconTile(art: command.art, badge: command.badge)
     case .emoji, .emojiSkinToneMenu, .togglePinnedEmoji, .resetEmojiRanking:
       tile(BuiltinCommand.searchEmoji.symbol, BuiltinCommand.searchEmoji.color)
-    case .cleanKeyboard:
-      IconTile(art: BuiltinCommand.cleanKeyboard.art)
     case .openNote, .deleteNote, .copyNoteAsMenu, .duplicateNote, .deleteAllNotes:
       IconTile(art: BuiltinCommand.ripcordNotes.art)
     case .submenu:
@@ -728,7 +726,6 @@ extension BuiltinCommand {
     case .stopSleepTimer: "moon.zzz"
     case .lidAwake: "sun.max"
     case .turnOffLidAwake: "moon"
-    case .cleanKeyboard: "keyboard"
     case .createQuicklink: "link"
     case .searchQuicklinks: "link"
     case .exportQuicklinks: "square.and.arrow.up"
@@ -757,7 +754,6 @@ extension BuiltinCommand {
       .sleepTimer90:
       .indigo
     case .lidAwake, .turnOffLidAwake: .orange
-    case .cleanKeyboard: .cyan
     // Raycast's Quicklinks purple, apart from Snippets' blue.
     case .createQuicklink, .searchQuicklinks, .importQuicklinks, .exportQuicklinks: .purple
     case .searchEmoji: .orange
@@ -781,7 +777,6 @@ extension BuiltinCommand {
     case .sleepTimer, .stopSleepTimer, .sleepTimer15, .sleepTimer30, .sleepTimer45, .sleepTimer60,
       .sleepTimer90:
       .picture("sleep-timer")
-    case .cleanKeyboard: .picture("clean-keyboard")
     case .ripcordNotes, .searchNotes, .createNote: .picture("notes")
     case .runningApplications: .picture("applications")
     case .resetWindowPosition: .picture("window")

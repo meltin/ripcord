@@ -4,6 +4,16 @@ import Testing
 @testable import RipcordCore
 
 @Suite struct SleepTimerTests {
+  @Test func plainCaffeinateAndSleepTimerStillNeedATime() {
+    #expect(
+      !Search.results(for: "caffeinate", apps: [], quicklinks: []).contains {
+        $0.id == "caffeinate-for"
+      })
+    #expect(
+      !Search.results(for: "sleep timer", apps: [], quicklinks: []).contains { $0.id == "sleep-in" }
+    )
+  }
+
   @Test func offersSleepAndDisplayOffForATypedTime() {
     let rows = Search.results(for: "sleep timer 30m", apps: [], quicklinks: []).prefix(2)
     #expect(rows.map(\.title) == ["Sleep in 30m", "Turn Off Display in 30m"])

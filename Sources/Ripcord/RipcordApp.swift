@@ -84,24 +84,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       guard self?.lidAwake.isActive == true else { return NSSound.beep() }
       self?.stopLidAwake()
     }
-    keyboardCleaner.onChange = { [weak self] in self?.showTimersInMenuBar() }
-    launcher.onCleanKeyboard = { [weak self] seconds in
-      guard let self else { return }
-      do throws(KeyboardCleaner.Refusal) {
-        try keyboardCleaner.start(for: seconds)
-      } catch {
-        switch error {
-        case .noAccess:
-          showError(
-            "Clean Keyboard needs Accessibility: allow Ripcord under System Settings › Privacy & Security › Accessibility."
-          )
-        case .secureInput:
-          showError(
-            "Another app has secure input on, as a password field or a terminal's Secure Keyboard Entry does, so keys would get through. Close it, then try again."
-          )
-        }
-      }
-    }
 
     launcher.onStopSleepTimer = { [weak self] in
       guard self?.sleepTimer.isActive == true else { return NSSound.beep() }
@@ -444,8 +426,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       launcher.setWindowGaps(window: config.windowGap, screen: config.screenGap)
       lidAwake.lowBattery = config.lidAwakeLowBattery
       caffeinator.settings = config.coffee
-      keyboardCleaner.settings = config.cleanKeyboard
-      launcher.cleanKeyboardDuration = config.cleanKeyboard.defaultDuration
       // Start Caffeination When Ripcord Starts: only as it starts, not on every save, and not
       // over a Coffee left on when Ripcord stopped without quitting, which comes back as it was.
       if !hasAppliedConfig, !caffeinator.resume(), config.coffee.startOnLaunch {
@@ -608,11 +588,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // stop() keeps it on when pmset refuses, and says so itself.
     if !lidAwake.isActive { HUD.show("Lid Awake is off", .off) }
   }
-  private let keyboardCleaner = KeyboardCleaner()
-  private let stopCleanKeyboardItem = NSMenuItem(
-    title: "Stop Clean Keyboard", action: #selector(stopCleanKeyboard), keyEquivalent: "")
-
-  @objc private func stopCleanKeyboard() { keyboardCleaner.stop() }
   private let stopSleepTimerItem = NSMenuItem(
     title: "Stop Sleep Timer", action: #selector(stopSleepTimer), keyEquivalent: "")
 
@@ -635,7 +610,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     decaffeinateItem.isHidden = !caffeinator.isActive
     stopSleepTimerItem.isHidden = !sleepTimer.isActive
     stopLidAwakeItem.isHidden = !lidAwake.isActive
-    stopCleanKeyboardItem.isHidden = !keyboardCleaner.isActive
     // Lid Awake first: a Mac that won't sleep when closed is the one to know about.
     let shown: (symbol: String, label: String, remaining: TimeInterval?)? =
       lidAwake.isActive
@@ -678,8 +652,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     menu.addItem(stopSleepTimerItem)
     stopLidAwakeItem.isHidden = true
     menu.addItem(stopLidAwakeItem)
-    stopCleanKeyboardItem.isHidden = true
-    menu.addItem(stopCleanKeyboardItem)
     menu.addItem(withTitle: "Open Ripcord", action: #selector(toggleLauncher), keyEquivalent: "")
     menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
     menu.addItem(

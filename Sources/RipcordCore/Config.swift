@@ -31,7 +31,6 @@ public struct Config: Codable, Equatable, Sendable {
   public var screenGap: Int
   /// What Caffeinate keeps awake, and whether it starts with Ripcord.
   public var coffee: CoffeeSettings
-  public var cleanKeyboard: CleanKeyboardSettings
   public var emoji: EmojiSettings
   public var notes: NotesSettings
   public var quicklinkSettings: QuicklinkSettings
@@ -51,7 +50,6 @@ public struct Config: Codable, Equatable, Sendable {
     clipboardHistory: ClipboardSettings = ClipboardSettings(),
     backdrop: String = Backdrop.off, cycleHalves: Bool = true, lidAwakeLowBattery: Int = 10,
     windowGap: Int = 0, screenGap: Int = 0, coffee: CoffeeSettings = CoffeeSettings(),
-    cleanKeyboard: CleanKeyboardSettings = CleanKeyboardSettings(),
     emoji: EmojiSettings = EmojiSettings(), notes: NotesSettings = NotesSettings(),
     quicklinkSettings: QuicklinkSettings = QuicklinkSettings(),
     systemActions: SystemActionSettings = SystemActionSettings(),
@@ -74,7 +72,6 @@ public struct Config: Codable, Equatable, Sendable {
     self.windowGap = windowGap
     self.screenGap = screenGap
     self.coffee = coffee
-    self.cleanKeyboard = cleanKeyboard
     self.emoji = emoji
     self.notes = notes
     self.quicklinkSettings = quicklinkSettings
@@ -110,9 +107,6 @@ public struct Config: Codable, Equatable, Sendable {
     windowGap = try container.decodeIfPresent(Int.self, forKey: .windowGap) ?? 0
     screenGap = try container.decodeIfPresent(Int.self, forKey: .screenGap) ?? 0
     coffee = try container.decodeIfPresent(CoffeeSettings.self, forKey: .coffee) ?? CoffeeSettings()
-    cleanKeyboard =
-      try container.decodeIfPresent(CleanKeyboardSettings.self, forKey: .cleanKeyboard)
-      ?? CleanKeyboardSettings()
     emoji = try container.decodeIfPresent(EmojiSettings.self, forKey: .emoji) ?? EmojiSettings()
     notes = try container.decodeIfPresent(NotesSettings.self, forKey: .notes) ?? NotesSettings()
     quicklinkSettings =
@@ -139,7 +133,7 @@ public struct Config: Codable, Equatable, Sendable {
         "command:add-bookmark", "command:search-repositories", "command:clone-repo",
         "command:remove-repo", "command:pick-color", "command:color-history",
         "command:color-names", "command:convert-color", "command:favorite-colors",
-        "command:color-wheel",
+        "command:color-wheel", "command:clean-keyboard",
       ].contains(key)
   }
 

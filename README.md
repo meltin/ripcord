@@ -63,11 +63,6 @@ them made to work as Raycast's do:
     <td>Keep the Mac awake with the lid closed, on battery too.</td>
   </tr>
   <tr>
-    <td><img src="./Resources/Icons/clean-keyboard.png" width="24" height="24" alt=""></td>
-    <td><b>Clean Keyboard</b></td>
-    <td>Turn the keyboard off for a while to wipe it.</td>
-  </tr>
-  <tr>
     <td><img src="./docs/icons/notes.svg" width="24" height="24" alt=""></td>
     <td><b>Notes</b></td>
     <td>Markdown notes in a small floating window.</td>
@@ -91,7 +86,7 @@ them made to work as Raycast's do:
 
 These are built in for now; they're moving to
 [ripcordapp/extensions](https://github.com/ripcordapp/extensions), whose extensions the **Store**
-command lists and installs. Bookmarks, Git Repos, Color Picker, CleanShot X, Cra, HTTP Status Codes and Dummy Text come from the Store,
+command lists and installs. Bookmarks, Git Repos, Color Picker, Clean Keyboard, CleanShot X, Cra, HTTP Status Codes and Dummy Text come from the Store,
 no longer with the app; Arc's commands went with Arc, and Google Chrome has an extension. Each installed one gets a page under
 Settings › Extensions. How they work is in [Extensions](./docs/design/extensions.md).
 
@@ -188,8 +183,8 @@ The GitHub icon in the panel's actions comes from [it-icons](https://github.com/
 The emoji names come from Unicode's [CLDR](https://github.com/unicode-org/cldr-json) and
 [emoji-test.txt](https://unicode.org/Public/emoji/latest/emoji-test.txt), under the
 [Unicode License](./Resources/ThirdParty/Unicode-LICENSE.txt).
-The icons of Sleep Timer and Clean Keyboard are those of their
-[Raycast store extensions](https://github.com/raycast/extensions), under
+The icon of Sleep Timer is that of its
+[Raycast store extension](https://github.com/raycast/extensions), under
 [MIT](./Resources/ThirdParty/RaycastExtensions-LICENSE.txt).
 The other icons are [Tabler Icons](https://github.com/tabler/tabler-icons), under
 [MIT](./Resources/ThirdParty/Tabler-LICENSE.txt), or drawn for Ripcord.
