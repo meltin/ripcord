@@ -293,8 +293,9 @@ final class LauncherModel {
   var argumentMenu: (filter: String, highlight: Int)?
   /// A form dropdown's open list.
   var formMenu: FormMenu?
-  /// Whether the list open has a filter at the search bar's end, and ⌘P's ask to open or close it.
-  var hasFilterMenu = false
+  /// The filters showing at the search bar's end, counted since one list's can appear before
+  /// the last one's has gone, and ⌘P's ask to open or close it.
+  var filterMenus = 0
   var filterMenuToggle = 0
   /// The search field, taken back from an argument field, selects what it holds.
   var searchSelectsAll = false
@@ -2302,7 +2303,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       return true
     }
     // ⌘P opens the list's filter at the search bar's end, as Raycast's dropdowns, and closes it.
-    if flags == .command, key == "p", model.hasFilterMenu, model.menu == nil {
+    if flags == .command, key == "p", model.filterMenus > 0, model.menu == nil {
       model.filterMenuToggle += 1
       return true
     }

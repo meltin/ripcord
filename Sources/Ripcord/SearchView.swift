@@ -2411,9 +2411,9 @@ private struct FilterMenu<Item: Hashable>: View {
       }
       .fixedSize()
       .onChange(of: model.filterMenuToggle) { toggle() }
-      .onAppear { model.hasFilterMenu = true }
+      .onAppear { model.filterMenus += 1 }
       .onDisappear {
-        model.hasFilterMenu = false
+        model.filterMenus -= 1
         if isOpen { model.formMenu = nil }
       }
       .accessibilityElement()
@@ -2759,11 +2759,24 @@ private struct PointerArea: NSViewRepresentable {
       trackingAreas.forEach(removeTrackingArea)
       addTrackingArea(
         NSTrackingArea(
-          rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+          rect: .zero,
+          options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
           owner: self))
     }
 
-    override func mouseEntered(with event: NSEvent) { onChange(true) }
+    /// Where the pointer last was when it moved, over any of these.
+    private static var lastMoved = NSPoint.zero
+
+    override func mouseMoved(with event: NSEvent) { Self.lastMoved = NSEvent.mouseLocation }
+
+    override func mouseEntered(with event: NSEvent) {
+      // Only a pointer that moved in: a row scrolled under a resting one would take the
+      // highlight back from the keys.
+      let here = NSEvent.mouseLocation
+      guard here != Self.lastMoved else { return }
+      Self.lastMoved = here
+      onChange(true)
+    }
     override func mouseExited(with event: NSEvent) { onChange(false) }
     // Clicks are for the view it lies over.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -2774,7 +2787,8 @@ extension View {
   /// `onHover` that also works in a window without the keys. Every control in the panel that
   /// answers the pointer uses this one.
   func onPointer(_ onChange: @escaping (Bool) -> Void) -> some View {
-    overlay(PointerArea(onChange: onChange))
+    // Tracking needs no hit testing, and a button under it keeps its clicks.
+    overlay(PointerArea(onChange: onChange).allowsHitTesting(false))
   }
 }
 

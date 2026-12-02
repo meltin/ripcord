@@ -29,7 +29,7 @@ These settled after side-by-side comparisons with Raycast; new UI should follow 
 - **Text fields**: put `.textInput()` on every text field in the panel (`SearchField`,
   `TextField`, `SecureField`). On the glass, SwiftUI hands the AppKit field under it a vibrant
   appearance that nothing blends, so typed text turns gray and placeholders dark.
-- **Popovers and dropdowns**: give them `.presentationBackground(.regularMaterial)`. macOS 26's
+- **Popovers**, outside the panel: give them `.presentationBackground(.regularMaterial)`. macOS 26's
   default Liquid Glass lets what's behind wash out the text, and `.thickMaterial` reads as opaque.
 - **Scroll bars**: put `.thinScroller()` on every `ScrollView` and `List`, and use
   `ThinScrollView` for an AppKit one, as the panel's result list is. It draws a thin thumb
@@ -43,7 +43,7 @@ These settled after side-by-side comparisons with Raycast; new UI should follow 
   goes in a `FloatingCard`.
 - **The pointer**: whatever can be clicked answers it, with `.onPointer`. SwiftUI's `.onHover`
   says nothing in a window without the keys, as a `FloatingCard`'s never has.
-- **Searchable lists in a dropdown**: rounded rows with a soft highlight that follows the pointer
+- **Searchable lists in a popover**: rounded rows with a soft highlight that follows the pointer
   and ↑↓ (held keys repeat), Return to pick, and the search field at the bottom, focused as it
   opens.
 
