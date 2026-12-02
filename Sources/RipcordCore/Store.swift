@@ -267,11 +267,9 @@ public enum Store {
     _ binary: ExtensionManifest.Binary, to folder: URL, permissions: [String],
     fetch: (URL) throws -> Data
   ) throws {
-    let parts = binary.path.split(separator: "/", omittingEmptySubsequences: false)
     guard permissions.contains("native"), binary.url.hasPrefix(releasesURL),
       !binary.url.contains(".."),
-      let url = URL(string: binary.url), !parts.isEmpty,
-      parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." })
+      let url = URL(string: binary.url), ExtensionManifest.isInside(binary.path)
     else { throw Failure.badBinary }
     guard let data = try? fetch(url) else { throw Failure.cantFetch }
     let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()

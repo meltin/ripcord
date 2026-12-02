@@ -140,6 +140,16 @@ A `run` command may name what Return does (`"action": "Paste Dummy Text"`), show
 ⌘K, and a second way on ⌘Return (`"alternate": "Copy Dummy Text"`), which runs it with
 `"action": "alternate"` in the request.
 
+A `run` command may name a picture in its folder (`"image": "wheel.png"`): the panel stays and
+shows it, centered, while the command runs, and closes when it answers, as Color Picker's Color
+Wheel keeps its wheel in the panel to pick from with the loupe. A PNG's pixels are taken as 2x, so
+one 600 across is drawn 300 wide, smaller when the panel is. Leaving the screen first (Esc, another
+command, the panel closing) stops the command with SIGTERM, and what it still answers is dropped.
+The path stays inside the folder, as `binary`'s does; one that doesn't, or a file that doesn't read
+as a picture, leaves a plain `run` command, as an older Ripcord does with any `image`. It's one
+picture, not a detail view: nothing else is drawn there. Such a command sets its `timeout`, the 2
+seconds it has otherwise ending it under the picture.
+
 - **Filtering is Ripcord's.** By default the list is asked for once when the command opens and
   Ripcord filters it with its own fuzzy search, so typing runs nothing. A command that has to
   search as you type (a color typed in any format, a web API) sets `"live": true` in the

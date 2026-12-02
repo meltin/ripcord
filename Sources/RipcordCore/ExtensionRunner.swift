@@ -10,6 +10,8 @@ public enum ExtensionRunner {
     /// Exited with this status, and the last line it wrote to stderr.
     case failed(Int32, String?)
     case badAnswer
+    /// Stopped through its `Cancel`; the caller left, and shows nothing.
+    case cancelled
 
     /// For the HUD.
     public var message: String {
@@ -18,6 +20,7 @@ public enum ExtensionRunner {
       case .timedOut: "It didn't answer in time"
       case .failed(let status, let line): line ?? "It exited with status \(status)"
       case .badAnswer: "Ripcord can't read its answer"
+      case .cancelled: "It was stopped"
       }
     }
   }
@@ -42,16 +45,18 @@ public enum ExtensionRunner {
 
   /// Runs a `run` command with its fields' values; its answer is nothing, a line to show over
   /// the screen (`{"hud": "Copied"}`), text to paste into the app you were in, or both.
+  /// `cancel` stops it from another thread: it fails as `cancelled` then.
   public static func run(
     _ command: ExtensionCommand, arguments: [String: String],
     preferences: [String: String] = [:], alternate: Bool = false, path: String,
-    timeout: TimeInterval? = nil
+    timeout: TimeInterval? = nil, cancel: Cancel? = nil
   ) -> Result<RunAnswer, Failure> {
     let input = command.request(
       query: "", arguments: arguments, preferences: preferences,
       action: alternate ? "alternate" : nil)
-    return answer(command, input: input, path: path, timeout: timeout ?? command.timeout).flatMap {
-      data in
+    return answer(
+      command, input: input, path: path, timeout: timeout ?? command.timeout, cancel: cancel
+    ).flatMap { data in
       if String(decoding: data, as: UTF8.self).allSatisfy(\.isWhitespace) {
         return .success(RunAnswer())
       }
@@ -211,7 +216,8 @@ public enum ExtensionRunner {
   }
 
   private static func answer(
-    _ command: ExtensionCommand, input: Data, path: String, timeout: TimeInterval
+    _ command: ExtensionCommand, input: Data, path: String, timeout: TimeInterval,
+    cancel: Cancel? = nil
   ) -> Result<Data, Failure> {
     guard let (url, arguments) = command.executable else {
       return .failure(.cantRun("“run” names no file in the extension's folder"))
@@ -221,12 +227,12 @@ public enum ExtensionRunner {
     environment["RIPCORD_EXTENSION"] = command.manifest.name
     return run(
       url, arguments: arguments, in: command.folder, input: input, environment: environment,
-      timeout: timeout)
+      timeout: timeout, cancel: cancel)
   }
 
   static func run(
     _ url: URL, arguments: [String], in folder: URL, input: Data, environment: [String: String],
-    timeout: TimeInterval
+    timeout: TimeInterval, cancel: Cancel? = nil
   ) -> Result<Data, Failure> {
     let deadline = DispatchTime.now() + timeout
     let process = Process()
@@ -278,6 +284,7 @@ public enum ExtensionRunner {
     } catch {
       return finish(.failure(.cantRun(error.localizedDescription)))
     }
+    cancel?.watch(process)
     // One that exits without reading its input mustn't stop Ripcord with SIGPIPE: the write
     // fails instead, which is ignored.
     _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
@@ -287,6 +294,8 @@ public enum ExtensionRunner {
       process.terminate()
       return finish(.failure(.timedOut))
     }
+    // Before its output is waited for: a child it left may hold stdout open to the deadline.
+    if cancel?.isCancelled == true { return finish(.failure(.cancelled)) }
     // A child it started may still hold stdout open; it gets what's left of the time.
     guard closed.wait(timeout: deadline) == .success else { return finish(.failure(.timedOut)) }
     guard process.terminationStatus == 0 else {
@@ -296,6 +305,37 @@ public enum ExtensionRunner {
         .failure(.failed(process.terminationStatus, ScriptCommand.lastLine(of: errors.text))))
     }
     return finish(.success(output.data))
+  }
+
+  /// Stops a run from another thread, as when the screen that waited on it is left: the command
+  /// gets SIGTERM, at once or as it starts.
+  public final class Cancel: @unchecked Sendable {
+    private let lock = NSLock()
+    private var process: Process?
+    private var cancelled = false
+
+    public init() {}
+
+    public func cancel() {
+      lock.lock()
+      defer { lock.unlock() }
+      cancelled = true
+      if process?.isRunning == true { process?.terminate() }
+    }
+
+    var isCancelled: Bool {
+      lock.lock()
+      defer { lock.unlock() }
+      return cancelled
+    }
+
+    /// `process` has started: it's the one to stop, now when that was asked already.
+    func watch(_ process: Process) {
+      lock.lock()
+      defer { lock.unlock() }
+      self.process = process
+      if cancelled, process.isRunning { process.terminate() }
+    }
   }
 
   /// A stream's bytes, appended from its pipe's handler on its own thread.

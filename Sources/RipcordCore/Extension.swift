@@ -52,6 +52,16 @@ public struct ExtensionManifest: Decodable, Equatable, Sendable {
     /// A `list` command that searches by itself: asked again for what's typed while its list is
     /// open, its rows shown as it answers them.
     @LenientKey public var live: Bool? = nil
+    /// A `run` command's picture, a file in the extension's folder: the panel stays and shows it
+    /// while the command runs, as Color Picker's Color Wheel shows its wheel under the loupe.
+    @LenientKey public var image: String? = nil
+  }
+
+  /// Whether `path` stays inside the extension's folder: relative, with no `.`, `..` or empty
+  /// part.
+  static func isInside(_ path: String) -> Bool {
+    let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+    return parts.allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
   }
 
   /// A field: a Script Command's argument (`type`, `placeholder`, `optional`, a dropdown's
@@ -117,6 +127,14 @@ public struct ExtensionCommand: Equatable, Sendable {
     self.manifest = manifest
     self.command = command
     self.icon = icon
+  }
+
+  /// The file a `run` command's `image` names, when that's a place inside the folder; whether
+  /// it reads as a picture is the caller's to see.
+  public var image: URL? {
+    guard command.mode == "run", let path = command.image, ExtensionManifest.isInside(path)
+    else { return nil }
+    return folder.appending(path: path)
   }
 
   /// The API version this Ripcord speaks; a manifest asking for another is left out.
