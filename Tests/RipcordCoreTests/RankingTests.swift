@@ -184,13 +184,13 @@ import Testing
   }
 
   @Test func aMatchOnlyByItsGroupStaysBelowOwnNameMatches() {
-    // "git" spread through "Bug Fix Tool", but by its own name.
+    // "coffee" spread through "Cool Office Fee", but by its own name.
     let titles = Search.results(
-      for: "git", apps: [app("Bug Fix Tool")], quicklinks: [],
-      ranking: used([BuiltinCommand.searchRepositories.settingsKey: 50])
+      for: "coffee", apps: [app("Cool Office Fee")], quicklinks: [],
+      ranking: used([BuiltinCommand.caffeinate.settingsKey: 50])
     ).map(\.title)
-    let loose = titles.firstIndex(of: "Bug Fix Tool")
-    let grouped = titles.firstIndex(of: BuiltinCommand.searchRepositories.title)
+    let loose = titles.firstIndex(of: "Cool Office Fee")
+    let grouped = titles.firstIndex(of: BuiltinCommand.caffeinate.title)
     #expect(loose.flatMap { l in grouped.map { l < $0 } } == true)
   }
 

@@ -174,7 +174,7 @@ public struct ExtensionCommand: Equatable, Sendable {
   {
     (command.arguments ?? []).map { argument in
       guard let name = argument.preference else { return argument.field }
-      // Each folder shown from ~, as Clone Repo's menu showed them, its full path the value.
+      // Each folder shown from ~, its full path the value.
       let folders = Self.folders(
         set[name] ?? manifest.preferences?.first { $0.name == name }?.default ?? "")
       var field = argument.field
@@ -385,7 +385,7 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
     public var subtitle: String? = nil
     public var keywords: [String]? = nil
     public var tags: [String]? = nil
-    /// Text at the row's right end, cut at its head when long, as a repository's path is shown;
+    /// Text at the row's right end, cut at its head when long, as a folder's path is shown;
     /// a row is found by what it holds too, a pasted path matching its `~` form.
     public var accessory: String? = nil
     /// Its own icon in place of the extension's: a dot in a named color so far.

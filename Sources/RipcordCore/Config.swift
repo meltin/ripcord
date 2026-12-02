@@ -11,7 +11,6 @@ public struct Config: Codable, Equatable, Sendable {
   /// panel is open; nil leaves the input source alone.
   public var inputSource: String?
   public var snippets: [Snippet]
-  public var repositories: RepositorySettings
   /// What Pick Color copies, and Color History lists first.
   public var colorFormat: ColorFormat
   /// The root search's Favorites, by item key, in the user's order.
@@ -52,7 +51,7 @@ public struct Config: Codable, Equatable, Sendable {
   public init(
     hotkey: String, launchAtLogin: Bool = false, quicklinks: [Quicklink],
     items: [String: ItemSettings] = [:], inputSource: String? = nil, snippets: [Snippet] = [],
-    repositories: RepositorySettings = RepositorySettings(), colorFormat: ColorFormat = .hex,
+    colorFormat: ColorFormat = .hex,
     favorites: [String] = [], scriptFolders: [String] = [],
     snippetExpansion: SnippetExpansion = SnippetExpansion(),
     clipboardHistory: ClipboardSettings = ClipboardSettings(),
@@ -71,7 +70,6 @@ public struct Config: Codable, Equatable, Sendable {
     self.items = items
     self.inputSource = inputSource
     self.snippets = snippets
-    self.repositories = repositories
     self.colorFormat = colorFormat
     self.favorites = favorites
     self.scriptFolders = scriptFolders
@@ -104,9 +102,6 @@ public struct Config: Codable, Equatable, Sendable {
       .filter { !Config.isRetired($0.key) }
     inputSource = try container.decodeIfPresent(String.self, forKey: .inputSource)
     snippets = try container.decodeIfPresent([Snippet].self, forKey: .snippets) ?? []
-    repositories =
-      try container.decodeIfPresent(RepositorySettings.self, forKey: .repositories)
-      ?? RepositorySettings()
     // An unknown value (say "SwiftUI", as Settings titles it) reads as HEX rather than leaving
     // the whole file unreadable.
     colorFormat = (try? container.decodeIfPresent(ColorFormat.self, forKey: .colorFormat)) ?? .hex
@@ -153,7 +148,8 @@ public struct Config: Codable, Equatable, Sendable {
     ["cleanshot:", "arc:", "cra:"].contains { key.hasPrefix($0) }
       || [
         "command:generate-dummy-text", "command:http-status-codes", "command:search-bookmarks",
-        "command:add-bookmark",
+        "command:add-bookmark", "command:search-repositories", "command:clone-repo",
+        "command:remove-repo",
       ].contains(key)
   }
 

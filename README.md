@@ -88,11 +88,6 @@ them made to work as Raycast's do:
     <td>Search emoji and symbols in English or Japanese.</td>
   </tr>
   <tr>
-    <td><img src="./Resources/Icons/git-repos.png" width="24" height="24" alt=""></td>
-    <td><b>Git Repositories</b></td>
-    <td>Open, clone and remove the Git repositories in your folders.</td>
-  </tr>
-  <tr>
     <td><img src="./docs/icons/date-picker.svg" width="24" height="24" alt=""></td>
     <td><b>Date Picker</b></td>
     <td>Pick days on a calendar and paste them in your format.</td>
@@ -101,7 +96,7 @@ them made to work as Raycast's do:
 
 These are built in for now; they're moving to
 [ripcordapp/extensions](https://github.com/ripcordapp/extensions), whose extensions the **Store**
-command lists and installs. Bookmarks, CleanShot X, Cra, HTTP Status Codes and Dummy Text come from the Store,
+command lists and installs. Bookmarks, Git Repos, CleanShot X, Cra, HTTP Status Codes and Dummy Text come from the Store,
 no longer with the app; Arc's commands went with Arc, and Google Chrome has an extension. Each installed one gets a page under
 Settings › Extensions. How they work is in [Extensions](./docs/design/extensions.md).
 
@@ -198,10 +193,9 @@ The GitHub icon in the panel's actions comes from [it-icons](https://github.com/
 The emoji names come from Unicode's [CLDR](https://github.com/unicode-org/cldr-json) and
 [emoji-test.txt](https://unicode.org/Public/emoji/latest/emoji-test.txt), under the
 [Unicode License](./Resources/ThirdParty/Unicode-LICENSE.txt).
-The icons of Sleep Timer, Color Picker, Clean Keyboard and Git Repositories are those of their
+The icons of Sleep Timer, Color Picker and Clean Keyboard are those of their
 [Raycast store extensions](https://github.com/raycast/extensions), under
-[MIT](./Resources/ThirdParty/RaycastExtensions-LICENSE.txt); Git Repositories' shows the Git logo by
-Jason Long, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+[MIT](./Resources/ThirdParty/RaycastExtensions-LICENSE.txt).
 The other icons are [Tabler Icons](https://github.com/tabler/tabler-icons), under
 [MIT](./Resources/ThirdParty/Tabler-LICENSE.txt), or drawn for Ripcord.
 Updates come through [Sparkle](https://github.com/sparkle-project/Sparkle), under

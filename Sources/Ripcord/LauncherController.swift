@@ -147,8 +147,8 @@ enum NotesRequest {
 
 /// What the panel lists: apps and commands, or one command's own list.
 enum LauncherMode: CaseIterable {
-  case root, clipboard, snippets, snippetForm, repositories, colors, colorNames
-  case convertColor, favoriteColors, colorWheel, removeRepos
+  case root, clipboard, snippets, snippetForm, colors, colorNames
+  case convertColor, favoriteColors, colorWheel
   case emoji, scriptOutput, notes, quicklinks, quicklinkForm, scriptCommands
   case runningApps
   case files
@@ -176,13 +176,11 @@ enum LauncherMode: CaseIterable {
     case .clipboard: .clipboardHistory
     case .snippets: .searchSnippets
     case .snippetForm: .createSnippet
-    case .repositories: .searchRepositories
     case .colors: .colorHistory
     case .colorNames: .colorNames
     case .convertColor: .convertColor
     case .favoriteColors: .favoriteColors
     case .colorWheel: .colorWheel
-    case .removeRepos: .removeRepo
     case .quicklinks: .searchQuicklinks
     case .quicklinkForm: .createQuicklink
     case .scriptCommands: .searchScriptCommands
@@ -490,29 +488,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
       update(model.query)
     }
   }
-  var repositorySettings = RepositorySettings() {
-    didSet {
-      // Only a change in where to look empties the list; a new Open With app just redraws it.
-      if repositorySettings.folders != oldValue.folders
-        || repositorySettings.depth != oldValue.depth
-      {
-        repositories = []
-        // Clone Repo's Clone Into menu lists the folders looked in.
-        model.scriptArguments[BuiltinCommand.cloneRepo.settingsKey] = CloneRepo.arguments(
-          folders: RepositoryIndex.roots(repositorySettings.folders))
-        // Kept open behind Settings, the list would otherwise come back empty, or keep a removed
-        // folder's repositories until the scan ends.
-        if [.repositories, .removeRepos].contains(model.mode) {
-          refreshRows(selecting: nil)
-          scanRepositories()
-        }
-      } else if repositorySettings != oldValue, [.repositories, .removeRepos].contains(model.mode) {
-        refreshRows(selecting: model.selected?.id)
-      }
-    }
-  }
-  /// The last scan, listed at once while a fresh one runs.
-  private var repositories: [Repository] = []
   var snippets: [Snippet] = [] {
     didSet {
       model.snippets = snippets
@@ -1049,13 +1024,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
       return Search.convertColorSections(
         for: query, lastFormat: last.flatMap(ColorFormat.init(rawValue:)))
     }
-    if model.mode == .repositories || model.mode == .removeRepos {
-      return Search.repositorySections(
-        for: query,
-        repositories: model.mode == .removeRepos
-          ? repositories.filter { !$0.isLinkedCheckout } : repositories,
-        settings: repositorySettings, removing: model.mode == .removeRepos)
-    }
     if model.mode == .snippets {
       // A tag no snippet carries any more lists nothing; drop it.
       if let tag = model.snippetTag,
@@ -1291,8 +1259,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
     model.scriptArguments = Dictionary(
       scripts.map { ($0.url.path, $0.arguments) }, uniquingKeysWith: { first, _ in first })
     refreshCoffeeArguments()
-    model.scriptArguments[BuiltinCommand.cloneRepo.settingsKey] = CloneRepo.arguments(
-      folders: RepositoryIndex.roots(repositorySettings.folders))
     refreshExtensionArguments()
   }
 
@@ -1337,74 +1303,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
     model.argumentValues[key] = nil
     hide()
     run()
-  }
-
-  /// Clone Repo: `git clone` the URL typed into the folder picked, the first of Search
-  /// Repositories' folders when left alone, then list it. With no URL the field opens to type
-  /// one in.
-  private func cloneRepo() {
-    let key = BuiltinCommand.cloneRepo.settingsKey
-    let values = model.argumentValues[key] ?? []
-    let url = values.first ?? ""
-    guard let arguments = CloneRepo.gitArguments(url: url) else {
-      if url.trimmingCharacters(in: .whitespaces).isEmpty {
-        return askForArgument(0, of: .cloneRepo)
-      }
-      return HUD.show("That isn't a repository URL git can clone.", .failed)
-    }
-    let folders = RepositoryIndex.roots(repositorySettings.folders)
-    let chosen = values.count > 1 && !values[1].isEmpty ? values[1] : folders.first?.path
-    guard let chosen else {
-      return HUD.show("Add a folder under Settings › Git Repositories first.", .failed)
-    }
-    model.argumentValues[key] = nil
-    hide()
-    HUD.show("Cloning…")
-    let name = CloneRepo.folderName(for: url)
-    Task {
-      let (status, errors) = await Task.detached {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        process.arguments = arguments
-        process.currentDirectoryURL = URL(fileURLWithPath: chosen)
-        let pipe = Pipe()
-        process.standardError = pipe
-        process.standardInput = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return (Int32(-1), "git couldn't be run.") }
-        let errors = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return (process.terminationStatus, String(decoding: errors, as: UTF8.self))
-      }.value
-      if status == 0 {
-        HUD.show("Cloned \(name)", .done)
-        scanRepositories()
-      } else {
-        HUD.show(CloneRepo.failure(errors), .failed)
-      }
-    }
-  }
-
-  /// Remove Repo: asks before moving the repository to the Trash, as Raycast's does; unless
-  /// `force`d, not at all while it holds work not committed, or commits not pushed.
-  private func removeRepository(_ url: URL, force: Bool) {
-    let name = url.lastPathComponent
-    func ask() {
-      model.menu = nil
-      model.confirmation = Confirmation(
-        icon: .command(.removeRepo), title: force ? "Force remove “\(name)”?" : "Remove “\(name)”?",
-        message: force
-          ? "This will move the repository to the Trash, including any uncommitted changes or unpushed commits."
-          : "This will move the repository to the Trash.",
-        confirmTitle: force ? "Force Remove" : "Remove", action: .trashRepository(url))
-    }
-    guard !force else { return ask() }
-    Task {
-      let problem = await Task.detached { RepositoryCheck.unsaved(in: url) }.value
-      // Closed or left meanwhile: no card whose Return trashes it should turn up later.
-      guard panel.isVisible, model.mode == .removeRepos else { return }
-      guard let problem else { return ask() }
-      HUD.show("Cannot remove repository: \(problem)", .failed)
-    }
   }
 
   /// The app you were in: the panel never takes the front.
@@ -1543,7 +1441,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
             let list = (model.query, model.selected?.id)
             return show(form, of: command, from: list)
           }
-          // What it asks once it has looked, as Remove Repo checks for unsaved work first.
+          // What it asks once it has looked, as Git Repos' Remove Repo checks for unsaved work first.
           if let confirm = answer.confirm {
             // Closed or left meanwhile: no card whose Return trashes should turn up later.
             guard panel.isVisible, model.mode == .extensionList else { return }
@@ -2057,7 +1955,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
   }
 
   /// A space typed right after the alias of a command that takes arguments goes into its first
-  /// field instead, as Raycast's: Clone Repo's alias then a space, and the repository is next.
+  /// field instead, as Raycast's: Caffeinate for ...'s alias then a space, and how long is next.
   private func spaceAfterAlias(_ event: NSEvent) -> Bool {
     guard event.keyCode == UInt16(kVK_Space),
       event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]),
@@ -2396,25 +2294,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
       finishPick(pickItems[index])
       return hide()
     }
-    if action == .run(.cloneRepo) { return cloneRepo() }
-    if action == .run(.removeRepo) {
-      if !(panel.isVisible && model.mode == .removeRepos) { scanRepositories() }
-      return open(.removeRepos)
-    }
-    if case .removeRepository(let url, let force) = action {
-      return removeRepository(url, force: force)
-    }
-    if case .trashRepository(let url) = action {
-      model.confirmation = nil
-      do {
-        try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-        HUD.show("Moved \(url.lastPathComponent) to the Trash", .done)
-        repositories = repositories.filter { $0.url != url }
-        return refreshRows(selecting: nil)
-      } catch {
-        return HUD.show("Couldn't move \(url.lastPathComponent) to the Trash.", .failed)
-      }
-    }
     // Read before hide(), which clears what's typed in the fields.
     if case .run(let command) = action,
       [.caffeinateFor, .caffeinateUntil, .caffeinateWhile].contains(command)
@@ -2491,8 +2370,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
         model.extensionCommand = (command.command.title, command.icon)
         open(.extensionList)
       }
-      // The list as it last answered shows at once, as Search Repositories showed its last scan
-      // while a fresh one ran.
+      // The list as it last answered shows at once, while a fresh one is asked for.
       let known = lastLists[key]
       if let known { show(known) }
       return DispatchQueue.global(qos: .userInitiated).async {
@@ -2746,11 +2624,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
       model.mode = .root
       return update(command.title + " ")
     }
-    if action == .run(.searchRepositories) {
-      // Not when its hotkey is closing the list.
-      if !(panel.isVisible && model.mode == .repositories) { scanRepositories() }
-      return open(.repositories)
-    }
     if action == .run(.createSnippet) { return edit(nil) }
     if action == .run(.searchNotes) {
       notes = noteStore.list()
@@ -2930,12 +2803,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
     case .cleanKeyboard(let seconds):
       onCleanKeyboard(seconds)
     case .run(.resetWindowPosition), .run(.clipboardHistory), .run(.searchSnippets),
-      .run(.searchRepositories), .run(.runningApplications),
+      .run(.runningApplications),
       .run(.searchFiles), .searchFiles, .searchSnippets,
       .run(.pickDate),
       .run(.sleepTimer), .run(.colorHistory),
       .run(.colorNames), .run(.convertColor), .run(.favoriteColors), .run(.colorWheel),
-      .run(.cloneRepo), .run(.removeRepo), .removeRepository, .trashRepository,
       .run(.cleanKeyboard),
       .run(.searchQuicklinks), .run(.createQuicklink), .editQuicklink, .deleteQuicklink,
       .duplicateQuicklink, .deleteAllQuicklinks,
@@ -2985,24 +2857,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
       report: { [weak self] in self?.onError($0) })
     {
       onError(message)
-    }
-  }
-
-  /// Off the main thread, as walking the folders takes a moment; the list refreshes when done.
-  private func scanRepositories() {
-    let settings = repositorySettings
-    Task {
-      let found = await Task.detached(priority: .userInitiated) {
-        RepositoryIndex.scan(
-          roots: RepositoryIndex.roots(settings.folders), depth: max(1, settings.depth))
-      }.value
-      guard settings.folders == repositorySettings.folders,
-        settings.depth == repositorySettings.depth
-      else { return }
-      repositories = found
-      if [.repositories, .removeRepos].contains(model.mode) {
-        refreshRows(selecting: model.selected?.id)
-      }
     }
   }
 
@@ -3325,10 +3179,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// only with the app installed; or why the Store couldn't be read.
   func offeredExtensions() async -> Result<[(entry: Store.Entry, icon: URL?)], Store.Failure> {
     do {
-      // Not Git Repos while Search Repositories is built in: installed, it would list twice.
       let entries = Store.offered(try await Self.fetchStoreIndex()) {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
-      }.filter { $0.name != "search-repositories" }
+      }
       await Self.fetchStoreIcons(of: entries)
       return .success(
         entries.map { ($0, $0.app.flatMap(ExtensionCommand.appURL) ?? storeIcon($0.name)) })

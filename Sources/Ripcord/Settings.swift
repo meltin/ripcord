@@ -496,7 +496,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
   case datePicker = "Date Picker"
   case scripts = "Script Commands"
   case emoji = "Emoji & Symbols"
-  case repositories = "Git Repositories"
   case ripcord = "Ripcord"
 
   var id: Self { self }
@@ -512,7 +511,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .colorPicker: BuiltinCommand.pickColor.art
     case .cleanKeyboard: BuiltinCommand.cleanKeyboard.art
     case .notes: BuiltinCommand.ripcordNotes.art
-    case .repositories: BuiltinCommand.searchRepositories.art
     case .ripcord: BuiltinCommand.settings.art
     default: nil
     }
@@ -538,7 +536,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .datePicker: "calendar.fill"
     case .emoji: "face.smiling"
     case .scripts: "terminal"
-    case .repositories: "arrow.triangle.branch"
     case .ripcord: "command"
     }
   }
@@ -560,7 +557,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .datePicker: .red
     case .emoji: .orange
     case .scripts: .gray
-    case .repositories: .orange
     }
   }
 
@@ -589,8 +585,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
       "Keep the Mac awake, until Decaffeinate or for a time typed after Caffeinate, as in “caffeinate 1h 30m”."
     case .lidAwake:
       "Keep the Mac from sleeping, lid closed and on battery too, until turned off or for a time typed after Lid Awake, as in “lid awake 2h”. While on, the Mac doesn't sleep at all; Ripcord's Sleep and Sleep Timer turn it off first."
-    case .repositories:
-      "Find the Git repositories in your folders and open each in the app you pick for its Return."
     case .scripts:
       "Raycast Script Commands in the folders below. Give one an alias or hotkey from its ⌘K in the panel."
     case .emoji:
@@ -610,7 +604,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
   /// The commands a page lists, by settings key; nil for pages built another way.
   var commandKeys: Set<String>? {
     switch self {
-    case .clipboardHistory, .snippets, .repositories, .coffee, .sleepTimer, .lidAwake,
+    case .clipboardHistory, .snippets, .coffee, .sleepTimer, .lidAwake,
       .colorPicker, .cleanKeyboard, .notes, .emoji, .ripcord, .quicklinks,
       .scripts, .datePicker, .fileSearch:
       Set(BuiltinCommand.allCases.filter { $0.settingsPage == self }.map(\.settingsKey))
@@ -648,8 +642,6 @@ private enum SettingText {
   static let configFile = SettingsSearch.Item(
     title: "Config File",
     detail: "Every change here is saved to this file, and edits to the file show up here.")
-  static let repositoryFolders = SettingsSearch.Item(
-    title: "Folders", detail: "Where to look for repositories, and how many folders down.")
   static let snippetExpansion = SettingsSearch.Item(
     title: "Enable Snippet Expansion",
     detail: "Typing a snippet's keyword in any app replaces it with the snippet.")
@@ -829,9 +821,6 @@ private enum SettingText {
     title: "Range Separator", detail: "Between a range's ends, picked with ⇧-click or ⇧-arrows.")
   static let dateRangeSpaces = SettingsSearch.Item(
     title: "Spaces Around Range Separator", detail: "A space either side, as 11/24 〜 11/28.")
-  static let openWith = SettingsSearch.Item(
-    title: "Open With",
-    detail: "The app each Return opens a repository in; ↵ without one shows it in Finder.")
 }
 
 extension SettingsPage {
@@ -858,7 +847,6 @@ extension SettingsPage {
       case .notes:
         [SettingText.escapeLosesFocus, SettingText.moveCheckedTasks, SettingText.notesZoom]
       case .scripts: [SettingText.scriptFolders]
-      case .repositories: [SettingText.repositoryFolders, SettingText.openWith]
       case .datePicker:
         [
           SettingText.dateFormat, SettingText.datePrimaryAction, SettingText.dateSeparator,
@@ -911,7 +899,6 @@ extension BuiltinCommand {
     switch self {
     case .clipboardHistory: .clipboardHistory
     case .searchSnippets, .createSnippet, .exportSnippets, .importSnippets: .snippets
-    case .searchRepositories, .cloneRepo, .removeRepo: .repositories
     case .caffeinate, .decaffeinate, .toggleCaffeinate, .caffeinateFor, .caffeinateUntil,
       .caffeinateWhile, .caffeinateStatus:
       .coffee
@@ -1072,12 +1059,6 @@ struct SettingsView: View {
               PageHeader(page: .datePicker)
               DatePickerSettingsCard(settings: $model.config.datePicker)
               CommandsList(model: model, page: .datePicker)
-            }
-          case .repositories:
-            PageScroll(model: model) {
-              PageHeader(page: .repositories)
-              RepositoriesSettings(model: model)
-              CommandsList(model: model, page: .repositories)
             }
           case .scripts:
             PageScroll(model: model) {
@@ -2273,36 +2254,6 @@ struct HotkeyRecorder: View {
   }
 }
 
-/// Git Repositories' folders, scan depth and the app each Return opens a repository in.
-private struct RepositoriesSettings: View {
-  @Bindable var model: SettingsModel
-
-  private var settings: RepositorySettings { model.config.repositories }
-
-  var body: some View {
-    Card {
-      SettingRow(
-        title: SettingText.repositoryFolders.title,
-        description: SettingText.repositoryFolders.detail
-      ) {
-        Stepper(
-          "Depth \(settings.depth)", value: $model.config.repositories.depth, in: 1...6)
-      }
-      FolderList(folders: $model.config.repositories.folders)
-    }
-    Card {
-      SettingRow(
-        title: SettingText.openWith.title, description: SettingText.openWith.detail
-      ) { EmptyView() }
-      ForEach(RepositorySettings.OpenKey.allCases, id: \.self) { key in
-        Divider()
-        OpenWithRow(key: key, model: model)
-      }
-    }
-  }
-
-}
-
 /// The panel's backdrop shader: Off, the built-in ones and the shaders folder's files, with why
 /// the chosen one isn't drawing when it doesn't compile.
 private struct BackdropRow: View {
@@ -2619,8 +2570,8 @@ private struct DisabledAppsCard: View {
   }
 }
 
-/// A card's folders, each removable, and Add Folder… under them: Git Repositories' and Script
-/// Commands'.
+/// A card's folders, each removable, and Add Folder… under them: Script Commands' and an extension's
+/// preference of type `folders`.
 private struct FolderList: View {
   @Binding var folders: [String]
 
@@ -2690,32 +2641,8 @@ nonisolated func appIcon(_ app: URL) -> NSImage {
   return small
 }
 
-/// One Return's app, picked from a dropdown of the installed apps as Raycast's settings do.
-private struct OpenWithRow: View {
-  let key: RepositorySettings.OpenKey
-  @Bindable var model: SettingsModel
-
-  private var app: URL? {
-    model.config.repositories.openWith[key.rawValue].map { URL(fileURLWithPath: $0) }
-  }
-
-  var body: some View {
-    HStack(spacing: 10) {
-      Text("Shortcut").foregroundStyle(.secondary)
-      Keycap(key.shortcut)
-      Spacer()
-      AppDropdown(app: app, noneLabel: key == .plain ? "Finder" : "–", width: 220, model: model) {
-        model.config.repositories.openWith[key.rawValue] = $0?.path
-      }
-    }
-    .font(.system(size: Metrics.settingsRowFontSize))
-    .padding(.horizontal, 18)
-    .padding(.vertical, 8)
-  }
-}
-
-/// An app, picked from a dropdown of the installed apps: Git Repos' Open With, and an extension's
-/// preference of type `app`.
+/// An app, picked from a dropdown of the installed apps, for an extension's preference of type
+/// `app`.
 private struct AppDropdown: View {
   let app: URL?
   let noneLabel: String

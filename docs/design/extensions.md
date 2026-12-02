@@ -136,7 +136,7 @@ A `run` command may name what Return does (`"action": "Paste Dummy Text"`), show
 - A dropdown argument with `"preference": "folders"` lists that `folders` option's folders as they're
   set, each shown from `~` with its full path as the value, in place of `data`.
 - A `run` command's `"running": "Cloning…"` is shown over the screen while it runs.
-- An item's `accessory` is text at the row's right end, cut at its head when long, as a repository's
+- An item's `accessory` is text at the row's right end, cut at its head when long, as a folder's
   path is shown; a row is found by what it holds, a pasted path in its `~` form.
 - An item's `"icon": {"dot": "blue"}` draws a filled dot in that color (blue, green, yellow, orange,
   red, purple, pink or gray) in place of the extension's icon, as Raycast marks an HTTP status.
@@ -149,8 +149,8 @@ A `run` command may name what Return does (`"action": "Paste Dummy Text"`), show
   in the action menu's place as a built-in's submenu is, read as it's asked for. An action's `icon`
   names its icon in the menu, by a name in Ripcord's icon table, and `section: true` draws a line
   above it. A `run`'s answer may also hold a `confirm` (a `title`, a `message` and the `run` `action` to
-  run on yes, whose title is the button's): a question asked once the command has looked, as Remove
-  Repo checks for unsaved work first. An action's `shortcut` of Return takes any modifier
+  run on yes, whose title is the button's): a question asked once the command has looked, as Git Repos'
+  Remove Repo checks for unsaved work first. An action's `shortcut` of Return takes any modifier
   (`opt+return`). Every row's menu ends with Configure Command…. `confirm` is a question the panel asks before a `run`, the
   action's title its answer. `style: destructive` draws the row red, as Raycast does.
 - A list's own words stand beside `sections`: `placeholder` for the search field, `empty` for a
@@ -301,10 +301,10 @@ manifest.
 | 3 | `background`, events, status, cleanup, `privileged` | Coffee, Sleep Timer, Lid Awake |
 
 A built-in leaves the app only when its extension matches it in speed and looks, measured as #220
-does. Until then both exist and the built-in wins. Bookmarks, HTTP Status Codes, Dummy Text,
-CleanShot X and Cra have left: they're extensions from the Store only. Arc's commands went with Arc.
-Bookmarks went once forms reached extensions; Search Repositories, Clone Repo and Remove Repo are
-still in the app.
+does. Until then both exist and the built-in wins. Bookmarks, Git Repositories, HTTP Status Codes,
+Dummy Text, CleanShot X and Cra have left: they're extensions from the Store only. Arc's commands
+went with Arc. Bookmarks went once forms reached extensions, and Search Repositories, Clone Repo and
+Remove Repo after it.
 
 ## Compared with Raycast and dupin
 

@@ -3,7 +3,7 @@ import Foundation
 /// Commands Ripcord runs itself, listed alongside apps.
 public enum BuiltinCommand: CaseIterable, Sendable {
   case clipboardHistory, searchSnippets, createSnippet, exportSnippets, importSnippets
-  case searchRepositories, cloneRepo, removeRepo, settings, store
+  case settings, store
   case caffeinate, decaffeinate, toggleCaffeinate, caffeinateFor, caffeinateUntil
   case caffeinateWhile, caffeinateStatus
   case sleepTimer, stopSleepTimer
@@ -36,9 +36,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     switch self {
     case .clipboardHistory: "Clipboard History"
     case .searchSnippets: "Search Snippets"
-    case .searchRepositories: "Search Repositories"
-    case .cloneRepo: "Clone Repo"
-    case .removeRepo: "Remove Repo"
     case .createSnippet: "Create Snippet"
     case .exportSnippets: "Export Snippets"
     case .importSnippets: "Import Snippets"
@@ -97,8 +94,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .pickColor, .colorHistory, .colorNames, .convertColor, .favoriteColors, .colorWheel:
       "Color Picker"
     case .cleanKeyboard: "Clean Keyboard"
-    // Raycast's extension's name.
-    case .searchRepositories, .cloneRepo, .removeRepo: "Git Repos"
     case .createQuicklink, .searchQuicklinks, .importQuicklinks, .exportQuicklinks: "Quicklinks"
     case .searchEmoji: "Emoji & Symbols"
     case .searchScriptCommands: "Script Commands"
@@ -116,9 +111,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     switch self {
     case .clipboardHistory: "command:clipboard-history"
     case .searchSnippets: "command:search-snippets"
-    case .searchRepositories: "command:search-repositories"
-    case .cloneRepo: "command:clone-repo"
-    case .removeRepo: "command:remove-repo"
     case .createSnippet: "command:create-snippet"
     case .exportSnippets: "command:export-snippets"
     case .importSnippets: "command:import-snippets"
@@ -262,7 +254,7 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     /// `confirmed` once its warning has been answered, or for one with none.
     case system(SystemAction, confirmed: Bool = false)
     case window(WindowLayout)
-    /// A folder opened in a chosen app, as a repository is.
+    /// A folder or link opened in a chosen app, as an extension's row asks.
     case openWith(URL, app: URL)
     /// An extension row's `run` action, for the command with this settings key whose list is
     /// open; `confirmed` once its question has been answered, or for one with none.
@@ -300,11 +292,6 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     indirect case submenu(title: String, items: [MenuAction])
     /// Create Snippet's form filled with this text, as Raycast's Save as Snippet; Esc goes back.
     case saveAsSnippet(String)
-    /// Moves the repository to the Trash: once checked for work not committed or pushed, or,
-    /// `force`d, as it is; asked first either way.
-    case removeRepository(URL, force: Bool)
-    /// Moves the repository to the Trash, once asked.
-    case trashRepository(URL)
     /// Adds the color with this hex to Favorite Colors, or takes it out.
     case toggleFavoriteColor(String)
     /// Sets the output volume to this percent.
@@ -398,7 +385,7 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
   }
 
   public enum Kind: Equatable, Sendable {
-    case application, calculator, quicklink, command, text, image, file, snippet, repository
+    case application, calculator, quicklink, command, text, image, file, snippet
     case color, emoji, draft, script, note, line
     /// A row an extension's list answered.
     case extensionItem
@@ -411,7 +398,6 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
       case .text, .image, .file, .snippet: "Paste to App"
       case .application: "Open Application"
       case .quicklink, .command: "Open Command"
-      case .repository: "Open"
       case .color: "Copy"
       case .emoji: "Paste"
       case .draft: "Open Draft"
@@ -559,7 +545,7 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
   public var symbol: String? = nil
   /// A color's name, drawn as a filled dot for the row's icon, as an extension's row may ask.
   public var dot: String? = nil
-  /// An extension's row: text for its right end, where a repository's path goes.
+  /// An extension's row: text for its right end, as a folder's path.
   public var accessory: String? = nil
   /// A snippet's tags, shown at the end of its row.
   public var tags: [String] = []
@@ -567,7 +553,7 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
   public var isOfficial = false
   /// Its state in a word, as a Store row's "Installed": a chip apart from the tags, which name.
   public var status: String? = nil
-  /// Its ⌘K actions when they depend on settings, as a repository's apps do; nil works them out
+  /// Its ⌘K actions when they depend on settings, as an extension row's do; nil works them out
   /// from `action`.
   public var menu: [MenuAction]? = nil
   /// An app's key in the settings, for Configure Command…; commands carry theirs in `action`.
@@ -1055,8 +1041,8 @@ public enum Search {
         // Not colored when the alias was typed whole and the title wasn't ("sf" for Safari).
         let aliasTyped = (alias ?? .min) >= Fuzzy.exactClass
         let byTitle = title.map { $0 == named && ($0 >= Fuzzy.exactClass || !aliasTyped) } ?? false
-        // As Raycast, a command is found by the name of what it belongs to too ("git" lists
-        // Git Repos'), below anything matched by its own name.
+        // As Raycast, a command is found by the name of what it belongs to too ("coffee" lists
+        // Coffee's), below anything matched by its own name.
         let group =
           own == nil && [.command, .script].contains(candidate.result.kind)
           ? Fuzzy.match(needle, in: candidate.result.subtitle) : nil
@@ -1362,76 +1348,6 @@ public enum Search {
         action: .snippet(index, .paste), symbol: snippet.icon ?? "doc", tags: snippet.tags ?? [])
     }
     return results.isEmpty ? [] : [SearchSection(title: "Snippets", results: results)]
-  }
-
-  /// Search Repositories' list: repositories whose name or path holds the query, best first.
-  /// Each opens in the app its settings give the Return pressed, or in Finder.
-  /// `removing`, for Remove Repo: Return removes a repository and ⇧⌘D force-removes it, as
-  /// Raycast's Remove Repo does.
-  public static func repositorySections(
-    for query: String, repositories: [Repository], settings: RepositorySettings,
-    home: String = NSHomeDirectory(), removing: Bool = false
-  ) -> [SearchSection] {
-    let trimmed = query.trimmingCharacters(in: .whitespaces)
-    // A pasted absolute path is matched in its `~` form, as the paths are.
-    let pathQuery = tildePath(trimmed, home: home)
-    let ranked = repositories.compactMap { repository -> (score: Int, repository: Repository)? in
-      guard !trimmed.isEmpty else { return (0, repository) }
-      let score = [
-        Fuzzy.score(trimmed, in: repository.name),
-        // From `~`, so the home folder's own path doesn't match every repository.
-        tildePath(repository.url.path, home: home).localizedStandardContains(pathQuery) ? 0 : nil,
-      ].compactMap { $0 }.max()
-      return score.map { ($0, repository) }
-    }
-    .sorted {
-      ($0.score, $1.repository.name.lowercased()) > ($1.score, $0.repository.name.lowercased())
-    }
-    let results = ranked.map(\.repository).map { repository in
-      let url = repository.url
-      let opens = RepositorySettings.OpenKey.allCases.compactMap { key -> MenuAction? in
-        guard let app = settings.openWith[key.rawValue] else {
-          return key == .plain
-            ? MenuAction(
-              title: "Open in Finder", symbol: "folder", shortcut: "↵", action: .open(url))
-            : nil
-        }
-        let appURL = URL(fileURLWithPath: app)
-        return MenuAction(
-          title: "Open in \(appURL.deletingPathExtension().lastPathComponent)",
-          symbol: "arrow.up.forward.app", shortcut: key.shortcut,
-          action: .openWith(url, app: appURL))
-      }
-      let remote = repository.remote.map { page in
-        MenuAction(
-          title: page.host() == "github.com" ? "Open on GitHub" : "Open Remote", symbol: "globe",
-          shortcut: "⇧⌘O", action: .open(page))
-      }
-      let removals = [
-        MenuAction(
-          title: "Remove Repository", symbol: "trash", shortcut: "↵",
-          action: .removeRepository(url, force: false), isDestructive: true),
-        MenuAction(
-          title: "Force Remove Repository", symbol: "trash", shortcut: "⇧⌘D",
-          action: .removeRepository(url, force: true), isDestructive: true),
-      ]
-      let menu =
-        removing
-        ? removals
-        : opens + [remote].compactMap { $0 } + [
-          MenuAction(
-            title: "Show in Finder", symbol: "folder", shortcut: "⇧⌘F", action: .reveal(url)),
-          MenuAction(
-            title: "Copy Path", symbol: "doc.on.doc", shortcut: "⌘.", action: .copy(url.path)),
-          .configure(BuiltinCommand.searchRepositories.settingsKey),
-        ]
-      return SearchResult(
-        id: "repo:\(url.path)", title: repository.name,
-        subtitle: tildePath(url.path, home: home), keyword: nil,
-        kind: .repository, action: menu[0].action, menu: menu)
-    }
-    // Untitled: the list is all repositories, as Raycast's shows it.
-    return results.isEmpty ? [] : [SearchSection(title: "", results: results)]
   }
 
   /// `path` with the home folder written `~`; a sibling such as /Users/alex for /Users/al is

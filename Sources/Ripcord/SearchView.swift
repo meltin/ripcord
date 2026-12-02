@@ -151,8 +151,7 @@ struct SearchView: View {
       } else if model.mode == .emoji {
         EmojiGrid(model: model, onCommand: onCommand)
       } else if [
-        .repositories, .removeRepos, .colors, .colorNames, .convertColor,
-        .favoriteColors,
+        .colors, .colorNames, .convertColor, .favoriteColors,
         .notes, .pick, .quicklinks, .scriptCommands, .runningApps, .files,
         .extensionList, .store,
         .filesContent,
@@ -331,14 +330,6 @@ private struct EmptyState: View {
       "Make a link you open often, with a {query} for what's typed, with Create Quicklink."
     case .quicklinks:
       "No Quicklink matches “\(query)”."
-    case .repositories where query.trimmingCharacters(in: .whitespaces).isEmpty:
-      "Repositories in the folders set under Settings › Git Repositories show up here."
-    case .removeRepos where query.trimmingCharacters(in: .whitespaces).isEmpty:
-      "Repositories in the folders set under Settings › Git Repositories show up here."
-    case .removeRepos:
-      "No repository matches “\(query)”."
-    case .repositories:
-      "No repository matches “\(query)”."
     case .notes where query.trimmingCharacters(in: .whitespaces).isEmpty:
       "Notes you write with Create Note show up here."
     case .notes:
@@ -520,18 +511,6 @@ struct ResultIcon: View {
         )
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.15)))
         .frame(width: 24, height: 24)
-    case _ where result.kind == .repository:
-      // Whichever app it opens in, a repository looks like one: a diamond in Git's red-orange,
-      // as Raycast shows Git's logo.
-      ZStack {
-        RoundedRectangle(cornerRadius: 4)
-          .fill(Color(red: 0.94, green: 0.31, blue: 0.2).gradient)
-          .frame(width: 18, height: 18)
-          .rotationEffect(.degrees(45))
-        Glyph("arrow.triangle.branch", pointSize: 10)
-          .foregroundStyle(.white)
-      }
-      .frame(width: 24, height: 24)
     case .openWith(let url, let app) where !url.isFileURL:
       // A page, by the browser it opens in: favicons would send the history to a server.
       Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable()
@@ -579,7 +558,7 @@ struct ResultIcon: View {
       tile("star", .yellow)
     case .setVolume:
       tile("speaker.wave.3.fill", .gray)
-    case .removeRepository, .trashRepository, .deleteQuicklink, .deleteAllQuicklinks:
+    case .deleteQuicklink, .deleteAllQuicklinks:
       tile("trash", .gray)
     case .editQuicklink, .duplicateQuicklink:
       tile("pencil", .gray)
@@ -736,9 +715,6 @@ extension BuiltinCommand {
     switch self {
     case .clipboardHistory: "list.clipboard.fill"
     case .searchSnippets: "doc.plaintext.fill"
-    case .searchRepositories: "arrow.triangle.branch"
-    case .cloneRepo: "square.and.arrow.down"
-    case .removeRepo: "trash"
     case .createSnippet: "doc.badge.plus"
     case .exportSnippets: "square.and.arrow.up"
     case .importSnippets: "square.and.arrow.down"
@@ -781,7 +757,6 @@ extension BuiltinCommand {
     switch self {
     case .clipboardHistory, .quit: .red
     case .searchSnippets, .createSnippet, .exportSnippets, .importSnippets: .blue
-    case .searchRepositories, .cloneRepo, .removeRepo: .orange
     case .caffeinate, .decaffeinate, .toggleCaffeinate, .caffeinateFor, .caffeinateUntil,
       .caffeinateWhile, .caffeinateStatus:
       .brown
@@ -811,7 +786,6 @@ extension BuiltinCommand {
     switch self {
     case .clipboardHistory: .picture("clipboard-history")
     case .searchSnippets, .createSnippet, .exportSnippets, .importSnippets: .picture("snippets")
-    case .searchRepositories, .cloneRepo, .removeRepo: .picture("git-repos")
     case .sleepTimer, .stopSleepTimer, .sleepTimer15, .sleepTimer30, .sleepTimer45, .sleepTimer60,
       .sleepTimer90:
       .picture("sleep-timer")
@@ -832,9 +806,8 @@ extension BuiltinCommand {
     switch self {
     case .createSnippet, .createQuicklink, .createNote: IconTile.Badge(symbol: "plus")
     case .exportSnippets, .exportQuicklinks: IconTile.Badge(symbol: "arrow.up")
-    case .importSnippets, .importQuicklinks, .cloneRepo: IconTile.Badge(symbol: "arrow.down")
+    case .importSnippets, .importQuicklinks: IconTile.Badge(symbol: "arrow.down")
     case .searchNotes, .searchScriptCommands: IconTile.Badge(symbol: "magnifyingglass")
-    case .removeRepo: .red("minus")
     default: nil
     }
   }
@@ -3083,7 +3056,6 @@ extension SearchResult.Kind {
     case .image: "Image"
     case .file: "File"
     case .snippet: "Snippet"
-    case .repository: "Repository"
     case .color: "Color"
     case .emoji: "Emoji"
     case .draft: "Draft"
@@ -3253,8 +3225,6 @@ extension LauncherMode {
     case .root: "Search apps, calculate, open Quicklinks…"
     case .clipboard: "Search Clipboard History…"
     case .snippets: "Search Snippets…"
-    case .repositories: "Search Repositories…"
-    case .removeRepos: "Search repositories to remove…"
     case .colors: "Search Colors…"
     case .colorNames: "Search HEX (#00ff00)"
     case .convertColor: "Type or paste a color..."

@@ -428,7 +428,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       launcher.warnsBeforeDeletingQuicklinks = config.quicklinkSettings.showDeleteWarning
       launcher.systemActionSettings = config.systemActions
       snippetExpander.apply(config)
-      launcher.repositorySettings = config.repositories
       launcher.colorFormat = config.colorFormat
       launcher.showColorName = config.showColorName
       launcher.emojiSettings = config.emoji

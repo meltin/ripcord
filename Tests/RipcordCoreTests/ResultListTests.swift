@@ -204,7 +204,7 @@ struct RowWidthsTests {
     #expect(widths == [room - 12, nil, nil])
   }
 
-  @Test func aRepositorysPathShrinksFirstAndGoesWhenNoneIsLeft() {
+  @Test func aPathShrinksFirstAndGoesWhenNoneIsLeft() {
     // Title, keyword, then the path, which truncates.
     func shown(title: CGFloat) -> [CGFloat?] {
       rowWidths([(title, true), (30, false), (300, true)], room: room, spacing: 12)
