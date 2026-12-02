@@ -35,7 +35,6 @@ public struct Config: Codable, Equatable, Sendable {
   public var notes: NotesSettings
   public var quicklinkSettings: QuicklinkSettings
   public var systemActions: SystemActionSettings
-  public var datePicker: DatePickerSettings
   /// Where the root search pins Lid Awake's and Coffee's rows while they're on.
   public var pinnedRows: PinnedRows
   /// Each installed extension's preferences set in Settings, by extension then preference name;
@@ -53,7 +52,7 @@ public struct Config: Codable, Equatable, Sendable {
     emoji: EmojiSettings = EmojiSettings(), notes: NotesSettings = NotesSettings(),
     quicklinkSettings: QuicklinkSettings = QuicklinkSettings(),
     systemActions: SystemActionSettings = SystemActionSettings(),
-    datePicker: DatePickerSettings = DatePickerSettings(), pinnedRows: PinnedRows = .aboveFavorites,
+    pinnedRows: PinnedRows = .aboveFavorites,
     extensionPreferences: [String: [String: String]]? = nil
   ) {
     self.hotkey = hotkey
@@ -76,7 +75,6 @@ public struct Config: Codable, Equatable, Sendable {
     self.notes = notes
     self.quicklinkSettings = quicklinkSettings
     self.systemActions = systemActions
-    self.datePicker = datePicker
     self.pinnedRows = pinnedRows
     self.extensionPreferences = extensionPreferences
   }
@@ -115,9 +113,6 @@ public struct Config: Codable, Equatable, Sendable {
     systemActions =
       try container.decodeIfPresent(SystemActionSettings.self, forKey: .systemActions)
       ?? SystemActionSettings()
-    datePicker =
-      try container.decodeIfPresent(DatePickerSettings.self, forKey: .datePicker)
-      ?? DatePickerSettings()
     pinnedRows =
       (try? container.decodeIfPresent(PinnedRows.self, forKey: .pinnedRows)) ?? .aboveFavorites
     extensionPreferences = try container.decodeIfPresent(
@@ -133,7 +128,7 @@ public struct Config: Codable, Equatable, Sendable {
         "command:add-bookmark", "command:search-repositories", "command:clone-repo",
         "command:remove-repo", "command:pick-color", "command:color-history",
         "command:color-names", "command:convert-color", "command:favorite-colors",
-        "command:color-wheel", "command:clean-keyboard",
+        "command:color-wheel", "command:clean-keyboard", "command:pick-date",
       ].contains(key)
   }
 

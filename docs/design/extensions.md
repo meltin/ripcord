@@ -258,9 +258,8 @@ seconds it has otherwise ending it under the picture.
 ### A calendar command
 
 An extension can't draw a view, so the calendar is Ripcord's, as Raycast keeps its date picker
-while the extension gets the date. A command with `"mode": "calendar"` opens the calendar Pick
-Date has: several days, ⇧-arrow and ⇧-click ranges, Space to mark, the months paged, today
-marked. The search field names the command, and the bar at the bottom shows the extension's icon.
+while the extension gets the date. A command with `"mode": "calendar"` opens it: several
+days, ⇧-arrow and ⇧-click ranges, Space to mark, the months paged, today marked. The search field names the command, and the bar at the bottom shows the extension's icon.
 
 As it opens, and each time the days picked change, the command runs with the usual request and
 the days under `dates`: `{"days": ["2026-12-03", "2026-12-05"]}` for days picked one by one,
@@ -284,7 +283,7 @@ The answer is a list's, of which the first item of the first section is all that
 ] }] }
 ```
 
-Its `title` is what the bar shows, where Pick Date writes the days, and its `actions` are the
+Its `title` is what the bar shows, and its `actions` are the
 calendar's: Return and a double-click run the first, ⌘Return the second, ⌘K lists them. They are
 a row's actions (`paste`, `copy`, `open`, `reveal`, `menu`), but for `run`, which a calendar
 doesn't take yet. Nothing else of the answer is drawn.
@@ -437,13 +436,13 @@ manifest.
 
 A built-in leaves the app only when its extension matches it in speed and looks, measured as #220
 does. Until then both exist and the built-in wins. Bookmarks, Git Repositories, Color Picker, Clean
-Keyboard, HTTP Status Codes, Dummy Text, CleanShot X and Cra have left: they're extensions from the
-Store only. Arc's commands went with Arc. Bookmarks went once forms reached extensions, and Search
+Keyboard, Date Picker, HTTP Status Codes, Dummy Text, CleanShot X and Cra have left: they're
+extensions from the Store only. Arc's commands went with Arc. Bookmarks went once forms reached extensions, and Search
 Repositories, Clone Repo and Remove Repo after it. Color Picker went once the Store could fetch a
 compiled executable, its loupe, and a `run` command could show a picture, its wheel. Clean Keyboard
 went once a list could be answered again in lines while its command runs, its countdown, and
-leaving the list stopped the command, its lock. Date Picker is on its way: a `calendar` command
-opens its calendar, and the built-in Pick Date stays beside it until its extension matches it.
+leaving the list stopped the command, its lock. Date Picker went once a `calendar` command could
+open Ripcord's calendar and answer the days picked.
 
 ## Compared with Raycast and dupin
 
@@ -459,7 +458,7 @@ extensions working.
 - The manifest is `ripcord.json`, not a key in `package.json`, so an extension needs no npm.
 - Script Commands stay as they are; making them a kind of extension can wait.
 - No sandbox per extension yet; permissions are declarations, as above.
-- Emoji & Symbols, Pick Date and Script Commands stay in the app.
+- Emoji & Symbols and Script Commands stay in the app.
 - Compiled executables are for the extensions in `ripcordapp/extensions` only, built by its CI.
 - `privileged:<command>` is for first-party extensions only, until there is a rule for which
   commands a third-party one may name.

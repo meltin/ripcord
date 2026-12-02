@@ -1,49 +1,7 @@
 import Foundation
 
-/// Pick Date's settings: how a day is written, what Return does, and how days are joined.
-public struct DatePickerSettings: Codable, Equatable, Sendable {
-  public static let defaultFormat = "yyyy/MM/dd(E)"
-  /// The patterns Settings offers by name; any other is a custom one.
-  public static let presets = [
-    "yyyy/MM/dd(E)", "yyyy/MM/dd", "yyyy-MM-dd", "M月d日(E)", "yyyy年M月d日",
-  ]
-
-  /// A DateFormatter pattern, as `yyyy/MM/dd(E)`.
-  public var format: String
-  public var primaryAction: ClipboardSettings.PrimaryAction
-  /// Between the days picked with ⌘-click.
-  public var separator: String
-  /// Between a range's first and last day.
-  public var rangeSeparator: String
-  /// A space either side of `rangeSeparator`.
-  public var spacesAroundRange: Bool
-
-  public init(
-    format: String = defaultFormat, primaryAction: ClipboardSettings.PrimaryAction = .paste,
-    separator: String = ", ", rangeSeparator: String = "〜", spacesAroundRange: Bool = false
-  ) {
-    self.format = format
-    self.primaryAction = primaryAction
-    self.separator = separator
-    self.rangeSeparator = rangeSeparator
-    self.spacesAroundRange = spacesAroundRange
-  }
-
-  public init(from decoder: Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    let defaults = Self()
-    self.init(
-      format: try container.decodeIfPresent(String.self, forKey: .format) ?? defaults.format,
-      primaryAction: (try? container.decodeIfPresent(
-        ClipboardSettings.PrimaryAction.self, forKey: .primaryAction)) ?? defaults.primaryAction,
-      separator: try container.decodeIfPresent(String.self, forKey: .separator)
-        ?? defaults.separator,
-      rangeSeparator: try container.decodeIfPresent(String.self, forKey: .rangeSeparator)
-        ?? defaults.rangeSeparator,
-      spacesAroundRange: try container.decodeIfPresent(Bool.self, forKey: .spacesAroundRange)
-        ?? defaults.spacesAroundRange)
-  }
-
+/// What days the calendar of an extension's `calendar` command counts in.
+public enum DatePickerSettings {
   /// The Gregorian calendar in the Mac's time zone and week: yyyy is 2026 with the Japanese or
   /// Buddhist calendar picked in System Settings too.
   public static var calendar: Calendar {
@@ -53,43 +11,9 @@ public struct DatePickerSettings: Codable, Equatable, Sendable {
     calendar.firstWeekday = Calendar.current.firstWeekday
     return calendar
   }
-
-  /// `day` in the format; the default one while the pattern is left empty.
-  public func text(of day: Date, calendar: Calendar = calendar, locale: Locale = .current)
-    -> String
-  {
-    formatter(calendar: calendar, locale: locale).string(from: day)
-  }
-
-  /// What Pick Date pastes: the days earliest first, or a range's first and last day. An emptied
-  /// separator writes its default, as an emptied format does.
-  public func text(for selection: DateSelection, locale: Locale = .current) -> String {
-    let formatter = formatter(calendar: selection.calendar, locale: locale)
-    let defaults = Self()
-    switch selection.picked {
-    case .days(let days):
-      return days.sorted().map(formatter.string(from:))
-        .joined(separator: separator.isEmpty ? defaults.separator : separator)
-    case .range(let start, let end):
-      let mark = rangeSeparator.isEmpty ? defaults.rangeSeparator : rangeSeparator
-      let between = spacesAroundRange ? " \(mark) " : mark
-      return formatter.string(from: min(start, end)) + between
-        + formatter.string(from: max(start, end))
-    }
-  }
-
-  private func formatter(calendar: Calendar, locale: Locale) -> DateFormatter {
-    let formatter = DateFormatter()
-    formatter.calendar = calendar
-    formatter.timeZone = calendar.timeZone
-    formatter.locale = locale
-    formatter.dateFormat =
-      format.trimmingCharacters(in: .whitespaces).isEmpty ? Self.defaultFormat : format
-    return formatter
-  }
 }
 
-/// The days picked on Pick Date's calendar, and the month it shows.
+/// The days picked on the calendar, and the month it shows.
 public struct DateSelection: Equatable, Sendable {
   public enum Picked: Equatable, Sendable {
     /// One day, or several ⌘-clicked; never empty.
@@ -132,7 +56,7 @@ public struct DateSelection: Equatable, Sendable {
       isMarking = false
     } else if command {
       var days = Set(pickedDays)
-      // The last one stays: there'd be nothing to paste.
+      // The last one stays: there'd be nothing to answer.
       if days.contains(day) {
         guard days.count > 1 else { return }
         days.remove(day)
@@ -297,25 +221,4 @@ public struct CalendarAsk: Equatable, Sendable {
   /// The calendar was left: nothing waits, and the same days are asked again when it's come
   /// back to, answered or not, as an option changed meanwhile changes what they come to.
   public mutating func stop() { self = CalendarAsk() }
-}
-
-extension Search {
-  /// Pick Date's one row: what Return pastes or copies, with both on ⌘K.
-  public static func datePickerSections(
-    _ selection: DateSelection, settings: DatePickerSettings, locale: Locale = .current
-  ) -> [SearchSection] {
-    let text = settings.text(for: selection, locale: locale)
-    let copyFirst = settings.primaryAction == .copy
-    let paste = MenuAction(
-      title: "Paste to App", symbol: "return", shortcut: copyFirst ? "⌘↵" : "↵",
-      action: .pasteText(text))
-    let copy = MenuAction(
-      title: "Copy to Clipboard", symbol: "doc.on.doc", shortcut: copyFirst ? "↵" : "⌘↵",
-      action: .copy(text))
-    var row = SearchResult(
-      id: "date", title: text, subtitle: "", keyword: nil, kind: .text,
-      action: copyFirst ? copy.action : paste.action)
-    row.menu = copyFirst ? [copy, paste] : [paste, copy]
-    return [SearchSection(title: "Date", results: [row])]
-  }
 }

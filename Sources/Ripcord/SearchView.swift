@@ -208,7 +208,7 @@ struct SearchView: View {
         extensionCommand: model.mode == .extensionList || model.mode == .extensionImage
           ? model.extensionCommand
           : model.mode == .extensionCalendar
-            // What its command answered for the days picked, where Pick Date writes them.
+            // What its command answered for the days picked.
             ? model.extensionCommand.map { (model.selected?.title ?? $0.title, $0.icon) }
             : model.mode == .extensionForm
               ? model.extensionCommand.map { (model.extensionForm?.title ?? $0.title, $0.icon) }
@@ -360,7 +360,7 @@ private struct EmptyState: View {
       "Type words to find the files in your home folder that hold them."
     case .filesContent:
       "No file in your home folder holds words starting with “\(query)”."
-    case .datePicker, .extensionImage, .extensionCalendar:
+    case .extensionImage, .extensionCalendar:
       ""
     case .emoji:
       "No emoji or symbol matches “\(query)”."
@@ -738,7 +738,6 @@ extension BuiltinCommand {
     case .searchEmoji: "face.smiling"
     case .searchScriptCommands: "terminal"
     case .ripcordNotes, .searchNotes: "note.text"
-    case .pickDate: "calendar.fill"
     case .runningApplications: "square.grid.2x2.fill"
     case .searchFiles: "doc.text.magnifyingglass"
     case .createNote: "doc.badge.plus"
@@ -764,7 +763,6 @@ extension BuiltinCommand {
     case .searchEmoji: .orange
     case .searchScriptCommands: .gray
     case .ripcordNotes, .createNote, .searchNotes: .orange
-    case .pickDate: .red
     case .runningApplications: .blue
     case .searchFiles: .gray
     case .settings, .resetWindowPosition, .checkForUpdates: .gray
@@ -2591,11 +2589,10 @@ private struct Footer: View {
           // The icon its row in the root search has, a picture included.
           IconTile(art: command.art, side: 18, glyphSize: 10)
           // The emoji picked too, as Raycast names it beside the command.
-          // Pick Date's text in its place: what Return pastes.
           Text(
             mode == .emoji
               ? [command.title, selected?.title].compactMap { $0 }.joined(separator: " – ")
-              : mode == .datePicker ? selected?.title ?? command.title : command.title
+              : command.title
           )
           .foregroundStyle(.secondary)
           .lineLimit(1)
@@ -3235,7 +3232,7 @@ extension LauncherMode {
     case .runningApps: "Search running apps…"
     case .files: "Search Files…"
     case .filesContent: "Search inside files…"
-    case .datePicker, .extensionCalendar: "Pick Date"
+    case .extensionCalendar: "Pick Date"
     case .scriptOutput: "Script Output"
     case .pick: "Pick a Line…"
     case .extensionList: "Search…"
@@ -3261,7 +3258,7 @@ private struct LinkIcon<Placeholder: View>: View {
   }
 }
 
-/// Pick Date's month, six weeks of it: a click picks a day, ⌘-click adds or takes out one,
+/// The calendar's month, six weeks of it: a click picks a day, ⌘-click adds or takes out one,
 /// ⇧-click picks the days from the last one clicked, and a double-click does what Return does.
 /// While marking with Space, a ring shows where the arrows have taken the cursor.
 private struct DateGrid: View {
