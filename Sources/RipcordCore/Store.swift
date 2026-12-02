@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// The Store: the extensions ripcordapp/extensions lists in its index.json, and installing one
@@ -120,6 +121,11 @@ public enum Store {
     case holdsLink
     /// What's installed under that name is a link, a folder being worked on: never replaced.
     case linkedInstead
+    /// Its executable is named in a way the Store doesn't take, couldn't be fetched, or isn't
+    /// the file its manifest says.
+    case badBinary
+    case cantFetch
+    case binaryMismatch
 
     /// For the HUD.
     public var message: String {
@@ -135,6 +141,9 @@ public enum Store {
       case .holdsLink: "The download holds a link, which extensions can't"
       case .linkedInstead:
         "A linked folder is installed under its name; uninstall it in Settings first"
+      case .badBinary: "Its executable isn't one the Store installs"
+      case .cantFetch: "Couldn't download its executable"
+      case .binaryMismatch: "Its executable isn't the one that was published"
       }
     }
   }
@@ -208,10 +217,12 @@ public enum Store {
   /// `root/<name>`, and returns that folder. Unpacked into a fresh temporary folder first, its
   /// folder is checked against the entry (name, permissions, no links) before it's put in place.
   /// One installed already under that name is an update, the old folder going through `trash`;
-  /// a link there is refused, being someone's own folder.
+  /// a link there is refused, being someone's own folder. An executable its manifest names is
+  /// fetched with `fetch` and checked before anything is put in place.
   @discardableResult
   public static func install(
     _ entry: Entry, archive: URL, into root: URL,
+    fetch: (URL) throws -> Data = { try Data(contentsOf: $0) },
     trash: (URL) throws -> Void = {
       try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
     }
@@ -237,7 +248,36 @@ public enum Store {
     guard (manifest.permissions ?? []) == entry.permissions else {
       throw Failure.permissionsChanged
     }
+    if let binary = manifest.binary {
+      try add(binary, to: folder, permissions: entry.permissions, fetch: fetch)
+    }
     return try place(folder, named: entry.name, into: root, copying: false, trash: trash)
+  }
+
+  /// Where an executable may be fetched from: a release of the extensions repository, which
+  /// only its maintainers and its CI can make.
+  static let releasesURL = "https://github.com/ripcordapp/extensions/releases/download/"
+
+  /// Fetches the executable `binary` names into `folder`, once it's a release's file bound for
+  /// a place inside the folder, the extension declares `native`, and what comes has the SHA-256
+  /// the manifest gives: a release changed after review installs nothing.
+  private static func add(
+    _ binary: ExtensionManifest.Binary, to folder: URL, permissions: [String],
+    fetch: (URL) throws -> Data
+  ) throws {
+    let parts = binary.path.split(separator: "/", omittingEmptySubsequences: false)
+    guard permissions.contains("native"), binary.url.hasPrefix(releasesURL),
+      let url = URL(string: binary.url), !parts.isEmpty,
+      parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." })
+    else { throw Failure.badBinary }
+    guard let data = try? fetch(url) else { throw Failure.cantFetch }
+    let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    guard digest == binary.sha256.lowercased() else { throw Failure.binaryMismatch }
+    let file = folder.appending(path: binary.path)
+    try FileManager.default.createDirectory(
+      at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try data.write(to: file)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
   }
 
   /// Installs the extension in `folder`, a folder of the user's own (`ripcord ext install`),

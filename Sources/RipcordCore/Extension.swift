@@ -17,7 +17,18 @@ public struct ExtensionManifest: Decodable, Equatable, Sendable {
   /// What it says it does (`network`, `exec`, `files:<path>`…), shown before it's installed.
   public var permissions: [String]? = nil
   public var preferences: [Preference]? = nil
+  /// A compiled executable the Store fetches when it installs the extension, its folder in the
+  /// repository holding only what's written by hand.
+  @LenientKey public var binary: Binary? = nil
   public let commands: [Command]
+
+  public struct Binary: Decodable, Equatable, Sendable {
+    /// Where it goes in the extension's folder: `bin/color-picker`.
+    public let path: String
+    /// The release file it's fetched from, and the SHA-256 it must have, in hex.
+    public let url: String
+    public let sha256: String
+  }
 
   public struct Command: Decodable, Equatable, Sendable {
     public let name: String
