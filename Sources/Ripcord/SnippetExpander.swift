@@ -25,6 +25,8 @@ final class SnippetExpander {
   private var systemShortcuts: Set<String> = []
   /// What's typed, and a match waiting out Injection Delay; any key or click cancels it.
   private let trigger = KeywordTrigger()
+  /// What the last key was typed as; a keyword isn't matched across a change of it.
+  private var lastTyping: Typing?
   /// Marks the Backspaces it sends, so the monitor doesn't take them for typing.
   private static let marker: Int64 = 0x5269_7063
 
@@ -97,9 +99,7 @@ final class SnippetExpander {
   /// Keys in Ripcord's panel and Notes; Settings and the like are left alone.
   private func handleOwn(_ event: NSEvent) {
     guard let window = event.window,
-      window is NotesPanel || (window is LauncherPanel && expandsInPanel()),
-      // An input method composing there; isTypingASCII covers the rest.
-      (window.firstResponder as? NSTextView)?.hasMarkedText() != true
+      window is NotesPanel || (window is LauncherPanel && expandsInPanel())
     else { return cancel() }
     handle(event, inRipcord: true)
   }
@@ -109,9 +109,12 @@ final class SnippetExpander {
     let app =
       inRipcord
       ? Bundle.main.bundleIdentifier : NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-    // Shortcuts, other apps' settings and kana input all leave the caret's text unknown.
+    let typing = Self.typing
+    if typing != lastTyping { trigger.reset() }
+    lastTyping = typing
+    // Shortcuts, other apps' settings and other input methods all leave the caret's text unknown.
     guard event.modifierFlags.isDisjoint(with: [.command, .control]), !IsSecureEventInputEnabled(),
-      Self.isTypingASCII, let app, !settings.disabledApps.contains(app)
+      let typing, let app, !settings.disabledApps.contains(app)
     else { return trigger.reset() }
     if event.keyCode == UInt16(kVK_Delete) { return trigger.deleteBackward() }
     guard let characters = event.characters, !characters.isEmpty,
@@ -120,11 +123,14 @@ final class SnippetExpander {
       event.keyCode != UInt16(kVK_Escape), event.keyCode != UInt16(kVK_ForwardDelete)
     else { return trigger.reset() }
     let keywords = settings.keywords(
-      snippets.compactMap(\.keyword), systemShortcuts: systemShortcuts)
+      snippets.compactMap(\.keyword), systemShortcuts: systemShortcuts,
+      composing: typing == .japanese)
     let window = inRipcord ? event.window : nil
     trigger.type(
       characters, keywords: keywords, settings: settings,
-      isStillTyping: { [weak self] in self?.isStillTyping(in: app, window: window) ?? false },
+      isStillTyping: { [weak self] in
+        self?.isStillTyping(typing, in: app, window: window) ?? false
+      },
       expand: { [weak self] match in
         guard let self, let snippet = snippets.first(where: { $0.keyword == match.keyword })
         else { return }
@@ -151,8 +157,8 @@ final class SnippetExpander {
   }
 
   /// Whether what `handle` checked still holds when a delayed match expands.
-  private func isStillTyping(in app: String, window: NSWindow?) -> Bool {
-    guard !IsSecureEventInputEnabled(), Self.isTypingASCII else { return false }
+  private func isStillTyping(_ typing: Typing, in app: String, window: NSWindow?) -> Bool {
+    guard !IsSecureEventInputEnabled(), Self.typing == typing else { return false }
     guard let window else {
       return NSWorkspace.shared.frontmostApplication?.bundleIdentifier == app
     }
@@ -167,12 +173,20 @@ final class SnippetExpander {
       ? [] : Set(NSSpellChecker.shared.userReplacementsDictionary.keys)
   }
 
-  /// Whether keys type what they say: an English layout, or an input method in its ASCII mode,
-  /// not Japanese kana, whose keystrokes are still being composed.
-  private static var isTypingASCII: Bool {
+  /// Whether keys type what they say (an English layout, or an input method in its ASCII mode)
+  /// or a Japanese input method composes them.
+  private enum Typing { case ascii, japanese }
+
+  /// Nil for any other input method, whose keys join in ways a count of them can't follow.
+  private static var typing: Typing? {
     let source = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
-    guard let value = TISGetInputSourceProperty(source, kTISPropertyInputSourceIsASCIICapable)
-    else { return false }
-    return CFBooleanGetValue(Unmanaged<CFBoolean>.fromOpaque(value).takeUnretainedValue())
+    func property<T>(_ key: CFString) -> T? {
+      TISGetInputSourceProperty(source, key).map {
+        Unmanaged<AnyObject>.fromOpaque($0).takeUnretainedValue()
+      } as? T
+    }
+    if property(kTISPropertyInputSourceIsASCIICapable) == true { return .ascii }
+    let languages: [String]? = property(kTISPropertyInputSourceLanguages)
+    return languages?.first == "ja" ? .japanese : nil
   }
 }
