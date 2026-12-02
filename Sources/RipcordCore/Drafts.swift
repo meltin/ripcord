@@ -6,18 +6,14 @@ public struct SavedDrafts: Codable, Equatable, Sendable {
   /// Create Snippet's, with its Tags field as typed.
   public var snippet: Snippet?
   public var snippetTags: String?
-  /// Add Bookmark's.
-  public var bookmark: BookmarkDraftFields?
   /// Extensions' `form` commands', by the command's settings key.
   public var forms: [String: FormDraft]?
 
   public init(
-    snippet: Snippet? = nil, snippetTags: String? = nil, bookmark: BookmarkDraftFields? = nil,
-    forms: [String: FormDraft]? = nil
+    snippet: Snippet? = nil, snippetTags: String? = nil, forms: [String: FormDraft]? = nil
   ) {
     self.snippet = snippet
     self.snippetTags = snippetTags
-    self.bookmark = bookmark
     self.forms = forms
   }
 
@@ -33,27 +29,7 @@ public struct SavedDrafts: Codable, Equatable, Sendable {
   }
 
   public enum Form: String, Codable, Sendable {
-    case snippet, bookmark
-  }
-}
-
-/// What Add Bookmark's form holds, its group by name: the heading's line can change meanwhile.
-public struct BookmarkDraftFields: Codable, Equatable, Sendable {
-  public var title: String
-  public var url: String
-  public var description: String
-  /// The heading picked; nil for No group, "" with `newGroup` for a new one.
-  public var group: String?
-  public var newGroup: String
-
-  public init(
-    title: String, url: String, description: String, group: String?, newGroup: String
-  ) {
-    self.title = title
-    self.url = url
-    self.description = description
-    self.group = group
-    self.newGroup = newGroup
+    case snippet
   }
 }
 
@@ -91,10 +67,6 @@ extension Search {
         .snippet, command: .createSnippet,
         name: snippet.name.isEmpty ? firstLine(snippet.text) : snippet.name)
     }
-    let bookmark = drafts.bookmark.map { fields in
-      draftResult(
-        .bookmark, command: .addBookmark, name: fields.title.isEmpty ? fields.url : fields.title)
-    }
     // An extension's, while it's installed; one of an extension that's gone waits for it.
     let forms = extensions.filter { $0.command.mode == "form" }.compactMap { command in
       drafts.forms?[command.settingsKey].map { draft in
@@ -111,7 +83,7 @@ extension Search {
           keyword: nil, kind: .draft, action: menu[0].action, thumbnail: command.icon, menu: menu)
       }
     }
-    let results = [snippet, bookmark].compactMap { $0 } + forms
+    let results = [snippet].compactMap { $0 } + forms
     return results.isEmpty ? nil : SearchSection(title: "Drafts", results: results)
   }
 

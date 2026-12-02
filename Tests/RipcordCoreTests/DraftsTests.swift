@@ -5,17 +5,14 @@ import Testing
 
 @Suite struct DraftsTests {
   @Test func listsEachFormLeftUnfinishedFirst() throws {
-    let drafts = SavedDrafts(
-      snippet: Snippet(name: "", text: "Dear team,\nthanks"),
-      bookmark: BookmarkDraftFields(
-        title: "", url: "https://swift.org", description: "", group: nil, newGroup: ""))
+    let drafts = SavedDrafts(snippet: Snippet(name: "", text: "Dear team,\nthanks"))
     let sections = Search.sections(
       for: "", apps: [], quicklinks: [], drafts: drafts)
     #expect(sections.first?.title == "Drafts")
     let rows = try #require(sections.first?.results)
-    // Named by what was typed: the name, else the text's first line; the title, else the URL.
-    #expect(rows.map(\.title) == ["Create Snippet", "Add Bookmark"])
-    #expect(rows.map(\.subtitle) == ["Dear team,", "https://swift.org"])
+    // Named by what was typed: the name, else the text's first line.
+    #expect(rows.map(\.title) == ["Create Snippet"])
+    #expect(rows.map(\.subtitle) == ["Dear team,"])
     #expect(rows[0].kind == .draft)
     #expect(rows[0].actions.map(\.title) == ["Open Draft", "Discard Draft"])
     #expect(rows[0].actions[1].shortcut == "⌃X")
@@ -53,5 +50,20 @@ import Testing
     let data = try JSONEncoder().encode(drafts)
     #expect(try JSONDecoder().decode(SavedDrafts.self, from: data) == drafts)
     #expect(try JSONDecoder().decode(SavedDrafts.self, from: Data("{}".utf8)).forms == nil)
+  }
+
+  @Test func readsADraftsFileThatStillHoldsABookmark() throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    // As written before Add Bookmark left the app for its extension.
+    let json = #"""
+      {"snippet": {"name": "Hi", "text": "Hello"}, "snippetTags": "work",
+       "bookmark": {"title": "Swift", "url": "https://swift.org", "description": "",
+                    "group": null, "newGroup": ""}}
+      """#
+    try Data(json.utf8).write(to: file)
+    let read = DraftStore(fileURL: file)
+    #expect(read.drafts.snippet?.name == "Hi")
+    #expect(read.drafts.snippetTags == "work")
   }
 }

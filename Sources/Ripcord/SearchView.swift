@@ -122,8 +122,6 @@ struct SearchView: View {
       if !model.mode.isForm { Divider().opacity(0.5) }
       if model.mode == .snippetForm {
         SnippetForm(model: model)
-      } else if model.mode == .bookmarkForm {
-        BookmarkForm(model: model)
       } else if model.mode == .quicklinkForm {
         QuicklinkForm(model: model)
       } else if model.mode == .extensionForm, let form = model.extensionForm {
@@ -145,7 +143,7 @@ struct SearchView: View {
       } else if [
         .repositories, .removeRepos, .colors, .colorNames, .convertColor,
         .favoriteColors,
-        .bookmarks, .notes, .pick, .quicklinks, .scriptCommands, .runningApps, .files,
+        .notes, .pick, .quicklinks, .scriptCommands, .runningApps, .files,
         .extensionList, .store,
         .filesContent,
       ].contains(
@@ -306,7 +304,7 @@ private struct EmptyState: View {
       "Save text you type again and again with Create Snippet."
     case .snippets:
       "No snippet contains “\(query)”."
-    case .snippetForm, .bookmarkForm, .quicklinkForm, .extensionForm, .scriptOutput:
+    case .snippetForm, .quicklinkForm, .extensionForm, .scriptOutput:
       ""
     case .scriptCommands where query.trimmingCharacters(in: .whitespaces).isEmpty:
       "Script Commands in the folders set under Settings › Script Commands show up here."
@@ -354,10 +352,6 @@ private struct EmptyState: View {
       "“\(query)” isn't a color Ripcord can read."
     case .colorNames:
       "No color name matches “\(query)”. Type a hex, as #00ff00, for the names nearest it."
-    case .bookmarks where query.trimmingCharacters(in: .whitespaces).isEmpty:
-      "Bookmarks you keep in your bookmarks file, set under Settings › Bookmarks, show up here, one “- [Title](URL)” per line under “# Group” headings."
-    case .bookmarks:
-      "No bookmark matches “\(query)”."
     case .emoji:
       "No emoji or symbol matches “\(query)”."
     case .pick:
@@ -495,8 +489,6 @@ struct ResultIcon: View {
       } else {
         tile("square.grid.2x2.fill", .gray)
       }
-    case _ where result.kind == .bookmark:
-      tile("bookmark.fill", .yellow)
     case _ where result.kind == .note:
       IconTile(art: BuiltinCommand.ripcordNotes.art)
     case _ where result.kind == .color:
@@ -559,7 +551,7 @@ struct ResultIcon: View {
       IconTile(art: action.art, badge: action.badge)
     case .window(let layout):
       IconTile(art: layout.art, badge: layout.badge)
-    case .reveal, .revealBookmarksFile:
+    case .reveal:
       tile("folder", .gray)
     case .showInfo:
       tile("info.circle", .gray)
@@ -573,10 +565,8 @@ struct ResultIcon: View {
       tile("trash", .gray)
     case .editQuicklink, .duplicateQuicklink:
       tile("pencil", .gray)
-    case .deleteColor, .deleteBookmark, .deleteAllColors:
+    case .deleteColor, .deleteAllColors:
       tile("trash", .gray)
-    case .editBookmark, .moveBookmarkMenu, .moveBookmark:
-      tile("bookmark.fill", .yellow)
     case .toggleFavorite, .moveFavorite:
       tile("star", .yellow)
     case .runScript:
@@ -585,8 +575,8 @@ struct ResultIcon: View {
       } else {
         tile("terminal", .gray)
       }
-    case .openDraft(let form), .discardDraft(let form):
-      let command = form == .snippet ? BuiltinCommand.createSnippet : .addBookmark
+    case .openDraft(.snippet), .discardDraft(.snippet):
+      let command = BuiltinCommand.createSnippet
       IconTile(art: command.art, badge: command.badge)
     case .emoji, .emojiSkinToneMenu, .togglePinnedEmoji, .resetEmojiRanking:
       tile(BuiltinCommand.searchEmoji.symbol, BuiltinCommand.searchEmoji.color)
@@ -752,7 +742,6 @@ extension BuiltinCommand {
     case .favoriteColors: "star"
     case .colorWheel: "circle.lefthalf.filled"
     case .cleanKeyboard: "keyboard"
-    case .searchBookmarks: "bookmark.fill"
     case .createQuicklink: "link"
     case .searchQuicklinks: "link"
     case .exportQuicklinks: "square.and.arrow.up"
@@ -764,7 +753,6 @@ extension BuiltinCommand {
     case .runningApplications: "square.grid.2x2.fill"
     case .searchFiles: "doc.text.magnifyingglass"
     case .createNote: "doc.badge.plus"
-    case .addBookmark: "bookmark.fill"
     case .resetWindowPosition: "macwindow"
     case .checkForUpdates: "arrow.clockwise"
     case .quit: "power"
@@ -785,7 +773,6 @@ extension BuiltinCommand {
     case .lidAwake, .turnOffLidAwake: .orange
     case .pickColor, .colorHistory, .colorNames, .convertColor, .favoriteColors, .colorWheel: .pink
     case .cleanKeyboard: .cyan
-    case .searchBookmarks, .addBookmark: .yellow
     // Raycast's Quicklinks purple, apart from Snippets' blue.
     case .createQuicklink, .searchQuicklinks, .importQuicklinks, .exportQuicklinks: .purple
     case .searchEmoji: .orange
@@ -825,7 +812,7 @@ extension BuiltinCommand {
   /// What sets it apart from the others drawn alike: create, export, import, search or remove.
   var badge: IconTile.Badge? {
     switch self {
-    case .createSnippet, .createQuicklink, .createNote, .addBookmark: IconTile.Badge(symbol: "plus")
+    case .createSnippet, .createQuicklink, .createNote: IconTile.Badge(symbol: "plus")
     case .exportSnippets, .exportQuicklinks: IconTile.Badge(symbol: "arrow.up")
     case .importSnippets, .importQuicklinks, .cloneRepo: IconTile.Badge(symbol: "arrow.down")
     case .searchNotes, .searchScriptCommands: IconTile.Badge(symbol: "magnifyingglass")
@@ -1139,93 +1126,6 @@ private struct QuicklinkForm: View {
   }
 }
 
-/// Add Bookmark's and Edit Bookmark's form, laid out as Raycast's: labels on the right of their
-/// column, every field the same width, and the group below a line. ⌘↵ saves.
-private struct BookmarkForm: View {
-  @Bindable var model: LauncherModel
-  @FocusState private var focus: Field?
-
-  enum Field: CaseIterable { case title, url, description, group, newGroup }
-
-  var body: some View {
-    formGrid {
-      GridRow {
-        formLabel("Title")
-        TextField("", text: $model.bookmarkDraft.title)
-          .focused($focus, equals: .title)
-          .tabs(from: .title, focus: $focus, among: fields)
-          .inputField(isFocused: focus == .title)
-          .frame(width: Metrics.formFieldWidth)
-      }
-      GridRow {
-        formLabel("URL")
-        TextField("", text: $model.bookmarkDraft.url)
-          // No spelling fixes or predictions in a URL.
-          .autocorrectionDisabled()
-          .focused($focus, equals: .url)
-          .tabs(from: .url, focus: $focus, among: fields)
-          .inputField(isFocused: focus == .url)
-          .frame(width: Metrics.formFieldWidth)
-      }
-      GridRow {
-        formLabel("Description")
-        TextField("Optional description", text: $model.bookmarkDraft.description)
-          .focused($focus, equals: .description)
-          .tabs(from: .description, focus: $focus, among: fields)
-          .inputField(isFocused: focus == .description)
-          .frame(width: Metrics.formFieldWidth)
-      }
-      formSeparator()
-      GridRow {
-        formLabel("Group")
-        groupMenu
-      }
-      if model.bookmarkDraft.heading == nil {
-        GridRow {
-          formLabel("New Group")
-          TextField("Group name", text: $model.bookmarkDraft.newGroup)
-            .focused($focus, equals: .newGroup)
-            .tabs(from: .newGroup, focus: $focus, among: fields)
-            .inputField(isFocused: focus == .newGroup)
-            .frame(width: Metrics.formFieldWidth)
-        }
-      }
-    }
-    // On the next pass, as Create Snippet's form does: the search field it replaces is still
-    // first responder as it appears.
-    .onAppear { DispatchQueue.main.async { focus = .title } }
-  }
-
-  private var groupMenu: some View {
-    let headings = model.bookmarkDraft.headings
-    return FormDropdown(
-      model: model, id: "group",
-      title: model.bookmarkDraft.heading.map(name(of:)) ?? "New Group…",
-      choices: headings.map { FormMenu.Choice(title: name(of: $0), value: "\($0.line)") }
-        + [FormMenu.Choice(title: "New Group…", value: "new", startsSection: true)],
-      selected: model.bookmarkDraft.heading.map { "\($0.line)" } ?? "new",
-      isFocused: focus == .group, onFocus: { focus = .group }
-    ) { value in
-      model.bookmarkDraft.heading = headings.first { "\($0.line)" == value }
-      // On the next pass: the name field only appears with this change.
-      if value == "new" { DispatchQueue.main.async { focus = .newGroup } }
-    }
-    .focused($focus, equals: .group)
-    .tabs(from: .group, focus: $focus, among: fields)
-  }
-
-  /// The fields Tab steps through: the new group's name only while it shows.
-  private var fields: [Field] {
-    model.bookmarkDraft.heading == nil
-      ? Field.allCases : [.title, .url, .description, .group]
-  }
-
-  /// Above the first heading is Raycast's "No group".
-  private func name(of heading: BookmarkFile.Heading) -> String {
-    heading.line == -1 ? "No group" : heading.title
-  }
-}
-
 /// A form of one column, as Raycast lays one out: its rows under the header, clear of the
 /// floating footer.
 @MainActor private func formGrid(@ViewBuilder rows: () -> some View) -> some View {
@@ -1252,7 +1152,7 @@ private struct BookmarkForm: View {
 private let formLabelWidth: CGFloat = 120
 private let formLabelSpacing: CGFloat = 20
 
-/// The line across such a form, as Add Bookmark has above its group.
+/// The line across such a form.
 @MainActor private func formSeparator() -> some View {
   // Across the panel, not the grid, which is set left of its middle.
   Color.clear.frame(height: 9).gridCellColumns(2)
@@ -1523,7 +1423,7 @@ private struct FormMenuCard: View {
   }
 }
 
-/// A form an extension's command answered, drawn as Add Bookmark's: labels on the right of
+/// A form an extension's command answered, laid out as Raycast's: labels on the right of
 /// their column, every field the same width. ⌘↵ submits it.
 private struct ExtensionFormView: View {
   @Bindable var model: LauncherModel
@@ -2631,10 +2531,8 @@ private struct Footer: View {
           } label: {
             HStack(spacing: 6) {
               Text(
-                mode == .bookmarkForm
-                  ? "Save Bookmark"
-                  : mode == .quicklinkForm
-                    ? "Save Quicklink" : mode == .extensionForm ? submitTitle : "Save Snippet")
+                mode == .quicklinkForm
+                  ? "Save Quicklink" : mode == .extensionForm ? submitTitle : "Save Snippet")
               HStack(spacing: 2) {
                 Keycap("⌘")
                 Keycap("↵")
@@ -3020,7 +2918,6 @@ extension SearchResult.Kind {
     case .snippet: "Snippet"
     case .repository: "Repository"
     case .color: "Color"
-    case .bookmark: "Bookmark"
     case .emoji: "Emoji"
     case .draft: "Draft"
     case .script: "Script Command"
@@ -3196,10 +3093,9 @@ extension LauncherMode {
     case .convertColor: "Type or paste a color..."
     case .favoriteColors: "Search favorite colors"
     case .colorWheel: ""
-    case .bookmarks: "Search Bookmarks…"
     case .emoji: "Search Emoji & Symbols…"
     case .notes: "Search Notes…"
-    case .snippetForm, .bookmarkForm, .quicklinkForm, .extensionForm: ""
+    case .snippetForm, .quicklinkForm, .extensionForm: ""
     case .quicklinks: "Search Quicklinks…"
     case .scriptCommands: "Search Script Commands…"
     case .runningApps: "Search running apps…"

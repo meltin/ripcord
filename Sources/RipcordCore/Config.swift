@@ -42,8 +42,6 @@ public struct Config: Codable, Equatable, Sendable {
   public var notes: NotesSettings
   public var quicklinkSettings: QuicklinkSettings
   public var systemActions: SystemActionSettings
-  /// Search Bookmarks' file; nil for ~/.config/ripcord/bookmarks.md.
-  public var bookmarksFile: String?
   public var datePicker: DatePickerSettings
   /// Where the root search pins Lid Awake's and Coffee's rows while they're on.
   public var pinnedRows: PinnedRows
@@ -63,7 +61,7 @@ public struct Config: Codable, Equatable, Sendable {
     cleanKeyboard: CleanKeyboardSettings = CleanKeyboardSettings(), showColorName: Bool = false,
     emoji: EmojiSettings = EmojiSettings(), notes: NotesSettings = NotesSettings(),
     quicklinkSettings: QuicklinkSettings = QuicklinkSettings(),
-    systemActions: SystemActionSettings = SystemActionSettings(), bookmarksFile: String? = nil,
+    systemActions: SystemActionSettings = SystemActionSettings(),
     datePicker: DatePickerSettings = DatePickerSettings(), pinnedRows: PinnedRows = .aboveFavorites,
     extensionPreferences: [String: [String: String]]? = nil
   ) {
@@ -91,7 +89,6 @@ public struct Config: Codable, Equatable, Sendable {
     self.notes = notes
     self.quicklinkSettings = quicklinkSettings
     self.systemActions = systemActions
-    self.bookmarksFile = bookmarksFile
     self.datePicker = datePicker
     self.pinnedRows = pinnedRows
     self.extensionPreferences = extensionPreferences
@@ -141,7 +138,6 @@ public struct Config: Codable, Equatable, Sendable {
     systemActions =
       try container.decodeIfPresent(SystemActionSettings.self, forKey: .systemActions)
       ?? SystemActionSettings()
-    bookmarksFile = try container.decodeIfPresent(String.self, forKey: .bookmarksFile)
     datePicker =
       try container.decodeIfPresent(DatePickerSettings.self, forKey: .datePicker)
       ?? DatePickerSettings()
@@ -155,7 +151,10 @@ public struct Config: Codable, Equatable, Sendable {
   /// alias, hotkey and place in Favorites are dropped when a config is read.
   public static func isRetired(_ key: String) -> Bool {
     ["cleanshot:", "arc:", "cra:"].contains { key.hasPrefix($0) }
-      || ["command:generate-dummy-text", "command:http-status-codes"].contains(key)
+      || [
+        "command:generate-dummy-text", "command:http-status-codes", "command:search-bookmarks",
+        "command:add-bookmark",
+      ].contains(key)
   }
 
   public static let `default` = Config(

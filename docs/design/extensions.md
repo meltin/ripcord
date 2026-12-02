@@ -142,7 +142,7 @@ A Ripcord older than `paste` ignores it.
   read in a file's order did; without it rows match fuzzily, the best first.
 - **`detail`** is Markdown, with a `metadata` list as the Information pane and an optional color
   swatch.
-- **`form`** is what a `form` command answers, or a row's `run` action, drawn as Add Bookmark's
+- **`form`** is what a `form` command answers, or a row's `run` action, drawn as Create Quicklink's
   form: `{"form": {"fields": […]}}`. A field has a `type` (`text`, `textarea`, `dropdown` with
   `options` of `title` and `value`, `checkbox` with a `label`, or `separator`, a line; `date` and
   `file` are still to come), a `name`, a `title` for its label, a `placeholder` and a `value`, a
@@ -263,7 +263,7 @@ manifest.
 - Spawning costs about 3 ms for sh, 6 ms for Deno, 15 ms for Python or Bun and 37 ms for Node on an
   M-series Mac, which is why per-keystroke runs are opt-in.
 - Through Ripcord's runner (#292), the Bookmarks extension (sh and awk) answers 10 bookmarks in
-  about 11 ms and 500 in about 24 ms, and Ripcord reads the 500 in 4 ms more; the built-in reads
+  about 11 ms and 500 in about 24 ms, and Ripcord reads the 500 in 4 ms more; the built-in read
   them in 2. The runner waits on a termination handler: `Process.waitUntilExit()` polls its run
   loop and added about 60 ms to every run.
 
@@ -276,9 +276,10 @@ manifest.
 | 3 | `background`, events, status, cleanup, `privileged` | Coffee, Sleep Timer, Lid Awake |
 
 A built-in leaves the app only when its extension matches it in speed and looks, measured as #220
-does. Until then both exist and the built-in wins. HTTP Status Codes, Dummy Text, CleanShot X and
-Cra have left: they're extensions from the Store only. Arc's commands went with Arc. Search Bookmarks and Search
-Repositories stay in the app until forms reach extensions.
+does. Until then both exist and the built-in wins. Bookmarks, HTTP Status Codes, Dummy Text,
+CleanShot X and Cra have left: they're extensions from the Store only. Arc's commands went with Arc.
+Bookmarks went once forms reached extensions; Search Repositories, Clone Repo and Remove Repo are
+still in the app.
 
 ## Compared with Raycast and dupin
 

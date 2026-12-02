@@ -26,8 +26,6 @@ enum Tabler {
     "bolt": "outline/bolt",
     "book": "outline/book",
     "bookmark": "outline/bookmark",
-    "bookmark.circle.fill": "outline/bookmark-plus",
-    "bookmark.fill": "filled/bookmark",
     "brain": "outline/brain",
     "briefcase": "outline/briefcase",
     "building.2": "outline/building",

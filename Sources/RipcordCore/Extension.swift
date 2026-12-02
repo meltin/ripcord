@@ -385,13 +385,13 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
   }
 }
 
-/// A form a command answers, for the panel to draw as it draws Add Bookmark's.
 /// A menu a row's `run` action answers, shown in the action menu's place: Move to Group's groups.
 public struct ExtensionMenu: Decodable, Equatable, Sendable {
   public var title: String? = nil
   public let actions: [ExtensionList.Action]
 }
 
+/// A form a command answers, for the panel to draw.
 public struct ExtensionForm: Decodable, Equatable, Sendable {
   /// The footer's name for it; the command's title when left out.
   public var title: String? = nil

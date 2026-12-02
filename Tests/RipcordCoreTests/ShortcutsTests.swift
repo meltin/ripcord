@@ -198,11 +198,15 @@ import Testing
   @Test func aConfigDropsTheSettingsOfCommandsThatAreGone() throws {
     let json = #"""
       {"hotkey": "cmd+space", "dummyTextLanguage": "en", "httpStatusPicture": "cat",
+       "bookmarksFile": "~/notes/bookmarks.md",
        "items": {"cleanshot:capture-area": {"hotkey": "cmd+shift+c"}, "arc:new-window": {"alias": "aw"},
                  "cra:new-window": {"disabled": true}, "command:generate-dummy-text": {"alias": "lorem"},
                  "command:http-status-codes": {"hotkey": "cmd+shift+h"},
+                 "command:search-bookmarks": {"alias": "book"},
+                 "command:add-bookmark": {"hotkey": "cmd+shift+b"},
                  "command:quit": {"alias": "q"}, "com.apple.Safari": {"hotkey": "cmd+shift+s"}},
-       "favorites": ["arc:new-window", "command:http-status-codes", "command:quit"]}
+       "favorites": ["arc:new-window", "command:http-status-codes", "command:search-bookmarks",
+                     "command:quit"]}
       """#
     let config = try JSONDecoder().decode(Config.self, from: Data(json.utf8))
     #expect(Set(config.items.keys) == ["command:quit", "com.apple.Safari"])
@@ -210,6 +214,8 @@ import Testing
     // The hotkey a command that's gone held is free again.
     #expect(config.hotkeyAssignments.map(\.target) == [.launcher, .item("com.apple.Safari")])
     #expect(config.owner(of: try #require(Hotkey("cmd+shift+h")), except: .launcher) == nil)
+    #expect(config.owner(of: try #require(Hotkey("cmd+shift+b")), except: .launcher) == nil)
+    #expect(!Config.isRetired("extension:bookmarks/search"))
     #expect(!Config.isRetired("extension:arc/new-window"))
   }
 

@@ -11,7 +11,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
   case lidAwake, turnOffLidAwake
   case pickColor, colorHistory, colorNames, convertColor, favoriteColors, colorWheel
   case cleanKeyboard
-  case searchBookmarks, addBookmark
   case createQuicklink, searchQuicklinks, importQuicklinks, exportQuicklinks
   case searchEmoji
   case searchScriptCommands
@@ -66,12 +65,10 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .favoriteColors: "Favorite Colors"
     case .colorWheel: "Color Wheel"
     case .cleanKeyboard: "Clean Keyboard"
-    case .searchBookmarks: "Search Bookmarks"
     case .createQuicklink: "Create Quicklink"
     case .searchQuicklinks: "Search Quicklinks"
     case .importQuicklinks: "Import Quicklinks"
     case .exportQuicklinks: "Export Quicklinks"
-    case .addBookmark: "Add Bookmark"
     case .searchEmoji: "Search Emoji & Symbols"
     case .searchScriptCommands: "Search Script Commands"
     case .ripcordNotes: "Ripcord Notes"
@@ -102,7 +99,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .cleanKeyboard: "Clean Keyboard"
     // Raycast's extension's name.
     case .searchRepositories, .cloneRepo, .removeRepo: "Git Repos"
-    case .searchBookmarks, .addBookmark: "Bookmarks"
     case .createQuicklink, .searchQuicklinks, .importQuicklinks, .exportQuicklinks: "Quicklinks"
     case .searchEmoji: "Emoji & Symbols"
     case .searchScriptCommands: "Script Commands"
@@ -148,12 +144,10 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .favoriteColors: "command:favorite-colors"
     case .colorWheel: "command:color-wheel"
     case .cleanKeyboard: "command:clean-keyboard"
-    case .searchBookmarks: "command:search-bookmarks"
     case .createQuicklink: "command:create-quicklink"
     case .searchQuicklinks: "command:search-quicklinks"
     case .importQuicklinks: "command:import-quicklinks"
     case .exportQuicklinks: "command:export-quicklinks"
-    case .addBookmark: "command:add-bookmark"
     case .searchEmoji: "command:search-emoji"
     case .searchScriptCommands: "command:search-script-commands"
     case .ripcordNotes: "command:ripcord-notes"
@@ -326,16 +320,6 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case duplicateQuicklink(index: Int, name: String)
     /// Deletes every Quicklink: always asked first, then done.
     case deleteAllQuicklinks(confirmed: Bool)
-    /// The bookmarks file, selected in Finder, as MarkMarks' Reveal Bookmarks File in Finder.
-    case revealBookmarksFile
-    /// Removes a bookmark's line from bookmarks.md, if it still holds `text`.
-    case deleteBookmark(line: Int, text: String)
-    /// Opens the form on the bookmark on `line`, if it still holds `text`.
-    case editBookmark(line: Int, text: String)
-    /// Swaps the ⌘K menu for the headings to move the bookmark under.
-    case moveBookmarkMenu(line: Int, text: String)
-    /// Moves the bookmark under the heading on `headingLine`, if it's still `headingTitle`.
-    case moveBookmark(line: Int, text: String, headingLine: Int, headingTitle: String)
     /// An emoji as shown (in the skin tone picked), and as listed, for Frequently Used.
     case emoji(String, base: String, EmojiAction)
     /// Swaps the ⌘K menu for this emoji's skin tones, each pasted or copied as `EmojiAction`.
@@ -413,7 +397,7 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
 
   public enum Kind: Equatable, Sendable {
     case application, calculator, quicklink, command, text, image, file, snippet, repository
-    case color, bookmark, emoji, draft, script, note, line
+    case color, emoji, draft, script, note, line
     /// A row an extension's list answered.
     case extensionItem
     /// An extension in the Store's list.
@@ -427,7 +411,6 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
       case .quicklink, .command: "Open Command"
       case .repository: "Open"
       case .color: "Copy"
-      case .bookmark: "Open in Browser"
       case .emoji: "Paste"
       case .draft: "Open Draft"
       case .script: "Run Script"

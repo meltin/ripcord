@@ -115,32 +115,6 @@ struct QuicklinkDraft {
   var fromList = false
 }
 
-/// Add Bookmark's or Edit Bookmark's form.
-struct BookmarkDraft {
-  var title = ""
-  var url = ""
-  var description = ""
-  /// The heading it goes under; nil for a new one named `newGroup`.
-  var heading: BookmarkFile.Heading?
-  var newGroup = ""
-  /// The headings to choose from, as the file had them when the form opened.
-  var headings: [BookmarkFile.Heading] = []
-  /// The bookmark being edited, its line as read; nil for a new one.
-  var original: (line: Int, text: String)?
-  /// What the browser's tab filled in, which alone doesn't make a draft.
-  var prefilledTitle = ""
-  var prefilledURL = ""
-
-  /// Whether anything has been typed or picked, so it's worth keeping.
-  var isStarted: Bool {
-    // A group picked other than No group counts; a new one only once it has a name.
-    let typedTitle = title == prefilledTitle ? "" : title
-    let typedURL = url == prefilledURL ? "" : url
-    return !(typedTitle + typedURL + description + newGroup).isEmpty
-      || (heading.map { $0.line != -1 } ?? false)
-  }
-}
-
 /// What the launcher asks of the notes window.
 enum NotesRequest {
   /// Ripcord Notes: shows the window on the last note, or hides it.
@@ -156,8 +130,7 @@ enum NotesRequest {
 enum LauncherMode: CaseIterable {
   case root, clipboard, snippets, snippetForm, repositories, colors, colorNames
   case convertColor, favoriteColors, colorWheel, removeRepos
-  case bookmarks
-  case bookmarkForm, emoji, scriptOutput, notes, quicklinks, quicklinkForm, scriptCommands
+  case emoji, scriptOutput, notes, quicklinks, quicklinkForm, scriptCommands
   case runningApps
   case files
   /// Search in Files: `in` and Space at the root, files by the text inside them.
@@ -174,7 +147,7 @@ enum LauncherMode: CaseIterable {
 
   /// A form, with no query or rows: the footer names it, and ⌘↵ saves it.
   var isForm: Bool {
-    [.snippetForm, .bookmarkForm, .quicklinkForm, .extensionForm].contains(self)
+    [.snippetForm, .quicklinkForm, .extensionForm].contains(self)
   }
 
   /// The command whose list this is; nil for the root search.
@@ -191,8 +164,6 @@ enum LauncherMode: CaseIterable {
     case .favoriteColors: .favoriteColors
     case .colorWheel: .colorWheel
     case .removeRepos: .removeRepo
-    case .bookmarks: .searchBookmarks
-    case .bookmarkForm: .addBookmark
     case .quicklinks: .searchQuicklinks
     case .quicklinkForm: .createQuicklink
     case .scriptCommands: .searchScriptCommands
@@ -277,7 +248,6 @@ final class LauncherModel {
   var snippetTag: String?
   /// The Tags field as typed; split into tags when saved, so a half-typed ", " stays put.
   var tagsText = ""
-  var bookmarkDraft = BookmarkDraft()
   /// Search Emoji & Symbols' categories, and the one picked; nil shows them all.
   var emojiGroups: [String] = []
   var emojiCategory: Int?
@@ -325,8 +295,6 @@ final class LauncherModel {
     default: nil
     }
   }
-  /// A new bookmark's draft, kept while an edit has the form.
-  var addDraft: BookmarkDraft?
   var quicklinkDraft = QuicklinkDraft()
   /// The list a Save as form came from (Clipboard History's Save as Snippet or Save as Quicklink,
   /// Search Emoji's Save as Snippet): Esc goes back to it, as it was searched, keeping no draft.
@@ -339,7 +307,6 @@ final class LauncherModel {
   /// The command the footer names: an edit's form is the list's, where it came from.
   var footerCommand: BuiltinCommand? {
     switch mode {
-    case .bookmarkForm where bookmarkDraft.original != nil: .searchBookmarks
     case .quicklinkForm where quicklinkDraft.original != nil: .searchQuicklinks
     case .snippetForm where editing != nil: .searchSnippets
     default: mode.command
@@ -639,18 +606,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
   var datePickerSettings = DatePickerSettings() {
     didSet { if model.mode == .datePicker { refreshRows() } }
   }
-  /// Read each time Search Bookmarks opens, so edits made by hand show up.
-  private var bookmarks = BookmarkFile(text: "")
   /// The notes folder, and its notes as Search Notes last read them.
   private let noteStore = NoteStore(folder: NoteStore.userFolder)
   private var notes: [Note] = []
   /// Hands the notes window what it's asked to do.
   var onNotes: (NotesRequest) -> Void = { _ in }
-  /// Search Bookmarks' file, as Settings › Bookmarks sets it.
-  static var bookmarksURL = BookmarkFileLocation.url(for: nil)
-  var bookmarksFile: String? {
-    didSet { Self.bookmarksURL = BookmarkFileLocation.url(for: bookmarksFile) }
-  }
   /// What Pick Color copies, and Color History lists first.
   var colorFormat = ColorFormat.hex {
     didSet { if colorFormat != oldValue, model.mode == .colors { refreshRows() } }
@@ -793,7 +753,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
     rescanScripts()
     if let resumed {
       // The query, selection and any draft are as they were; only the rows are re-read.
-      if resumed == .bookmarks, !loadBookmarks() { return show() }
       // Notes may have been written or changed in the window meanwhile.
       if resumed == .notes { notes = noteStore.list() }
       model.mode = resumed
@@ -1012,7 +971,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
     if model.mode == .datePicker {
       return Search.datePickerSections(model.dates, settings: datePickerSettings)
     }
-    if model.mode == .bookmarks { return Search.bookmarkSections(for: query, file: bookmarks) }
     if model.mode == .quicklinks {
       return Search.quicklinkSections(for: query, quicklinks: quicklinks)
     }
@@ -1185,7 +1143,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
       // details.
       if model.mode == .snippetForm, model.formSource != nil { return goBack() }
       if model.mode == .storeDetail { return goBack() }
-      if model.mode == .bookmarkForm, model.bookmarkDraft.original != nil { return goBack() }
       if model.mode == .extensionForm, openForm?.list != nil { return goBack() }
       if model.mode == .quicklinkForm, model.quicklinkDraft.fromList { return goBack() }
       // Like Raycast: Esc leaves a command's list for the root search first; a pick is left.
@@ -1236,55 +1193,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
     case .selectMenuItem(let index): model.menu?.selection = index
     case .editAlias: break  // Only while Set Alias… is open, above.
     }
-  }
-
-  /// Fills a fresh Add Bookmark from the browser that was in front, as Raycast's does: the
-  /// script runs off the main thread, as the first run waits on macOS's Automation question, and
-  /// its answer goes in only while the form is still empty.
-  private func fillFromBrowser() {
-    // In front now: the panel doesn't activate Ripcord, and its hotkey may open the form
-    // before the panel shows.
-    guard let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
-      let script = BrowserTab.script(forBundleID: id)
-    else { return }
-    tabRequest += 1
-    let request = tabRequest
-    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-      let output = Self.runAppleScript(script)
-      DispatchQueue.main.async {
-        MainActor.assumeIsolated { self?.fill(fromTab: output, request: request) }
-      }
-    }
-  }
-
-  /// Which browser question is the latest; an answer to an older one is dropped.
-  private var tabRequest = 0
-
-  private func fill(fromTab output: String, request: Int) {
-    let draft = model.bookmarkDraft
-    guard request == tabRequest, model.mode == .bookmarkForm, draft.original == nil,
-      draft.title.isEmpty, draft.url.isEmpty, let tab = BrowserTab.parse(output)
-    else { return }
-    model.bookmarkDraft.url = tab.url
-    model.bookmarkDraft.title = tab.title
-    model.bookmarkDraft.prefilledURL = tab.url
-    model.bookmarkDraft.prefilledTitle = tab.title
-  }
-
-  /// Runs `script` with osascript, which macOS asks about as Ripcord's; its output, or "" when
-  /// it fails, as when Automation is refused.
-  private nonisolated static func runAppleScript(_ script: String) -> String {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-    process.arguments = ["-e", script]
-    let output = Pipe()
-    process.standardOutput = output
-    // Not read, so it must not fill a pipe and stall the script.
-    process.standardError = FileHandle.nullDevice
-    do { try process.run() } catch { return "" }
-    let data = output.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
-    return process.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : ""
   }
 
   private func rescanScripts() {
@@ -1811,7 +1719,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
   }
 
-  /// Keeps what's typed in a new snippet or bookmark as a draft as its form is left, or drops
+  /// Keeps what's typed in a new snippet as a draft as its form is left, or drops
   /// the draft once the form is emptied, as Raycast's Drafts do.
   private func stashDraft() {
     // A borrowed form's fields (Save as, Duplicate Quicklink) aren't a draft: the form's own come
@@ -1826,20 +1734,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
         drafts.snippet = started ? snippet : nil
         drafts.snippetTags = started ? tags : nil
       }
-    case .bookmarkForm:
-      // An edit keeps the new bookmark waiting behind it, if there is one; with none held, the
-      // saved draft stays as it is.
-      let editing = model.bookmarkDraft.original != nil
-      if editing, model.addDraft == nil { return }
-      let new = editing ? model.addDraft : model.bookmarkDraft
-      let fields = new.flatMap { draft -> BookmarkDraftFields? in
-        guard draft.isStarted else { return nil }
-        return BookmarkDraftFields(
-          title: draft.title, url: draft.url, description: draft.description,
-          group: draft.heading.map { $0.line == -1 ? nil : $0.title } ?? "",
-          newGroup: draft.newGroup)
-      }
-      saveDrafts { $0.bookmark = fields }
     case .extensionForm:
       // A form command's own, not a row's: that one is an edit of what's there.
       guard let form = model.extensionForm, let (command, list) = openForm, list == nil else {
@@ -2292,8 +2186,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       "x": #selector(NSText.cut(_:)), "c": #selector(NSText.copy(_:)),
       "v": #selector(NSText.paste(_:)), "a": #selector(NSText.selectAll(_:)),
     ]
-    // ⌘C copies text selected in the search field; with none selected, a row's ⌘C, as Search
-    // Bookmarks' Copy URL, has it.
+    // ⌘C copies text selected in the search field; with none selected, a row's ⌘C has it.
     let rowTakesCopy =
       key == "c" && !model.mode.isForm
       && ((panel.firstResponder as? NSTextView)?.selectedRange().length ?? 0) == 0
@@ -2479,10 +2372,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
       NSPasteboard.general.setString(text, forType: .string)
       return HUD.show("Copied color to clipboard", .done)
     }
-    if action == .run(.searchBookmarks) {
-      if loadBookmarks() { open(.bookmarks) }
-      return
-    }
     if action == .run(.searchQuicklinks) { return open(.quicklinks) }
     if action == .run(.searchScriptCommands) { return open(.scriptCommands) }
     if case .openExtension(let key) = action {
@@ -2590,10 +2479,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
       if !saved { NSSound.beep() }
       return refreshRows(selecting: nil)
     }
-    if case .deleteBookmark(let line, let text) = action {
-      model.menu = nil
-      return deleteBookmark(line: line, text: text)
-    }
     if action == .run(.searchEmoji) {
       if emojiCatalog == nil {
         guard
@@ -2671,9 +2556,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       model.menu = nil
       return runScript(path)
     }
-    if case .openDraft(let form) = action {
-      return perform(.run(form == .snippet ? .createSnippet : .addBookmark))
-    }
+    if case .openDraft(.snippet) = action { return perform(.run(.createSnippet)) }
     if case .discardFormDraft(let key) = action {
       model.menu = nil
       dropFormDraft(key)
@@ -2685,82 +2568,18 @@ final class LauncherController: NSObject, NSWindowDelegate {
       }
       return refreshRows(selecting: nil)
     }
-    if case .discardDraft(let form) = action {
+    if case .discardDraft(.snippet) = action {
       model.menu = nil
       saveDrafts { drafts in
-        if form == .snippet {
-          drafts.snippet = nil
-          drafts.snippetTags = nil
-        } else {
-          drafts.bookmark = nil
-        }
+        drafts.snippet = nil
+        drafts.snippetTags = nil
       }
       // The form's own copy goes too, or opening the command would bring it back.
-      if form == .snippet, model.formSource == nil {
+      if model.formSource == nil {
         model.draft = Snippet(name: "", text: "")
         model.tagsText = ""
       }
-      if form == .bookmark {
-        model.addDraft = nil
-        if model.bookmarkDraft.original == nil { model.bookmarkDraft = BookmarkDraft() }
-      }
       return refreshRows(selecting: model.selected?.id)
-    }
-    if action == .run(.addBookmark) {
-      guard loadBookmarks() else { return }
-      let draft = model.bookmarkDraft
-      // A new bookmark's draft survives the panel closing, and an edit in between, as Create
-      // Snippet's does, as when clicking the browser to copy its URL; it's cleared once saved.
-      if let kept = model.addDraft ?? (draft.original == nil && draft.isStarted ? draft : nil) {
-        model.bookmarkDraft = rebased(kept)
-        model.addDraft = nil
-      } else if let saved = draftStore.drafts.bookmark,
-        !(panel.isVisible && model.mode == .bookmarkForm)
-      {
-        // The draft left last time, its group found again by name.
-        model.bookmarkDraft = rebased(
-          BookmarkDraft(
-            title: saved.title, url: saved.url, description: saved.description,
-            heading: saved.group.map { $0.isEmpty ? nil : BookmarkFile.Heading(title: $0, line: 0) }
-              ?? BookmarkFile.Heading(title: "", line: -1),
-            newGroup: saved.newGroup))
-      } else {
-        // Raycast's starts on No group: the top of the file, above the first heading.
-        let choices = groupChoices()
-        model.bookmarkDraft = BookmarkDraft(heading: choices.first, headings: choices)
-        // Not when this closes the form, as its hotkey does over an open one.
-        if !(panel.isVisible && model.mode == .bookmarkForm) { fillFromBrowser() }
-      }
-      // From an edit, a new form rather than closing the panel, as its hotkey closes its own.
-      if panel.isVisible, model.mode == .bookmarkForm, draft.original != nil {
-        closesOnCancel = false
-        return update("")
-      }
-      return open(.bookmarkForm)
-    }
-    if case .editBookmark(let line, let text) = action {
-      model.menu = nil
-      return editBookmark(line: line, text: text)
-    }
-    if case .moveBookmarkMenu(let line, let text) = action {
-      guard loadBookmarks() else { return }
-      let items = Search.moveMenu(for: (line, text), file: bookmarks)
-      guard !items.isEmpty else {
-        model.menu = nil
-        return onError("There's no other group to move it to; add a # heading first.")
-      }
-      model.menu = OpenMenu(title: "Move to Group", items: items, isRoot: false)
-      return
-    }
-    if case .moveBookmark(let line, let text, let headingLine, let headingTitle) = action {
-      model.menu = nil
-      let heading = BookmarkFile.Heading(title: headingTitle, line: headingLine)
-      if let id = changeBookmarks({
-        try $0.moving(line: line, text: text, under: .heading(heading))
-      }) {
-        refreshRows(selecting: id)
-      }
-      return
     }
     if case .toggleFavoriteColor(let hex) = action {
       model.menu = nil
@@ -2929,8 +2748,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
         Bundle.main.bundleIdentifier ?? "", forType: .init("org.nspasteboard.source"))
     case .reveal(let url):
       NSWorkspace.shared.activateFileViewerSelecting([url])
-    case .revealBookmarksFile:
-      NSWorkspace.shared.activateFileViewerSelecting([Self.bookmarksURL])
     case .controlApp(let key, let control):
       self.control(key, control)
     case .showInfo(let url):
@@ -2998,11 +2815,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
       .run(.sleepTimer), .run(.colorHistory),
       .run(.colorNames), .run(.convertColor), .run(.favoriteColors), .run(.colorWheel),
       .run(.cloneRepo), .run(.removeRepo), .removeRepository, .trashRepository,
-      .run(.cleanKeyboard), .run(.searchBookmarks), .run(.addBookmark), .deleteBookmark,
+      .run(.cleanKeyboard),
       .run(.searchQuicklinks), .run(.createQuicklink), .editQuicklink, .deleteQuicklink,
       .duplicateQuicklink, .deleteAllQuicklinks,
       .run(.searchScriptCommands), .setVolume,
-      .editBookmark, .moveBookmarkMenu, .moveBookmark,
       .run(.searchEmoji), .emoji, .emojiSkinToneMenu, .togglePinnedEmoji, .resetEmojiRanking,
       .toggleFavorite,
       .openDraft, .discardDraft, .discardFormDraft, .runScript, .openExtension, .extensionRun,
@@ -3161,169 +2977,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
   }
 
-  /// bookmarks.md as it is now; no file yet is an empty list, as looking never creates it.
-  private static func readBookmarks() throws -> BookmarkFile {
-    let data: Data
-    do {
-      data = try Data(contentsOf: bookmarksURL)
-    } catch CocoaError.fileReadNoSuchFile {
-      return BookmarkFile(text: "")
-    }
-    // Kept as is, a byte order mark included, so a change writes the same bytes back.
-    guard let text = String(validating: data, as: UTF8.self) else {
-      throw CocoaError(.fileReadInapplicableStringEncoding)
-    }
-    return BookmarkFile(text: text)
-  }
-
-  /// Reads bookmarks.md for the list; false, after saying why, when it can't be read.
-  private func loadBookmarks() -> Bool {
-    do {
-      bookmarks = try Self.readBookmarks()
-      return true
-    } catch {
-      onError(
-        "Ripcord can't read \(Self.bookmarksURL.lastPathComponent) as UTF-8 text: \(error.localizedDescription)"
-      )
-      return false
-    }
-  }
-
-  /// Writes bookmarks.md, creating its folder for the first bookmark.
-  private static func writeBookmarks(_ file: BookmarkFile) throws {
-    // Through a symlink to the file it points at, as dotfiles managers link it, rather than
-    // over the link.
-    let target = bookmarksURL.resolvingSymlinksInPath()
-    try FileManager.default.createDirectory(
-      at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try Data(file.text.utf8).write(to: target, options: .atomic)
-  }
-
-  private static var changedMessage: String {
-    "\(bookmarksURL.lastPathComponent) changed since it was read; the list now shows it as it is."
-  }
-
-  /// Applies `change` to bookmarks.md as it is now, and writes it: one read and one write. The
-  /// changed bookmark's row ID, or nil after saying why nothing was written.
-  private func changeBookmarks(
-    _ change: (BookmarkFile) throws -> (file: BookmarkFile, line: Int, text: String)
-  ) -> String? {
-    do {
-      let current = try Self.readBookmarks()
-      bookmarks = current
-      let changed = try change(current)
-      try Self.writeBookmarks(changed.file)
-      bookmarks = changed.file
-      return "bookmark:\(changed.line):\(changed.text)"
-    } catch BookmarkFile.EditError.changed {
-      guard model.mode == .bookmarkForm else {
-        refreshRows(selecting: model.selected?.id)
-        onError(Self.changedMessage)
-        return nil
-      }
-      // What's typed stays; the form is set against the file as it is now, so ⌘↵ can save.
-      let wasEditing = model.bookmarkDraft.original != nil
-      model.bookmarkDraft = rebased(model.bookmarkDraft)
-      onError(
-        wasEditing && model.bookmarkDraft.original == nil
-          ? "\(Self.bookmarksURL.lastPathComponent) changed, and the bookmark being edited isn't in it any more. Saving now adds it as a new one."
-          : "\(Self.bookmarksURL.lastPathComponent) changed since the form opened. Check the group, then save again."
-      )
-    } catch BookmarkFile.EditError.invalid(let message) {
-      onError(message)
-    } catch {
-      onError(error.localizedDescription)
-    }
-    return nil
-  }
-
-  /// Removes the bookmark's line, after reading the file again: a line changed meanwhile isn't
-  /// the bookmark shown, so it's left alone.
-  private func deleteBookmark(line: Int, text: String) {
-    let id = model.selected?.id
-    let deleted = changeBookmarks { current in
-      guard let file = current.deleting(line: line, text: text) else {
-        throw BookmarkFile.EditError.changed
-      }
-      return (file, line, text)
-    }
-    if deleted != nil { refreshRows(selecting: id) }
-  }
-
-  /// Where a bookmark can go: No group (above the first heading), then the file's headings.
-  private func groupChoices() -> [BookmarkFile.Heading] {
-    [BookmarkFile.Heading(title: "", line: -1)] + bookmarks.headings
-  }
-
-  /// `draft` against bookmarks.md as it is now: its groups read again, its group found again by
-  /// name (a new one by that name if it's gone), and an edited bookmark found again by its line.
-  private func rebased(_ draft: BookmarkDraft) -> BookmarkDraft {
-    var rebased = draft
-    rebased.headings = groupChoices()
-    // The same line still there, or the one line with its text; two or more could be another.
-    rebased.original = draft.original.flatMap { original in
-      let same = bookmarks.bookmarks.filter { $0.text == original.text }
-      let found = same.first { $0.line == original.line } ?? (same.count == 1 ? same[0] : nil)
-      return found.map { ($0.line, $0.text) }
-    }
-    if let heading = draft.heading {
-      let named = rebased.headings.filter { $0.title == heading.title }
-      rebased.heading = named.first { $0.line == heading.line } ?? named.first
-      if rebased.heading == nil { rebased.newGroup = heading.title }
-    }
-    return rebased
-  }
-
-  /// Opens the form on the bookmark on `line`, if the file still has it there.
-  private func editBookmark(line: Int, text: String) {
-    guard loadBookmarks() else { return }
-    guard let bookmark = bookmarks.bookmarks.first(where: { $0.line == line && $0.text == text })
-    else {
-      refreshRows(selecting: model.selected?.id)
-      return onError(Self.changedMessage)
-    }
-    // Saving would drop what the form can't show, such as a link title or a note after it.
-    guard bookmark.isEditable else {
-      return onError(
-        "This bookmark's line has text the form doesn't show, which saving would drop; edit it in \(Self.bookmarksURL.lastPathComponent) instead."
-      )
-    }
-    // A new bookmark being typed waits for Add Bookmark.
-    if model.addDraft == nil, model.bookmarkDraft.original == nil, model.bookmarkDraft.isStarted {
-      model.addDraft = model.bookmarkDraft
-    }
-    // The URL as written, not percent-encoded, so an edit leaves it alone.
-    model.bookmarkDraft = BookmarkDraft(
-      title: bookmark.title, url: bookmark.rawURL, description: bookmark.description ?? "",
-      heading: BookmarkFile.Heading(title: bookmark.group, line: bookmark.groupLine),
-      headings: groupChoices(), original: (line, text))
-    model.mode = .bookmarkForm
-    update("")
-  }
-
   /// Saves the form that's open.
   private func saveForm() {
     if model.mode == .extensionForm { return submitExtensionForm() }
     if model.mode == .snippetForm { return saveDraft() }
     if model.mode == .quicklinkForm { return saveQuicklink() }
-    let draft = model.bookmarkDraft
-    let destination: BookmarkFile.Destination =
-      draft.heading.map { .heading($0) } ?? .newHeading(draft.newGroup)
-    guard
-      let id = changeBookmarks({
-        try $0.saving(
-          title: draft.title, url: draft.url, description: draft.description,
-          replacing: draft.original, under: destination)
-      })
-    else { return }
-    if draft.original == nil { saveDrafts { $0.bookmark = nil } }
-    model.bookmarkDraft = BookmarkDraft()
-    // The list, on the bookmark saved, as Raycast shows it after Add Bookmark. An edit came from
-    // the list, so Esc does there what it did before.
-    if draft.original == nil { closesOnCancel = false }
-    model.mode = .bookmarks
-    update("")
-    refreshRows(selecting: id)
   }
 
   /// Create Quicklink's ⌘↵: the Quicklink added, or the one edited changed, then the list on it,
@@ -3517,9 +3175,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// only with the app installed; or why the Store couldn't be read.
   func offeredExtensions() async -> Result<[(entry: Store.Entry, icon: URL?)], Store.Failure> {
     do {
+      // Not Git Repos while Search Repositories is built in: installed, it would list twice.
       let entries = Store.offered(try await Self.fetchStoreIndex()) {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
-      }
+      }.filter { $0.name != "search-repositories" }
       await Self.fetchStoreIcons(of: entries)
       return .success(
         entries.map { ($0, $0.app.flatMap(ExtensionCommand.appURL) ?? storeIcon($0.name)) })
@@ -3699,16 +3358,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
     let quicklinkDraft = model.quicklinkDraft
     stashDraft()
     model.isPickingIcon = false
-    if model.mode == .bookmarkForm {
-      // An edit goes back to the list, on the bookmark as it was.
-      guard let original = model.bookmarkDraft.original, loadBookmarks() else {
-        model.mode = .root
-        return update("")
-      }
-      model.mode = .bookmarks
-      update("")
-      return refreshRows(selecting: "bookmark:\(original.line):\(original.text)")
-    }
     if model.mode == .quicklinkForm {
       let editing = quicklinkDraft.original
       model.mode = quicklinkDraft.fromList ? .quicklinks : .root

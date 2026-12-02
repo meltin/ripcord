@@ -17,7 +17,6 @@ the settings window opens. The settings window writes every change back to it.
   "emoji": { "columns": 8, "primaryAction": "paste", "disableInlinePicker": false },
   "notes": { "escapeLosesFocus": false, "moveCheckedTasksToBottom": false },
   "quicklinkSettings": { "passSelectedText": false, "showDeleteWarning": true },
-  "bookmarksFile": "~/.config/ripcord/bookmarks.md",
   "systemActions": {
     "warnBeforeEmptyingTrash": true, "warnBeforeQuittingAll": true, "quitAllExcluded": [],
     "warnBeforeQuittingOthers": true, "quitOthersExcluded": []

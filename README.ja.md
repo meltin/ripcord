@@ -72,11 +72,6 @@
     <td>拭き掃除のあいだキーボードを止めておく。</td>
   </tr>
   <tr>
-    <td><img src="./docs/icons/bookmarks.svg" width="24" height="24" alt=""></td>
-    <td><b>Bookmarks</b></td>
-    <td>Markdown ファイルにリンクとして書いたブックマーク。</td>
-  </tr>
-  <tr>
     <td><img src="./docs/icons/notes.svg" width="24" height="24" alt=""></td>
     <td><b>Notes</b></td>
     <td>小さなフローティングウインドウで書く Markdown のノート。</td>
@@ -123,7 +118,7 @@
   </tr>
 </table>
 
-これらの機能は今は本体に組み込んでいます。順に [ripcordapp/extensions](https://github.com/ripcordapp/extensions) の拡張機能へ移しているところで、そこにある拡張機能はパネルの **Store** コマンドで一覧を見てインストールできます（今は Bookmarks と CleanShot X）。インストールした拡張機能は、Settings › Extensions にそれぞれのページができます。仕組みは [Extensions](./docs/design/extensions.md) にあります。
+これらの機能は今は本体に組み込んでいます。順に [ripcordapp/extensions](https://github.com/ripcordapp/extensions) の拡張機能へ移しているところで、そこにある拡張機能はパネルの **Store** コマンドで一覧を見てインストールできます（Bookmarks、CleanShot X など）。インストールした拡張機能は、Settings › Extensions にそれぞれのページができます。仕組みは [Extensions](./docs/design/extensions.md) にあります。
 
 ## はじめかた
 
