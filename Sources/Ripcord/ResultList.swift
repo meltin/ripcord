@@ -214,6 +214,18 @@ private final class ResultCell: NSView {
   private let keyword = TextLine()
   private var keycaps: PassThroughHostingView<KeycapRow>?
   private var tags: [TextLine] = []
+  /// Beside the title of one of the Store's own extensions: a check, where another's row ends
+  /// in its author's name.
+  private let official: NSImageView = {
+    let view = NSImageView()
+    view.image = Tabler.image("checkmark.circle.fill", size: ResultCell.officialSide)
+    view.contentTintColor = .systemBlue
+    view.setAccessibilityLabel("Official")
+    view.isHidden = true
+    return view
+  }()
+  private static let officialSide: CGFloat = 15
+  private static let officialGap: CGFloat = 5
   /// A state, as a Store row's Installed: outlined, where the tags are filled.
   private let status: TextLine = {
     let line = TextLine()
@@ -241,7 +253,9 @@ private final class ResultCell: NSView {
     keyword.pill = (fill: Ink.quaternary, radius: 6)
     // Read as the title, once.
     titleAccent.setAccessibilityElement(false)
-    for view in [iconSlot, title, titleAccent, subtitle, keyword, status, trailing, draft] {
+    for view in [
+      iconSlot, title, titleAccent, official, subtitle, keyword, status, trailing, draft,
+    ] {
       addSubview(view)
     }
   }
@@ -306,15 +320,11 @@ private final class ResultCell: NSView {
     }
     for (index, tag) in tags.enumerated() {
       tag.isHidden = index >= result.tags.count
-      let text = tag.isHidden ? "" : result.tags[index]
-      // The Store's own extensions: white on the near-black a tile's badge has, where another's
-      // author is gray.
-      let official = result.isOfficial
-      tag.pill = (fill: official ? Ink.badge : Ink.quaternary, radius: nil)
       tag.show(
-        text, size: Metrics.rowTagFontSize, weight: official ? .medium : .regular,
-        color: official ? Ink.badgeText : Ink.secondary)
+        tag.isHidden ? "" : result.tags[index], size: Metrics.rowTagFontSize,
+        color: Ink.secondary)
     }
+    official.isHidden = !result.isOfficial
     status.isHidden = result.status == nil
     status.show(result.status ?? "", size: Metrics.rowTagFontSize, color: .systemGreen)
 
@@ -360,13 +370,14 @@ private final class ResultCell: NSView {
     super.layout()
     let spacing: CGFloat = 12
     let keycapsWidth = keycaps.flatMap { $0.isHidden ? nil : $0.fittingSize.width }
+    let officialWidth = official.isHidden ? 0 : Self.officialSide + Self.officialGap
     let widths = rowWidths(
       lines.map {
         ($0.naturalWidth, [title, subtitle].contains($0) || $0 === trailing && pathShown)
       },
       // Inside the row's own padding and the list's, after the icon, the keycaps and the Spacer.
       room: bounds.width - 32 - Metrics.rowIconSize - spacing
-        - (keycapsWidth.map { $0 + spacing } ?? 0) - 12,
+        - (keycapsWidth.map { $0 + spacing } ?? 0) - 12 - officialWidth,
       spacing: spacing)
     // Left out by width, not hidden, so VoiceOver still reads a row's tags and keyword.
     for (line, width) in zip(lines, widths) where width == nil { line.frame = .zero }
@@ -381,6 +392,11 @@ private final class ResultCell: NSView {
       guard let width = width(line) else { continue }
       place(line, x: x, width: width)
       x += width + spacing
+      if line === title, !official.isHidden {
+        // Close to the title it marks, nearer than the subtitle is.
+        place(official, x: x - spacing + Self.officialGap, width: Self.officialSide)
+        x += officialWidth
+      }
     }
     if let keycaps, let keycapsWidth { place(keycaps, x: x, width: keycapsWidth) }
     titleAccent.frame = title.frame
@@ -397,7 +413,9 @@ private final class ResultCell: NSView {
   private func place(_ view: NSView, x: CGFloat, width: CGFloat) {
     let height =
       view === iconSlot
-      ? Metrics.rowIconSize : (view as? TextLine)?.naturalHeight ?? view.fittingSize.height
+      ? Metrics.rowIconSize
+      : view === official
+        ? Self.officialSide : (view as? TextLine)?.naturalHeight ?? view.fittingSize.height
     view.frame = backingAlignedRect(
       NSRect(x: x, y: (bounds.height - height) / 2, width: width, height: height),
       options: .alignAllEdgesNearest)
@@ -493,17 +511,6 @@ private enum Ink {
   static let primary = ink(alpha: 1, dark: 1)
   static let secondary = ink(alpha: 0.4, dark: 0.302)
   static let quaternary = ink(alpha: 0.078, dark: 0.078)
-  /// An Official chip's ground and text: near-black and white in Light, as a tile's badge is;
-  /// turned about in Dark, where near-black would sink into the panel.
-  static let badge = NSColor(name: nil) {
-    $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-      ? NSColor(white: 0.92, alpha: 1) : NSColor(white: 0.12, alpha: 1)
-  }
-  static let badgeText = NSColor(name: nil) {
-    $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-      ? NSColor(white: 0.1, alpha: 1) : NSColor.white
-  }
-
   /// Black in Light, white in Dark, at these opacities, as measured against SwiftUI's rows.
   private static func ink(alpha light: CGFloat, dark: CGFloat) -> NSColor {
     NSColor(name: nil) {

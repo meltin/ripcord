@@ -269,13 +269,13 @@ import Testing
     #expect(rows.map(\.title) == ["Another", "Demo"])
     #expect(rows.map(\.status) == [nil, "Installed"])
     #expect(rows.map(\.tags) == [[], []])
-    // Ripcord's own say so; another's says whose it is.
+    // Ripcord's own are marked, without a chip; another's says whose it is.
     #expect(
       Search.storeSections(
         for: "", entries: [Store.Entry(name: "o", title: "O", author: "Ripcord", path: "o")],
         installed: ["o": "0.1"], icon: { _ in nil }
       ).first?.results.first.map { [$0.status ?? ""] + $0.tags + ["\($0.isOfficial)"] }
-        == ["Update", "Official", "true"])
+        == ["Update", "true"])
     #expect(
       Search.storeSections(
         for: "", entries: [Store.Entry(name: "a", title: "A", author: "meltin", path: "a")],

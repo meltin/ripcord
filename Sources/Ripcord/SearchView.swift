@@ -2173,7 +2173,19 @@ private struct StoreDetailView: View {
             }
             .frame(width: 52, height: 52)
             VStack(alignment: .leading, spacing: 3) {
-              Text(entry.title).font(.system(size: 22, weight: .bold))
+              HStack(spacing: 8) {
+                Text(entry.title).font(.system(size: 22, weight: .bold))
+                if entry.isOfficial {
+                  // An author's pill with the list's check: said in words here, where there's room.
+                  HStack(spacing: 3) {
+                    Glyph("checkmark.circle.fill", pointSize: 11).foregroundStyle(.blue)
+                    Text(Store.official).font(.system(size: 12, weight: .medium))
+                      .foregroundStyle(.secondary)
+                  }
+                  .padding(.leading, 5).padding(.trailing, 7).frame(height: 20)
+                  .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+                }
+              }
               Text(byline).font(.system(size: 13)).foregroundStyle(.secondary)
             }
           }
@@ -2231,7 +2243,7 @@ private struct StoreDetailView: View {
     let entry = detail.entry
     return
       ([
-        entry.isOfficial ? "Official" : entry.author,
+        entry.isOfficial ? "" : entry.author,
         entry.version.isEmpty ? "" : "Version \(entry.version)",
       ]
       + ["\(entry.commands.count) command\(entry.commands.count == 1 ? "" : "s")"])
