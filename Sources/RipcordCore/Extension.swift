@@ -36,6 +36,8 @@ public struct ExtensionManifest: Decodable, Equatable, Sendable {
     /// A `run` command's second way, on ⌘Return, by its title: "Copy Dummy Text". It runs the
     /// command with `"action": "alternate"`.
     public var alternate: String? = nil
+    /// A line shown over the screen while a `run` command runs: "Cloning…".
+    public var running: String? = nil
   }
 
   /// A field: a Script Command's argument (`type`, `placeholder`, `optional`, a dropdown's
@@ -43,6 +45,8 @@ public struct ExtensionManifest: Decodable, Equatable, Sendable {
   public struct Argument: Decodable, Equatable, Sendable {
     public let name: String
     public let field: ScriptCommand.Argument
+    /// A dropdown whose choices are a `folders` preference's, as set now, in place of `data`.
+    public var preference: String? = nil
 
     public init(name: String, field: ScriptCommand.Argument) {
       self.name = name
@@ -50,11 +54,13 @@ public struct ExtensionManifest: Decodable, Equatable, Sendable {
     }
 
     public init(from decoder: Decoder) throws {
-      name = try decoder.container(keyedBy: Key.self).decode(String.self, forKey: .name)
+      let container = try decoder.container(keyedBy: Key.self)
+      name = try container.decode(String.self, forKey: .name)
+      preference = try container.decodeIfPresent(String.self, forKey: .preference)
       field = try ScriptCommand.Argument(from: decoder)
     }
 
-    private enum Key: String, CodingKey { case name }
+    private enum Key: String, CodingKey { case name, preference }
   }
 
   public struct Preference: Decodable, Equatable, Sendable {
@@ -62,8 +68,12 @@ public struct ExtensionManifest: Decodable, Equatable, Sendable {
     /// Its label in Settings; the name when left out.
     public var title: String? = nil
     /// `text` or `file`, both a text field so far, `app`, a dropdown of the installed apps
-    /// whose value is the app's path, or `dropdown`, one of its `data`.
+    /// whose value is the app's path, `dropdown`, one of its `data`, `folders`, a list of
+    /// folders with Add Folder… whose value is their paths, comma-separated, or `number`, a
+    /// stepper from `min` to `max`.
     public var type: String? = nil
+    public var min: Int? = nil
+    public var max: Int? = nil
     /// A dropdown's choices.
     public var data: [ScriptCommand.Argument.Option]? = nil
     /// One line under its title in Settings.
@@ -101,7 +111,9 @@ public struct ExtensionCommand: Equatable, Sendable {
   /// How long it may take to answer: what its manifest asks, within 0.1–10 seconds, as a form's
   /// submit may take 10; the runner's 2 when it asks nothing.
   public var timeout: TimeInterval {
-    command.timeout.map { min(max($0, 0.1), 10) } ?? ExtensionRunner.timeout
+    // A `run` command shows nothing that waits on it, so it may take as long as a clone does.
+    command.timeout.map { min(max($0, 0.1), command.mode == "run" ? 600 : 10) }
+      ?? ExtensionRunner.timeout
   }
 
   /// Its alias, hotkey and favorite are kept under this.
@@ -157,7 +169,28 @@ public struct ExtensionCommand: Equatable, Sendable {
   }
 
   /// Its fields, for the panel to show beside the search bar.
-  public var fields: [ScriptCommand.Argument] { (command.arguments ?? []).map(\.field) }
+  public func fields(preferences set: [String: String] = [:], home: String = NSHomeDirectory())
+    -> [ScriptCommand.Argument]
+  {
+    (command.arguments ?? []).map { argument in
+      guard let name = argument.preference else { return argument.field }
+      // Each folder shown from ~, as Clone Repo's menu showed them, its full path the value.
+      let folders = Self.folders(
+        set[name] ?? manifest.preferences?.first { $0.name == name }?.default ?? "")
+      var field = argument.field
+      field.data = folders.map { folder in
+        let path = folder == "~" || folder.hasPrefix("~/") ? home + folder.dropFirst() : folder
+        return .init(title: Search.tildePath(path, home: home), value: path)
+      }
+      return field
+    }
+  }
+
+  /// A `folders` preference's value as its folders: comma-separated, as Settings writes it.
+  public static func folders(_ value: String) -> [String] {
+    value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+      .filter { !$0.isEmpty }
+  }
 
   /// What the fields hold, by name, as the panel shows them: one left alone is "", a dropdown
   /// too, which shows its placeholder then (a Script Command's takes its first choice); and the
@@ -352,6 +385,9 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
     public var subtitle: String? = nil
     public var keywords: [String]? = nil
     public var tags: [String]? = nil
+    /// Text at the row's right end, cut at its head when long, as a repository's path is shown;
+    /// a row is found by what it holds too, a pasted path matching its `~` form.
+    public var accessory: String? = nil
     /// Its own icon in place of the extension's: a dot in a named color so far.
     public var icon: Icon? = nil
     public var actions: [Action]? = nil
@@ -393,7 +429,7 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
     public var shortcut: String? = nil
 
     /// `shortcut` as the menu writes one (`⇧⌘C`); nil for one that doesn't read, has no ⌘ or ⌃
-    /// (a plain key is typed into the search), or is the panel's own.
+    /// (a plain key is typed into the search; Return takes ⌥ or ⇧ alone), or is the panel's own.
     public var keys: String? {
       let names: [Character: String] = ["⌃": "ctrl+", "⌥": "opt+", "⇧": "shift+", "⌘": "cmd+"]
       let spelled = shortcut.map { $0.map { names[$0] ?? String($0) }.joined() }
@@ -403,7 +439,9 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
       let glyphs = ["ctrl": "⌃", "opt": "⌥", "shift": "⇧", "cmd": "⌘"]
       let modifiers = Set(parts.dropLast())
       guard modifiers.count == parts.count - 1, modifiers.isSubset(of: glyphs.keys),
+        // Return with any of them is a row's, never the search's text.
         modifiers.contains("cmd") || modifiers.contains("ctrl")
+          || (key == "return" && !modifiers.isEmpty)
       else { return nil }
       let keys =
         ["ctrl", "opt", "shift", "cmd"].filter(modifiers.contains).compactMap { glyphs[$0] }
@@ -419,6 +457,14 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
 public struct ExtensionMenu: Decodable, Equatable, Sendable {
   public var title: String? = nil
   public let actions: [ExtensionList.Action]
+}
+
+/// A question a `run` action answers once it has looked: asked in the panel's card, and on yes
+/// its `action`, a `run`, runs; its title is the button's.
+public struct ExtensionConfirm: Decodable, Equatable, Sendable {
+  public let title: String
+  public var message: String? = nil
+  public let action: ExtensionList.Action
 }
 
 /// A form a command answers, for the panel to draw.
@@ -529,7 +575,8 @@ extension Search {
   /// An extension's list, filtered by what's typed: each section in its order, its items in
   /// theirs, those whose title, subtitle or keywords match.
   public static func extensionSections(
-    for query: String, list: ExtensionList, command: ExtensionCommand
+    for query: String, list: ExtensionList, command: ExtensionCommand,
+    home: String = NSHomeDirectory()
   ) -> [SearchSection] {
     let trimmed = query.trimmingCharacters(in: .whitespaces)
     let icon = command.icon
@@ -540,10 +587,14 @@ extension Search {
         offset, item -> (Int, Int, ExtensionList.Item)? in
         guard !trimmed.isEmpty else { return (0, offset, item) }
         let texts = [item.title, item.subtitle ?? ""] + (item.keywords ?? [])
+        // What's at the right end is held, not matched loosely: a path matches every short word.
+        let held = item.accessory?.localizedStandardContains(Search.tildePath(trimmed, home: home))
         if list.match == "contains" {
-          return texts.contains { $0.localizedStandardContains(trimmed) } ? (0, offset, item) : nil
+          return held == true || texts.contains { $0.localizedStandardContains(trimmed) }
+            ? (0, offset, item) : nil
         }
-        let best = texts.compactMap { Fuzzy.score(trimmed, in: $0) }.max()
+        let best = (texts.compactMap { Fuzzy.score(trimmed, in: $0) } + (held == true ? [0] : []))
+          .max()
         return best.map { ($0, offset, item) }
       }
       .sorted { $0.0 != $1.0 ? $0.0 > $1.0 : $0.1 < $1.1 }
@@ -559,12 +610,15 @@ extension Search {
   private static func result(
     for item: ExtensionList.Item, command: ExtensionCommand, icon: URL?
   ) -> SearchResult? {
-    let menu = menu(for: item.actions ?? [], command: command, defaults: ["↵", "⌘↵"])
-    guard let first = menu.first else { return nil }
+    let own = menu(for: item.actions ?? [], command: command, defaults: ["↵", "⌘↵"])
+    guard let first = own.first else { return nil }
+    // As a built-in list's rows end theirs, and Raycast's.
+    let menu = own + [.configure(command.settingsKey)]
     var row = SearchResult(
       id: "extension-item:\(command.settingsKey):\(item.id)", title: item.title,
       subtitle: item.subtitle ?? "", keyword: nil, kind: .extensionItem, action: first.action,
       thumbnail: icon, tags: item.tags ?? [], menu: menu)
+    row.accessory = item.accessory
     row.dot = item.icon?.dot.flatMap { ExtensionList.Icon.dotColors.contains($0) ? $0 : nil }
     return row
   }

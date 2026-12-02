@@ -135,6 +135,7 @@ public enum ExtensionRunner {
       var hud: String?
       var form: ExtensionForm?
       var menu: ExtensionMenu?
+      var confirm: ExtensionConfirm?
     }
     let input = command.request(query: "", preferences: preferences, action: action, data: data)
     return answer(command, input: input, path: path, timeout: timeout ?? command.timeout)
@@ -153,6 +154,9 @@ public enum ExtensionRunner {
         }
         if let menu = answer.menu {
           return .success(ActionAnswer(hud: answer.hud, list: nil, menu: menu))
+        }
+        if let confirm = answer.confirm {
+          return .success(ActionAnswer(hud: answer.hud, list: nil, confirm: confirm))
         }
         if let shown { return .success(ActionAnswer(hud: answer.hud, list: shown)) }
         let fresh = list(
@@ -174,6 +178,8 @@ public enum ExtensionRunner {
     public var form: ExtensionForm? = nil
     /// A menu to show in the action menu's place, the list staying as it was.
     public var menu: ExtensionMenu? = nil
+    /// A question to ask in the panel's card, the list staying as it was.
+    public var confirm: ExtensionConfirm? = nil
   }
 
   public struct RunAnswer: Decodable, Equatable, Sendable {

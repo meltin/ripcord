@@ -1910,6 +1910,20 @@ private struct ExtensionPage: View {
                 ) {
                   model.setPreference($0?.path ?? "", preference.name, of: installed.id)
                 }
+              } else if preference.type == "number" {
+                let value = Binding(
+                  get: {
+                    Int(model.preference(preference.name, of: installed.id) ?? "")
+                      ?? Int(preference.default ?? "") ?? preference.min ?? 0
+                  },
+                  set: { model.setPreference(String($0), preference.name, of: installed.id) })
+                // A manifest whose max is under its min still draws.
+                let low = preference.min ?? 0
+                Stepper(
+                  "\(value.wrappedValue)", value: value,
+                  in: low...max(low, preference.max ?? 99))
+              } else if preference.type == "folders" {
+                EmptyView()
               } else if preference.type == "dropdown", let choices = preference.data {
                 Picker(
                   "",
@@ -1934,6 +1948,20 @@ private struct ExtensionPage: View {
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 280)
               }
+            }
+            if preference.type == "folders" {
+              // Its folders under its row, with Add Folder…, as Script Commands lists its own.
+              FolderList(
+                folders: Binding(
+                  get: {
+                    ExtensionCommand.folders(
+                      model.preference(preference.name, of: installed.id) ?? preference.default
+                        ?? "")
+                  },
+                  set: {
+                    model.setPreference(
+                      $0.joined(separator: ", "), preference.name, of: installed.id)
+                  }))
             }
           }
         }

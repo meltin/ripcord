@@ -70,7 +70,9 @@ my-extension/
 - `preferences` become the extension's Options in Settings, drawn by Ripcord, and are passed to
   every run: as set there, else at their `default`. A `secret` preference is kept in the Keychain.
   One of `type` `app` is a dropdown of the installed apps, its value the app's path; one of
-  `type` `dropdown` is one of its `data` (`title` and `value`, as an argument's).
+  `type` `dropdown` is one of its `data` (`title` and `value`, as an argument's); one of `type`
+  `folders` is a list of folders with Add Folder…, its value their paths, comma-separated; one of
+  `type` `number` is a stepper from `min` to `max`.
 - `app`, the bundle identifier of the app an extension is for, draws that app's icon on its
   commands, and keeps them out of the root search on a Mac without the app.
 - `mode` is one of `list`, `detail`, `form`, `run` (no view, as a Script Command) or `background`.
@@ -131,6 +133,11 @@ A `run` command may name what Return does (`"action": "Paste Dummy Text"`), show
   Ripcord filters it with its own fuzzy search, so typing runs nothing. A command that has to search
   as you type (a web API) sets `"filtering": "extension"`; Ripcord then runs it per query with a
   debounce and a timeout.
+- A dropdown argument with `"preference": "folders"` lists that `folders` option's folders as they're
+  set, each shown from `~` with its full path as the value, in place of `data`.
+- A `run` command's `"running": "Cloning…"` is shown over the screen while it runs.
+- An item's `accessory` is text at the row's right end, cut at its head when long, as a repository's
+  path is shown; a row is found by what it holds, a pasted path in its `~` form.
 - An item's `"icon": {"dot": "blue"}` draws a filled dot in that color (blue, green, yellow, orange,
   red, purple, pink or gray) in place of the extension's icon, as Raycast marks an HTTP status.
 - **Actions** are `open` (URL or path; with `app`, an app's path, opened in that app), `copy`,
@@ -141,7 +148,10 @@ A `run` command may name what Return does (`"action": "Paste Dummy Text"`), show
   command is asked for its list again. It may hold a `form` instead, shown over the list, or a `menu` (a `title` and `actions`), shown
   in the action menu's place as a built-in's submenu is, read as it's asked for. An action's `icon`
   names its icon in the menu, by a name in Ripcord's icon table, and `section: true` draws a line
-  above it. `confirm` is a question the panel asks before a `run`, the
+  above it. A `run`'s answer may also hold a `confirm` (a `title`, a `message` and the `run` `action` to
+  run on yes, whose title is the button's): a question asked once the command has looked, as Remove
+  Repo checks for unsaved work first. An action's `shortcut` of Return takes any modifier
+  (`opt+return`). Every row's menu ends with Configure Command…. `confirm` is a question the panel asks before a `run`, the
   action's title its answer. `style: destructive` draws the row red, as Raycast does.
 - A list's own words stand beside `sections`: `placeholder` for the search field, `empty` for a
   list with no rows and `noMatch` for one where nothing matches (`{query}` is what's typed).
@@ -269,10 +279,11 @@ manifest.
 
 - The root search reads manifests only. No extension runs when the panel opens or as you type in
   the root search.
-- A `list` command's response is kept until the command is closed; reopening it within a minute
-  shows the kept list at once and refreshes behind it.
+- A `list` command's response is kept until Ripcord quits; opening it again shows the kept list at
+  once and refreshes behind it.
 - Each run has a timeout (default 2 s, 10 s for `form` submits). A command may ask for up to 10 s
-  with `"timeout"`, as Arc's window commands do to start Arc. A slow extension shows a spinner,
+  with `"timeout"`, as Arc's window commands do to start Arc; a `run` command, which shows nothing
+  that waits on it, for up to 600 s, as a clone takes. A slow extension shows a spinner,
   never a frozen panel.
 - Spawning costs about 3 ms for sh, 6 ms for Deno, 15 ms for Python or Bun and 37 ms for Node on an
   M-series Mac, which is why per-keystroke runs are opt-in.
