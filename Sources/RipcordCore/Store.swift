@@ -409,7 +409,8 @@ extension Search {
         id: "store:\(entry.name)", title: entry.title, subtitle: entry.description, keyword: nil,
         kind: .storeExtension, action: .store(.details(entry.name)), thumbnail: icon(entry.name))
       row.status = installed[entry.name].map { $0 == entry.version ? "Installed" : "Update" }
-      row.tags = entry.isOfficial ? [Store.official] : entry.author.isEmpty ? [] : [entry.author]
+      // One of the Store's own has a mark beside its title; another's row ends in its author.
+      row.tags = entry.isOfficial || entry.author.isEmpty ? [] : [entry.author]
       row.isOfficial = entry.isOfficial
       row.menu = storeMenu(
         entry, installed: installed[entry.name], primary: "Show Details",
