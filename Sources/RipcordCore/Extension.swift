@@ -1,8 +1,8 @@
 import Foundation
 
 /// An installed extension's `ripcord.json`, as docs/design/extensions.md describes it. Only what
-/// `list`, `run` and `form` commands need is read so far; other modes are left out of the root
-/// search.
+/// `list`, `run`, `form` and `calendar` commands need is read so far; other modes are left out of
+/// the root search.
 public struct ExtensionManifest: Decodable, Equatable, Sendable {
   public let apiVersion: Int
   public let name: String
@@ -254,7 +254,7 @@ public struct ExtensionCommand: Equatable, Sendable {
   public func request(
     query: String, arguments: [String: String] = [:], preferences set: [String: String] = [:],
     action: String? = nil, data: JSONValue? = nil, lines: Bool = false,
-    home: String = NSHomeDirectory()
+    dates: ExtensionDates? = nil, home: String = NSHomeDirectory()
   ) -> Data {
     let preferences = Dictionary(
       (manifest.preferences ?? []).compactMap { preference in
@@ -268,15 +268,16 @@ public struct ExtensionCommand: Equatable, Sendable {
       }, uniquingKeysWith: { first, _ in first })
     let request = ExtensionRequest(
       apiVersion: Self.apiVersion, command: command.name, query: query, arguments: arguments,
-      preferences: preferences, lines: lines ? true : nil, action: action, data: data)
+      preferences: preferences, lines: lines ? true : nil, dates: dates, action: action, data: data)
     let encoder = JSONEncoder()
     // Slashes as they are, so a script can take a path out with sed.
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     return (try? encoder.encode(request)) ?? Data()
   }
 
-  /// The `list`, `run` and `form` commands of the extensions in `root`'s folders, by folder name; a
-  /// folder without a readable manifest, or one for another API version, is left out.
+  /// The `list`, `run`, `form` and `calendar` commands of the extensions in `root`'s folders, by
+  /// folder name; a folder without a readable manifest, or one for another API version, is left
+  /// out.
   public static func scan(_ root: URL) -> [ExtensionCommand] {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
     return names.sorted().filter { !$0.hasPrefix(".") }.flatMap { name -> [ExtensionCommand] in
@@ -287,7 +288,8 @@ public struct ExtensionCommand: Equatable, Sendable {
       else { return [] }
       // Once for the extension, whose commands share it.
       let icon = icon(of: manifest, in: folder, appURL: appURL)
-      return manifest.commands.filter { ["list", "run", "form"].contains($0.mode) }.map {
+      let known = ["list", "run", "form", "calendar"]
+      return manifest.commands.filter { known.contains($0.mode) }.map {
         ExtensionCommand(folder: folder, manifest: manifest, command: $0, icon: icon)
       }
     }
@@ -356,6 +358,8 @@ struct ExtensionRequest: Encodable {
   /// True, and left out otherwise, when this run's answers are read in lines as they come and
   /// something can stop it: what Clean Keyboard waits for to lock the keyboard.
   var lines: Bool? = nil
+  /// The days picked on a `calendar` command's calendar; left out of every other request.
+  var dates: ExtensionDates? = nil
   /// Left out of a plain request, as nil is.
   var action: String? = nil
   var data: JSONValue? = nil

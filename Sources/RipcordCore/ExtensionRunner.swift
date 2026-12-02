@@ -37,13 +37,16 @@ public enum ExtensionRunner {
   /// An answer is kept to this much; past it, it can't be read whole.
   static let limit = 16 * 1024 * 1024
 
-  /// `path` is the PATH it runs with, the login shell's as Script Commands get.
+  /// `path` is the PATH it runs with, the login shell's as Script Commands get. `dates`, the
+  /// days picked on a `calendar` command's calendar, which its answer is for.
   public static func list(
-    _ command: ExtensionCommand, query: String, preferences: [String: String] = [:], path: String,
+    _ command: ExtensionCommand, query: String, dates: ExtensionDates? = nil,
+    preferences: [String: String] = [:], path: String,
     timeout: TimeInterval? = nil, cancel: Cancel? = nil,
     onAnswer: (@Sendable (ExtensionList) -> Void)? = nil
   ) -> Result<ExtensionList, Failure> {
-    let input = command.request(query: query, preferences: preferences, lines: onAnswer != nil)
+    let input = command.request(
+      query: query, preferences: preferences, lines: onAnswer != nil, dates: dates)
     return answers(
       command, input: input, path: path, timeout: timeout ?? command.timeout, cancel: cancel,
       onAnswer: onAnswer

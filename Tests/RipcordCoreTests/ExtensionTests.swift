@@ -97,7 +97,8 @@ import os
       {"apiVersion": 1, "name": "good", "title": "Good", "commands": [
         {"name": "a", "title": "A", "mode": "list", "run": "bin/a"},
         {"name": "b", "title": "B", "mode": "detail", "run": "bin/b"},
-        {"name": "c", "title": "C", "mode": "run", "run": "bin/c"}]}
+        {"name": "c", "title": "C", "mode": "run", "run": "bin/c"},
+        {"name": "d", "title": "D", "mode": "calendar", "run": "bin/d"}]}
       """)
     try write("a-broken", "{")
     try write(
@@ -105,7 +106,10 @@ import os
       #"{"apiVersion": 2, "name": "newer", "title": "N", "commands": [{"name": "a", "title": "A", "mode": "list", "run": "a"}]}"#
     )
     let scanned = ExtensionCommand.scan(root)
-    #expect(scanned.map(\.settingsKey) == ["extension:good/a", "extension:good/c"])
+    // A mode Ripcord doesn't know, as `detail`, is left out; the extension's others stay.
+    #expect(
+      scanned.map(\.settingsKey) == ["extension:good/a", "extension:good/c", "extension:good/d"])
+    #expect(scanned.last?.command.mode == "calendar")
   }
 
   @Test func aRunCommandsFieldsGoUnderTheirNames() throws {
