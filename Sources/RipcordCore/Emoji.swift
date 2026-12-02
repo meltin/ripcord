@@ -96,8 +96,7 @@ public struct EmojiSettings: Codable, Equatable, Sendable {
   }
 }
 
-/// The emoji used recently, newest first, and the skin tone picked, kept in a file of their own
-/// as Color History is.
+/// The emoji used recently, newest first, and the skin tone picked, kept in a file of their own.
 public struct EmojiHistory: Sendable {
   public private(set) var recent: [String] = []
   /// Pin Emoji's, in the order pinned.

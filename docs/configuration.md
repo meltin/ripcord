@@ -8,8 +8,6 @@ the settings window opens. The settings window writes every change back to it.
   "hotkey": "cmd+space",
   "launchAtLogin": false,
   "inputSource": "com.apple.keylayout.ABC",
-  "colorFormat": "hex",
-  "showColorName": false,
   "emoji": { "columns": 8, "primaryAction": "paste", "disableInlinePicker": false },
   "notes": { "escapeLosesFocus": false, "moveCheckedTasksToBottom": false },
   "quicklinkSettings": { "passSelectedText": false, "showDeleteWarning": true },

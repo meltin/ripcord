@@ -490,7 +490,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
   case coffee = "Coffee"
   case sleepTimer = "Sleep Timer"
   case lidAwake = "Lid Awake"
-  case colorPicker = "Color Picker"
   case cleanKeyboard = "Clean Keyboard"
   case notes = "Notes"
   case datePicker = "Date Picker"
@@ -508,7 +507,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .clipboardHistory: BuiltinCommand.clipboardHistory.art
     case .snippets: BuiltinCommand.searchSnippets.art
     case .sleepTimer: BuiltinCommand.sleepTimer.art
-    case .colorPicker: BuiltinCommand.pickColor.art
     case .cleanKeyboard: BuiltinCommand.cleanKeyboard.art
     case .notes: BuiltinCommand.ripcordNotes.art
     case .ripcord: BuiltinCommand.settings.art
@@ -530,7 +528,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .coffee: "cup.and.saucer.fill"
     case .sleepTimer: "moon.zzz.fill"
     case .lidAwake: "sun.max"
-    case .colorPicker: "eyedropper"
     case .cleanKeyboard: "keyboard"
     case .notes: "note.text"
     case .datePicker: "calendar.fill"
@@ -551,7 +548,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .coffee: .brown
     case .sleepTimer: .indigo
     case .lidAwake: .orange
-    case .colorPicker: .pink
     case .cleanKeyboard: .cyan
     case .notes: .orange
     case .datePicker: .red
@@ -595,8 +591,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
       "Pick days on a calendar and paste them, written in the format below."
     case .cleanKeyboard:
       "Turn the keyboard off for a while to wipe it, as in “clean keyboard 30s”; ⌃⌥⌘↩ turns it back on early."
-    case .colorPicker:
-      "Pick a color anywhere on screen and copy it; Color History keeps the colors picked."
     case .ripcord: "Ripcord's own commands."
     }
   }
@@ -605,7 +599,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
   var commandKeys: Set<String>? {
     switch self {
     case .clipboardHistory, .snippets, .coffee, .sleepTimer, .lidAwake,
-      .colorPicker, .cleanKeyboard, .notes, .emoji, .ripcord, .quicklinks,
+      .cleanKeyboard, .notes, .emoji, .ripcord, .quicklinks,
       .scripts, .datePicker, .fileSearch:
       Set(BuiltinCommand.allCases.filter { $0.settingsPage == self }.map(\.settingsKey))
     case .systemActions:
@@ -619,8 +613,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
 
 /// Each setting's row text, which the sidebar's search looks through too.
 private enum SettingText {
-  static let colorFormat = SettingsSearch.Item(
-    title: "Format", detail: "What Pick Color copies, and Color History copies with Return.")
   static let scriptFolders = SettingsSearch.Item(
     title: "Folders",
     detail: "Scripts with @raycast metadata in these folders, not their subfolders.")
@@ -753,9 +745,6 @@ private enum SettingText {
     detail:
       "Also block clicks and dragging while scrolling stays available. Only ⌃⌥⌘↩ or the time running out ends it then."
   )
-  static let showColorName = SettingsSearch.Item(
-    title: "Show Color Name After Picking",
-    detail: "Pick Color's message names the nearest named color too.")
   static let emojiColumns = SettingsSearch.Item(
     title: "Column Count", detail: "How many emoji each row of the grid has.")
   static let emojiPrimaryAction = SettingsSearch.Item(
@@ -836,7 +825,6 @@ extension SettingsPage {
             SettingText.appearance,
             SettingText.backdrop, SettingText.configFile,
           ]
-      case .colorPicker: [SettingText.colorFormat, SettingText.showColorName]
       case .quicklinks: [SettingText.passSelectedText, SettingText.quicklinkDeleteWarning]
       case .systemActions:
         [
@@ -906,8 +894,6 @@ extension BuiltinCommand {
       .sleepTimer90:
       .sleepTimer
     case .lidAwake, .turnOffLidAwake: .lidAwake
-    case .pickColor, .colorHistory, .colorNames, .convertColor, .favoriteColors, .colorWheel:
-      .colorPicker
     case .cleanKeyboard: .cleanKeyboard
     case .createQuicklink, .searchQuicklinks, .importQuicklinks, .exportQuicklinks: .quicklinks
     case .ripcordNotes, .createNote, .searchNotes: .notes
@@ -979,31 +965,6 @@ struct SettingsView: View {
               }
               QuicklinksPage(model: model)
               CommandsList(model: model, page: .quicklinks)
-            }
-          case .colorPicker:
-            PageScroll(model: model) {
-              PageHeader(page: .colorPicker)
-              Card {
-                SettingRow(
-                  title: SettingText.colorFormat.title, description: SettingText.colorFormat.detail
-                ) {
-                  Picker("Format", selection: $model.config.colorFormat) {
-                    ForEach(ColorFormat.allCases, id: \.self) { Text($0.title).tag($0) }
-                  }
-                  .labelsHidden()
-                  .fixedSize()
-                }
-                Divider()
-                SettingRow(
-                  title: SettingText.showColorName.title,
-                  description: SettingText.showColorName.detail
-                ) {
-                  Toggle(SettingText.showColorName.title, isOn: $model.config.showColorName)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                }
-              }
-              CommandsList(model: model, page: .colorPicker)
             }
           case .systemActions:
             PageScroll(model: model) {

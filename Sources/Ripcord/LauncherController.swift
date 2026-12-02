@@ -147,8 +147,7 @@ enum NotesRequest {
 
 /// What the panel lists: apps and commands, or one command's own list.
 enum LauncherMode: CaseIterable {
-  case root, clipboard, snippets, snippetForm, colors, colorNames
-  case convertColor, favoriteColors, colorWheel
+  case root, clipboard, snippets, snippetForm
   case emoji, scriptOutput, notes, quicklinks, quicklinkForm, scriptCommands
   case runningApps
   case files
@@ -178,11 +177,6 @@ enum LauncherMode: CaseIterable {
     case .clipboard: .clipboardHistory
     case .snippets: .searchSnippets
     case .snippetForm: .createSnippet
-    case .colors: .colorHistory
-    case .colorNames: .colorNames
-    case .convertColor: .convertColor
-    case .favoriteColors: .favoriteColors
-    case .colorWheel: .colorWheel
     case .quicklinks: .searchQuicklinks
     case .quicklinkForm: .createQuicklink
     case .scriptCommands: .searchScriptCommands
@@ -580,15 +574,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
   var onBeforeSleep: () -> Void = {}
   /// Clean Keyboard: block the keyboard for this many seconds.
   var onCleanKeyboard: (TimeInterval) -> Void = { _ in }
-  private static let lastConvertedFormatKey = "lastConvertedColorFormat"
   /// The emoji skin tone, for Settings, which shows and sets it: 1 lightest to 5 darkest.
   var emojiSkinTone: Int? { emojiHistory.skinTone }
   func setEmojiSkinTone(_ tone: Int?) {
     do { try emojiHistory.setSkinTone(tone) } catch { onError(error.localizedDescription) }
     if model.mode == .emoji { refreshRows(selecting: model.selected?.id) }
   }
-  /// Pick Color's message names the nearest named color too.
-  var showColorName = false
   /// What Clean Keyboard runs for with no time typed; Always Ask asks for one.
   var cleanKeyboardDuration = CleanKeyboardSettings.Duration.ask
   var onImportSnippets: () -> Void = {}
@@ -609,8 +600,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
   private var isPlacing = false
   private let clipboard = ClipboardMonitor(
     directory: URL.applicationSupportDirectory.appending(path: "Ripcord/Clipboard"))
-  private var colors = ColorHistory(
-    fileURL: URL.applicationSupportDirectory.appending(path: "Ripcord/colors.json"))
   /// What's opened from the root search, for its Suggestions.
   private var rankingStore = RankingStore(
     fileURL: URL.applicationSupportDirectory.appending(path: "Ripcord/ranking.json"))
@@ -640,10 +629,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
   private var notes: [Note] = []
   /// Hands the notes window what it's asked to do.
   var onNotes: (NotesRequest) -> Void = { _ in }
-  /// What Pick Color copies, and Color History lists first.
-  var colorFormat = ColorFormat.hex {
-    didSet { if colorFormat != oldValue, model.mode == .colors { refreshRows() } }
-  }
   /// Opened straight into a command by its hotkey, so Esc closes the panel instead of going
   /// back to the root search.
   private var closesOnCancel = false
@@ -1058,19 +1043,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
         for: query, catalog: emojiCatalog, history: emojiHistory, category: model.emojiCategory,
         primaryAction: emojiSettings.primaryAction)
     }
-    if model.mode == .colors {
-      return Search.colorSections(for: query, history: colors, format: colorFormat)
-    }
-    if model.mode == .colorNames { return Search.colorNameSections(for: query) }
-    if model.mode == .favoriteColors {
-      return Search.colorSections(
-        for: query, history: colors, format: colorFormat, favoritesOnly: true)
-    }
-    if model.mode == .convertColor {
-      let last = UserDefaults.standard.string(forKey: Self.lastConvertedFormatKey)
-      return Search.convertColorSections(
-        for: query, lastFormat: last.flatMap(ColorFormat.init(rawValue:)))
-    }
     if model.mode == .snippets {
       // A tag no snippet carries any more lists nothing; drop it.
       if let tag = model.snippetTag,
@@ -1422,8 +1394,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// An extension's `run` command, with what its fields hold: the panel closes, and its answer,
   /// or why it failed, shows over the screen; text it answers to paste goes into the app you were
   /// in. A required field left empty opens to type in. One that names an `image` keeps the panel
-  /// open on it until it answers, as Color Wheel keeps its wheel under the loupe; left before
-  /// that, the command is stopped and what it still answers is dropped.
+  /// open on it until it answers, as Color Picker's Color Wheel keeps its wheel under the loupe;
+  /// left before that, the command is stopped and what it still answers is dropped.
   private func runExtension(_ command: ExtensionCommand, alternate: Bool = false) {
     let key = command.settingsKey
     let (arguments, missing) = command.arguments(from: model.argumentValues[key] ?? [])
@@ -1437,7 +1409,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     let image = Self.image(of: command)
     let cancel = image == nil ? nil : ExtensionRunner.Cancel()
     if let image, let cancel {
-      // Its hotkey again while its picture is up closes it, as Color Wheel's did.
+      // Its hotkey again while its picture is up closes it.
       if model.mode == .extensionImage, panel.isVisible { return hide() }
       model.extensionImage = (image, cancel)
       model.extensionCommand = (command.command.title, command.icon)
@@ -2426,27 +2398,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
       if !(panel.isVisible && model.mode == .datePicker) { model.dates = DateSelection() }
       return open(.datePicker)
     }
-    if action == .run(.colorHistory) { return open(.colors) }
-    if action == .run(.colorNames) { return open(.colorNames) }
-    if action == .run(.convertColor) { return open(.convertColor) }
-    if action == .run(.favoriteColors) { return open(.favoriteColors) }
-    // The wheel stays in the panel while the sampler is up; a pick copies and closes it.
-    if action == .run(.colorWheel) {
-      open(.colorWheel)
-      return pickColor()
-    }
-    // Convert Color: the format copied comes first next time, as Raycast keeps it.
-    // The row whose text it is, clicked or selected.
-    if model.mode == .convertColor, case .copy(let text) = action,
-      let format = model.results.first(where: { $0.action == action })?.id
-        .components(separatedBy: ":convert:").last
-    {
-      UserDefaults.standard.set(format, forKey: Self.lastConvertedFormatKey)
-      hide()
-      NSPasteboard.general.clearContents()
-      NSPasteboard.general.setString(text, forType: .string)
-      return HUD.show("Copied color to clipboard", .done)
-    }
     if action == .run(.searchQuicklinks) { return open(.quicklinks) }
     if action == .run(.searchScriptCommands) { return open(.scriptCommands) }
     if case .extensionAlternate(let key) = action {
@@ -2685,36 +2636,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
       }
       return refreshRows(selecting: model.selected?.id)
     }
-    if case .toggleFavoriteColor(let hex) = action {
-      model.menu = nil
-      let wasFavorite = colors.colors.first { $0.hex == hex }?.isFavorite == true
-      do { try colors.toggleFavorite(hex: hex) } catch { onError(error.localizedDescription) }
-      refreshRows(selecting: model.mode == .favoriteColors ? nil : "color:\(hex)")
-      return HUD.show(wasFavorite ? "Removed from favorites" : "Added to favorites", .done)
-    }
     if case .submenu(let title, let items) = action {
       model.menu = OpenMenu(title: title, items: items, isRoot: false)
       return
     }
     if case .saveAsSnippet(let text) = action { return saveAsSnippet(text) }
-    if case .deleteAllColors(let confirmed) = action {
-      model.menu = nil
-      guard confirmed else {
-        model.confirmation = Confirmation(
-          icon: .command(.colorHistory), title: "Delete All Colors?",
-          message: "Every picked color but the favorites is deleted. This can't be undone.",
-          confirmTitle: "Delete All", action: .deleteAllColors(confirmed: true))
-        return
-      }
-      model.confirmation = nil
-      do { try colors.deleteAll() } catch { onError(error.localizedDescription) }
-      return refreshRows(selecting: nil)
-    }
-    if case .deleteColor(let hex) = action {
-      model.menu = nil
-      do { try colors.delete(hex: hex) } catch { onError(error.localizedDescription) }
-      return refreshRows(selecting: model.selected?.id)
-    }
     // Clean Keyboard with a Default Duration runs for it at once.
     if action == .run(.cleanKeyboard), let seconds = cleanKeyboardDuration.seconds {
       hide()
@@ -2903,16 +2829,13 @@ final class LauncherController: NSObject, NSWindowDelegate {
       onLidAwake(seconds)
     case .stopLidAwake, .run(.turnOffLidAwake):
       onStopLidAwake()
-    case .run(.pickColor):
-      pickColor()
     case .cleanKeyboard(let seconds):
       onCleanKeyboard(seconds)
     case .run(.resetWindowPosition), .run(.clipboardHistory), .run(.searchSnippets),
       .run(.runningApplications),
       .run(.searchFiles), .searchFiles, .searchSnippets,
       .run(.pickDate),
-      .run(.sleepTimer), .run(.colorHistory),
-      .run(.colorNames), .run(.convertColor), .run(.favoriteColors), .run(.colorWheel),
+      .run(.sleepTimer),
       .run(.cleanKeyboard),
       .run(.searchQuicklinks), .run(.createQuicklink), .editQuicklink, .deleteQuicklink,
       .duplicateQuicklink, .deleteAllQuicklinks,
@@ -2926,7 +2849,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       .copyNoteAsMenu,
       .duplicateNote, .deleteAllNotes,
       .moveFavorite, .resetRanking,
-      .deleteColor, .toggleFavoriteColor, .deleteAllColors, .submenu, .saveAsSnippet,
+      .submenu, .saveAsSnippet,
       .run(.createSnippet), .clip, .snippet, .system, .window:
       break  // Handled above, without hiding the panel.
     case .run(.checkForUpdates):
@@ -3121,27 +3044,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
     update("")
     let index = editing ?? quicklinks.firstIndex { $0.name == name }
     refreshRows(selecting: index.map { "quicklink-list:\($0)" })
-  }
-
-  /// Shows macOS's loupe; the color clicked is copied in the default format and kept in Color
-  /// History. Esc cancels it.
-  private func pickColor() {
-    NSColorSampler().show { [weak self] picked in
-      guard let picked, let rgb = picked.usingColorSpace(.sRGB) else { return }
-      MainActor.assumeIsolated {
-        guard let self else { return }
-        let color = PickedColor(
-          red: Double(rgb.redComponent), green: Double(rgb.greenComponent),
-          blue: Double(rgb.blueComponent))
-        do { try self.colors.add(color) } catch { self.onError(error.localizedDescription) }
-        let text = self.colorFormat.string(for: color)
-        self.perform(.copy(text))
-        // As Raycast's says it, the nearest named color after it when asked.
-        let name = self.showColorName ? ColorNames.nearest(to: color, count: 1).first?.name : nil
-        HUD.show(
-          "Copied color \(text)\(name.map { " (\($0))" } ?? "") to clipboard", .swatch(color.hex))
-      }
-    }
   }
 
   /// Where a row's key keeps its alias, hotkey and switch: a Quicklink's on the Quicklink, found
