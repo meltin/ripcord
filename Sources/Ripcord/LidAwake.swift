@@ -155,7 +155,7 @@ final class LidAwake {
   }
 
   /// Runs `command` as root through macOS's own password prompt.
-  nonisolated private static func administrator(_ command: String, prompt: String) -> Bool {
+  nonisolated static func administrator(_ command: String, prompt: String) -> Bool {
     // AppleScript's string literal: its backslashes and quotes escaped.
     func quoted(_ text: String) -> String {
       "\""
@@ -168,7 +168,7 @@ final class LidAwake {
   }
 
   @discardableResult
-  nonisolated private static func run(_ path: String, _ arguments: [String]) -> Int32 {
+  nonisolated static func run(_ path: String, _ arguments: [String]) -> Int32 {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: path)
     process.arguments = arguments

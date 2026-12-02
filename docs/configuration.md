@@ -75,8 +75,8 @@ other non-Latin scripts. When Fast finds nothing in an image, Ripcord reads it a
 bundle ID) and Ripcord's commands; a Quicklink keeps its own `hotkey` and `disabled`, and its
 `keyword` is its alias.
 
-While Lid Awake or Coffee is on, the root search pins a row saying for how long, whose Return
-turns it off. `pinnedRows` puts those rows at the top (`aboveFavorites`, the default) or just under
+While Lid Awake or Coffee is on, or an extension's background command runs, the root search pins
+a row saying for how long, whose Return turns it off. `pinnedRows` puts those rows at the top (`aboveFavorites`, the default) or just under
 Favorites (`belowFavorites`); Drafts stay just above Favorites either way. Settings › General sets it too.
 
 `snippetExpansion` sets keyword expansion, as Settings › Snippets does: `mode` is `immediately`,

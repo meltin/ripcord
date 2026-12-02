@@ -53,6 +53,9 @@ final class SettingsModel {
   var backdropError: String?
   /// Whether Lid Awake is on, so its permission isn't removed from under it.
   var lidAwakeOn = false
+  /// Stops what the extension with this name runs in the background, and waits for its cleanup:
+  /// before it's uninstalled, or its permission removed.
+  var onStopExtension: (String) -> Void = { _ in }
   /// Bumped as the window opens, so the search field takes the keys every time, not only the
   /// first, when it's first put in the window.
   var sidebarFocusRequest = 0
@@ -1732,6 +1735,9 @@ private struct ExtensionPage: View {
         .labelsHidden()
         .toggleStyle(.switch)
       }
+      if !Privileged.commands(of: manifest).isEmpty {
+        PrivilegedSettings(manifest: manifest, model: model)
+      }
       if let preferences = manifest.preferences, !preferences.isEmpty {
         Card {
           // Headed as the commands below are, as Raycast heads an extension's.
@@ -1853,6 +1859,7 @@ private struct ExtensionPage: View {
   }
 
   private func uninstall() {
+    model.onStopExtension(installed.id)
     do {
       try ExtensionCommand.uninstall(installed.folder)
       model.rescanExtensions()
@@ -2877,6 +2884,63 @@ private struct LidAwakeSettings: View {
     working = true
     Task {
       _ = await Task.detached { allow ? LidAwake.allow() : LidAwake.disallow() }.value
+      await refresh()
+      working = false
+    }
+  }
+}
+
+/// An extension's `privileged:` permission, granted and removed with the administrator password
+/// as Lid Awake's is.
+private struct PrivilegedSettings: View {
+  let manifest: ExtensionManifest
+  @Bindable var model: SettingsModel
+  @State private var allowed = false
+  @State private var hasRule = false
+  @State private var working = false
+
+  var body: some View {
+    // The built-in Lid Awake's rule is the `lid-awake` extension's: not taken from under it.
+    let heldByBuiltIn = manifest.name == "lid-awake" && model.lidAwakeOn
+    Card {
+      SettingRow(
+        title: SettingText.lidAwakePermission.title,
+        description:
+          "\(manifest.title) runs this as root, allowed once with your administrator password for just that.",
+        detail: Privileged.commands(of: manifest).joined(separator: "\n")
+      ) {
+        HStack(spacing: 10) {
+          Text(allowed ? "Allowed" : "Not allowed").foregroundStyle(.secondary)
+          // Remove… only for Ripcord's own rule; another app's may allow the same.
+          if hasRule {
+            Button("Remove…") { change(allow: false) }
+              .disabled(working || heldByBuiltIn)
+              .help(heldByBuiltIn ? "Turn Lid Awake off first." : "")
+          } else {
+            Button("Allow…") { change(allow: true) }.disabled(working)
+          }
+        }
+      }
+    }
+    .task { await refresh() }
+  }
+
+  private func refresh() async {
+    let manifest = manifest
+    allowed = await Task.detached { PrivilegedRule.isAllowed(manifest) }.value
+    hasRule = PrivilegedRule.hasRule(manifest)
+  }
+
+  /// Off the main thread: macOS's password prompt waits for the user.
+  private func change(allow: Bool) {
+    working = true
+    // What it runs is stopped and cleaned up while the rule its cleanup may need is there.
+    if !allow { model.onStopExtension(manifest.name) }
+    let manifest = manifest
+    Task {
+      _ = await Task.detached {
+        allow ? PrivilegedRule.allow(manifest) : PrivilegedRule.disallow(manifest)
+      }.value
       await refresh()
       working = false
     }

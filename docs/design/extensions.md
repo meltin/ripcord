@@ -207,7 +207,8 @@ seconds it has otherwise ending it under the picture.
   `paste`, `run` (calls the same executable with `action` and `data`, and takes its response: a
   new list, a `detail`, a `hud` or nothing), `push` (another command's view) and `quicklook`. The
   first is Return, the second ⌘Return, the rest in ⌘K. Ripcord runs `open`, `copy`, `paste` and
-  `run` so far, `reveal` (a path, selected in Finder), and `menu`. A `paste` puts its `text` into
+  `run` so far, `reveal` (a path, selected in Finder), `menu`, and `background`, which starts a
+  background command (below). A `paste` puts its `text` into
   the app you were in, as a built-in row's Paste does. A `menu` opens its own `actions` where the
   row's were, as Color Picker's Copy as… opens its formats: actions as a row's, with their own
   `shortcut`s only, one level deep, so a `menu` inside one is left out, and so is a `menu` left
@@ -305,35 +306,121 @@ doesn't take yet. Nothing else of the answer is drawn.
 
 ### Background commands
 
-Coffee, Lid Awake and Sleep Timer keep something going after the panel closes.
+Coffee, Lid Awake and Sleep Timer keep something going after the panel closes, show it in the
+root search and the menu bar, and must never leave the Mac in the state they set.
 
-- `"mode": "background"` starts a process Ripcord owns. Ripcord stops it on the command's Stop
-  action, on quit and when the extension is turned off.
-- **Cleanup.** A background command names a `cleanup` executable. Ripcord runs it after the process
-  ends for any reason, and at the next launch if Ripcord itself didn't quit cleanly. Lid Awake's runs
-  `pmset -a disablesleep 0`, so sleep is never left off.
-- **Events** arrive on the process's stdin as JSON lines: `battery` (level, on AC), `appQuit`
-  (bundle ID, for Caffeinate While), `willSleep`, `wake`.
-- **Status.** The process reports what it's doing with `ripcord status set`, below. Ripcord shows it
-  in the menu bar and as a row at the top of the root search, and counts down an `endsAt` itself, so
-  the process doesn't tick.
+```json
+{ "name": "caffeinate", "title": "Caffeinate", "mode": "background",
+  "run": "bin/coffee caffeinate", "cleanup": "bin/coffee cleanup",
+  "arguments": [{ "name": "minutes", "type": "text", "placeholder": "Minutes", "optional": true }] }
+```
 
-### What Ripcord lends (`ripcord` CLI)
+- **`"mode": "background"`** starts a process Ripcord owns. Return on the command starts it and
+  closes the panel, with the usual request on stdin, the command's `arguments` in it as a `run`
+  command's are. It isn't tied to any screen and has no timeout: it runs until it exits. One
+  process per command: started again while it runs, the one before is stopped and cleaned up
+  after, then the new one starts. Ripcord stops it with SIGTERM on its Stop action, when Ripcord
+  quits, and when the command or its extension is turned off, updated or uninstalled. The signal
+  goes to the process itself, as a list's that runs on: one that starts a child ends it on
+  SIGTERM, or `exec`s it. An older Ripcord leaves the command out of the root search.
+- **Status.** Each line the process writes to stdout is a JSON object, read as it comes. A line
+  that is none, as a tool it runs may print, is passed over, but one that opens a brace or a
+  quote it doesn't close keeps what follows from being read, so what isn't a status goes to
+  stderr:
+
+  ```json
+  {"status": {"title": "Caffeinated", "endsAt": "2026-12-03T10:00:00Z", "icon": {"name": "coffee"}}, "hud": "Caffeinate is on"}
+  ```
+
+  While the process runs, the command has a row pinned in the root search's Active section,
+  beside Coffee's and Lid Awake's (`pinnedRows` places them), whose Return stops it, and shows in
+  the menu bar, whose menu has its Stop too. `status` says what they show: its `title` (the
+  command's until the first line), and `endsAt`, ISO 8601 with a zone, which Ripcord counts down
+  itself, as it does Coffee's, so the process writes once and doesn't tick. The countdown is only
+  shown: the process is what ends on time. `icon`'s `name` is a glyph from Ripcord's icon table,
+  or Tabler's own name for one the table has (`coffee`), in the extension's icon's place. A line
+  without `status` leaves the one before; `hud`, with an optional `color`, is a line shown over
+  the screen, as a `run` command's. Every key is read when it's there and reads, so one that
+  doesn't never costs the line. The process exiting means off: the row goes. With a status other
+  than 0, its last line on stderr is said, as any command's; stopped by Ripcord, nothing is.
+- **`cleanup`** is an executable a background command may name, written as `run` is. Ripcord runs
+  it with the request the process had, within 5 seconds and reading nothing it writes: after the
+  process has ended, for any reason and before anything else starts in its place; at launch, for
+  a command that ran when Ripcord last went without quitting, as after a crash, once the process
+  left behind has been stopped, and for one that isn't started again; and so before the extension is updated or uninstalled, which
+  wait for it, as its file is in the folder that's replaced. Lid Awake's runs
+  `pmset -a disablesleep 0`, so sleep is never left off. It has to be safe to run twice.
+- **A row can start one.** `{"type": "background", "title": "15 Minutes", "command": "sleep",
+  "arguments": {"minutes": "15"}}` among a list item's actions starts the `background` command
+  `command` of the same extension with those arguments, and closes the panel: a list offers what
+  to start (Caffeinate While's apps, Sleep Timer's times) and the run doesn't end when the list
+  is left. An older Ripcord leaves the action out.
+- **Resume.** What runs is kept in `~/Library/Application Support/Ripcord/background.json`: each
+  command's key, the arguments it was started with and the `endsAt` its status last gave.
+  Quitting Ripcord stops the processes and runs their cleanups, so nothing they set outlives
+  Ripcord, and keeps the entries; the next launch starts each again, with the arguments it had
+  and `"resume": {"endsAt": "2026-12-03T10:00:00Z"}` in the request, the end as an absolute time
+  for the process to take what is left from. A command that gave no end has `"resume": {}`. One
+  whose end has passed isn't started; nor is one turned off or uninstalled meanwhile. Stopped by
+  its Stop action, or ended by itself, a command is not started again.
+- **What's on is in every request.** Any request to a command of the extension, in any mode
+  and to a `cleanup`, has `running` while one of its background commands is on: an object by
+  command name, each with the `arguments` it was started with and the `endsAt` its status last
+  gave, when it gave one. It's left out, never empty, when none is on. So Caffeinate Status says
+  what's left and Toggle knows which way to go. One being stopped is off at once, before its
+  process has ended. A background command's own request, and its `cleanup`'s, name only the
+  extension's others.
+
+  ```json
+  { "apiVersion": 1, "command": "status", "query": "", "arguments": {}, "preferences": {},
+    "running": { "caffeinate": { "endsAt": "2026-12-03T10:00:00Z", "arguments": { "minutes": "30" } } } }
+  ```
+- **An answer can start or stop one.** A `run` command's answer, and a `run` action's, may hold
+  `"background": {"stop": "caffeinate"}` or `"background": {"start": "caffeinate", "arguments":
+  {"minutes": "30"}}`, naming a background command of the same extension, as Decaffeinate and
+  Toggle do. Ripcord does it once it has read the answer. A stop is Ripcord's own: SIGTERM, the
+  cleanup, and no word of how the process exited; one that isn't on is left alone. A start is as
+  Return on the command, in the place of a run it has. An answer's own `hud` is what's shown:
+  without one a stop says "Stopped" and the command's title, and with one neither that nor the
+  `hud` of the started process's first line is. With both `stop` and `start`, it stops. An older
+  Ripcord ignores `background`.
+- **Start at launch.** A background command's `"launch": "start-on-launch"` names a `checkbox`
+  preference of its extension. As Ripcord starts, after what was on has been started again, each
+  such command starts with no arguments when that preference is `"true"` (as set, or by its
+  `default`), its extension and the command are on, and it wasn't just resumed. The `hud` of
+  its first line isn't shown. Coffee's Start
+  Caffeination When Ripcord Starts is this.
+- A status's `subtitle` is the row's second line, in the time left's place, as Caffeinate While
+  says "While Xcode is running".
+- The process covers the rest itself: `caffeinate -w <pid>` for Caffeinate While, polling
+  `pmset -g batt` for Lid Awake's low-battery release. There are no events on stdin, which
+  closes after the request.
+
+### What Ripcord lends
+
+Every run of an extension's executable, in any mode and its `cleanup` too, has in its environment:
+
+| Variable | Is |
+| --- | --- |
+| `PATH` | The login shell's, as Script Commands get |
+| `RIPCORD_EXTENSION` | The extension's name |
+| `RIPCORD_DATA` | `~/.config/ripcord/data/<name>/`, made by Ripcord before the run |
+
+An extension keeps what must outlive an update in `RIPCORD_DATA`, never in its own folder, which
+the Store replaces. Uninstalling leaves the data folder.
 
 An extension reaches the app through the `ripcord` command it already ships
-([Command line](../command-line.md)), with `RIPCORD_EXTENSION` set so the app knows which one is
-asking.
+([Command line](../command-line.md)). There are no `ripcord status`, `storage`, `hud` or `notify`
+calls: a background command's lines carry its status and its `hud`, and `RIPCORD_DATA` is its
+storage.
 
 | Call | Does |
 | --- | --- |
-| `ripcord status set --title … [--ends-at ISO8601] [--icon …]` / `status clear` | The menu bar and root row status above |
-| `ripcord storage get/set/delete KEY` | A small JSON store per extension, under `~/.config/ripcord/extensions/<name>/` |
-| `ripcord hud TEXT`, `ripcord notify TITLE [BODY]` | A HUD over the panel, a notification |
-| `ripcord clipboard read/write` | Needs the `clipboard` permission |
+| `ripcord clipboard read/write` | Needs the `clipboard` permission; still to come |
 | `ripcord pick` (exists) | Lists lines in the panel and prints the one picked |
 
-macOS permissions (Accessibility, Screen Recording, Automation) stay with Ripcord.app. An extension
-gets what they allow only through these calls.
+macOS permissions (Accessibility, Screen Recording, Automation) stay with Ripcord.app. A child of
+Ripcord, an extension's executable has what they allow.
 
 ### Permissions
 
@@ -348,7 +435,29 @@ asked from outside the panel, still show a question that names them.
 | `exec` | Runs other programs |
 | `clipboard` | `ripcord clipboard` |
 | `background` | Background commands |
-| `privileged:<command>` | Installs a sudoers rule for exactly that command, with your password, once |
+| `privileged:<command line>` | May run exactly that command line as root, once allowed with your password |
+
+**`privileged:<command line>`** is today's Lid Awake installer for any first-party extension, as
+`privileged:/usr/bin/pmset -a disablesleep 1`. Installing the extension asks no password. Its
+page in Settings has a Permission row that lists the command lines, says Allowed or Not allowed
+(`sudo -n -l <command line>` for each), and has Allow…, which asks for the administrator password
+once and installs `/etc/sudoers.d/ripcord-<extension name>`, checked with `visudo`, owned by root:
+
+```text
+# Ripcord Lid Awake
+you ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1
+```
+
+From then on the extension runs `sudo -n <command line>` with no password. An extension may
+declare several, allowed together in the order declared. Remove… there stops what the extension
+runs in the background, cleanup and all, then takes the file out with the password again;
+uninstalling leaves it, as it needs the password. A command line is a tool directly in
+`/usr/bin`, `/usr/sbin`, `/bin` or `/sbin` and its arguments exactly, a space between each, of
+letters, digits and `._-` only: no wildcard, nothing a sudoers line or a shell reads as more than
+itself, and no path, so nothing the user's account can write runs as root. One written otherwise isn't offered.
+It's honoured only for an extension whose `author` is `Ripcord` and whose name is lowercase
+letters, digits and hyphens. An extension named `lid-awake` that declares the two lines above gets
+the very file the built-in Lid Awake wrote, so a Mac that allowed that needs no password again.
 
 The executables run as you, as Script Commands do, so these are **what an extension says it does,
 not a fence**. Ripcord can't stop an extension from doing more. Install extensions you trust, as
@@ -418,7 +527,8 @@ manifest.
 - Each run has a timeout (default 2 s, 10 s for `form` submits). A command may ask for up to 10 s
   with `"timeout"`, as Arc's window commands do to start Arc; a `run` command, which shows nothing
   that waits on it, for up to 600 s, as a clone takes. A slow extension shows a spinner,
-  never a frozen panel. A list that answers in lines has it only to its first answer.
+  never a frozen panel. A list that answers in lines has it only to its first answer, and a
+  `background` command has none; its `cleanup` has 5 s.
 - Spawning costs about 3 ms for sh, 6 ms for Deno, 15 ms for Python or Bun and 37 ms for Node on an
   M-series Mac, which is why per-keystroke runs are opt-in.
 - Through Ripcord's runner (#292), the Bookmarks extension (sh and awk) answers 10 bookmarks in
@@ -431,8 +541,8 @@ manifest.
 | Step | Contract adds | Moves out |
 | --- | --- | --- |
 | 1 | Manifest, `list`, `run`, actions, preferences, install from Git | Search Bookmarks, HTTP Status Codes, Dummy Text, Search Repositories, CleanShot X, Arc |
-| 2 | `form`, `detail`, `calendar`, storage, compiled executables | Add Bookmark, Clone Repo, Color Picker, Clean Keyboard, Date Picker |
-| 3 | `background`, events, status, cleanup, `privileged` | Coffee, Sleep Timer, Lid Awake |
+| 2 | `form`, `detail`, `calendar`, compiled executables | Add Bookmark, Clone Repo, Color Picker, Clean Keyboard, Date Picker |
+| 3 | `background`, status lines, `cleanup`, the `background` action and answer, `running`, resume, `launch`, `privileged`, `RIPCORD_DATA` | Coffee, Sleep Timer, Lid Awake |
 
 A built-in leaves the app only when its extension matches it in speed and looks, measured as #220
 does. Until then both exist and the built-in wins. Bookmarks, Git Repositories, Color Picker, Clean
@@ -443,6 +553,15 @@ compiled executable, its loupe, and a `run` command could show a picture, its wh
 went once a list could be answered again in lines while its command runs, its countdown, and
 leaving the list stopped the command, its lock. Date Picker went once a `calendar` command could
 open Ripcord's calendar and answer the days picked.
+
+Step 3's contract is in (#387), smaller than first drafted: no events on stdin and no `ripcord
+status`, `storage`, `hud` or `notify` calls. Coffee, Sleep Timer and Lid Awake stay built in, and
+keep their own rows, timers and Lid Awake's own permission page, until their extensions are in
+`ripcordapp/extensions`; then they go, their `command:*` keys retired. What they keep as
+extensions: Caffeinate, Decaffeinate, Toggle, Caffeinate For, Until and While, Status; the
+prevent display, system and disk sleep and on-AC options, and start on launch; Sleep Timer's
+times, display only and Stop; Lid Awake with a time, its low-battery limit, and letting the Mac
+sleep again however it ends.
 
 ## Compared with Raycast and dupin
 
@@ -460,12 +579,21 @@ extensions working.
 - No sandbox per extension yet; permissions are declarations, as above.
 - Emoji & Symbols and Script Commands stay in the app.
 - Compiled executables are for the extensions in `ripcordapp/extensions` only, built by its CI.
-- `privileged:<command>` is for first-party extensions only, until there is a rule for which
+- `privileged:<command line>` is for first-party extensions only, until there is a rule for which
   commands a third-party one may name.
+- Lid Awake's cleanup always lets the Mac sleep again: it runs `pmset -a disablesleep 0` however
+  Lid Awake ended, which also ends another app's hold on the same setting (sidepulse keeps the
+  Mac awake with the lid closed the same way), as today's built-in does. A Mac left unable to
+  sleep is the worse mistake.
+- A background command talks to Ripcord only through the lines it writes: no events on stdin, and
+  no `ripcord status`, `storage`, `hud` or `notify` calls.
+- Quitting Ripcord stops background commands and starts them again at the next launch, where the
+  built-in Coffee ended for good on Quit and came back only after a crash.
 
 ## Open questions
 
 - How are first-party extensions installed: bundled with the app and on by default, or installed on
   first run? Needed before a built-in is removed, not for step 1.
-- Lid Awake's cleanup runs `pmset -a disablesleep 0`, which also ends another app's hold on the same
-  setting (sidepulse keeps the Mac awake with the lid closed the same way). Settle before step 3.
+- What makes an extension Ripcord's own for a `privileged:` permission? Today it's the manifest's
+  `author`, which any folder linked in can claim. What it can then ask for is narrow (a tool of
+  macOS with plain arguments, named in the password prompt), but the claim itself isn't checked.

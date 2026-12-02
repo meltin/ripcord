@@ -29,4 +29,6 @@ later under System Settings › Privacy & Security › Automation.
 
 Lid Awake sets `pmset -a disablesleep 1`, which takes root, so Settings › Lid Awake asks once for
 an administrator password to add a sudoers rule (`/etc/sudoers.d/ripcord-lid-awake`) allowing
-exactly `pmset -a disablesleep 0` and `1`; Remove… there takes it out.
+exactly `pmset -a disablesleep 0` and `1`; Remove… there takes it out. One of Ripcord's own
+extensions that declares a `privileged:<command line>` permission asks the same way from its page
+in Settings, for exactly the command lines it declares (`/etc/sudoers.d/ripcord-<its name>`).

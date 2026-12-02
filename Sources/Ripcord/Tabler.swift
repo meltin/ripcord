@@ -212,6 +212,12 @@ enum Tabler {
     "doc.text.magnifyingglass": "outline/file-search",
   ]
 
+  /// The icon a background command's status names, as `image` takes it: a name in the table, or
+  /// Tabler's own for an icon the table has (`coffee`); nil for any other.
+  static func symbol(_ name: String) -> String? {
+    names[name] != nil ? name : names.values.contains("outline/\(name)") ? "outline/\(name)" : nil
+  }
+
   /// The icon at `size` points as a template image, so it takes the text's color; nil when
   /// the symbol has no Tabler match or the app's resources aren't there (`swift run`).
   @MainActor static func image(_ symbol: String, size: CGFloat) -> NSImage? {

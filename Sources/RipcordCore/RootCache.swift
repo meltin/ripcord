@@ -4,8 +4,8 @@ extension Search {
   /// `sections(for:…)`, with the root search kept while nothing it lists from changes: built
   /// afresh, it took about 10 ms of each panel open (#220).
   public struct RootCache {
-    /// Everything the root search reads; of the clock, what it shows from it: Lid Awake's and
-    /// Coffee's time left, and the order Suggestions takes used items in.
+    /// Everything the root search reads; of the clock, what it shows from it: Lid Awake's,
+    /// Coffee's and a background command's time left, and the order Suggestions takes used items in.
     struct Key: Equatable {
       let apps: [AppEntry]
       let quicklinks: [Quicklink]
@@ -18,6 +18,7 @@ extension Search {
       let runningApps: Set<String>
       let lidAwake: SearchSection?
       let coffee: SearchSection?
+      let background: [SearchResult]
       let pinnedRows: PinnedRows
       let ranked: [String]
     }
@@ -32,14 +33,14 @@ extension Search {
       for query: String, apps: [AppEntry], quicklinks: [Quicklink],
       items: [String: ItemSettings], favorites: [String], drafts: SavedDrafts,
       scripts: [ScriptCommand], extensions: [ExtensionCommand], lidAwake: LidAwakeStatus?,
-      coffee: CoffeeStatus?,
+      coffee: CoffeeStatus?, background: [BackgroundStatus] = [],
       pinnedRows: PinnedRows, runningKeys: Set<String>, ranking: Ranking, now: Date = .now
     ) -> [SearchSection] {
       let fresh = {
         Search.sections(
           for: query, apps: apps, quicklinks: quicklinks, items: items, favorites: favorites,
           drafts: drafts, scripts: scripts, extensions: extensions, lidAwake: lidAwake,
-          coffee: coffee,
+          coffee: coffee, background: background,
           pinnedRows: pinnedRows, runningKeys: runningKeys, ranking: ranking, now: now)
       }
       guard query.trimmingCharacters(in: .whitespaces).isEmpty else { return fresh() }
@@ -48,7 +49,8 @@ extension Search {
         scripts: scripts, extensions: extensions,
         runningApps: Set(apps.lazy.map(\.settingsKey).filter(runningKeys.contains)),
         lidAwake: Search.lidAwakeSection(lidAwake, now: now),
-        coffee: Search.coffeeSection(coffee, now: now), pinnedRows: pinnedRows,
+        coffee: Search.coffeeSection(coffee, now: now),
+        background: Search.backgroundRows(background, now: now), pinnedRows: pinnedRows,
         // Every used item by rank: Suggestions' five among those listed, and which rows get
         // Reset Ranking.
         ranked: ranking.top(ranking.uses.count, among: Set(ranking.uses.keys), now: now))

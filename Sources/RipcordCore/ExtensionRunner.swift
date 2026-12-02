@@ -194,7 +194,9 @@ public enum ExtensionRunner {
         command, query: query, preferences: preferences, path: path, timeout: timeout)
       // The action is done and has its line to show: only the list stays as it was.
       if case .failure = fresh, left.hud != nil { return .success(left) }
-      return fresh.map { ActionAnswer(hud: left.hud, color: left.color, list: $0) }
+      return fresh.map {
+        ActionAnswer(hud: left.hud, color: left.color, background: left.background, list: $0)
+      }
     }
   }
 
@@ -205,6 +207,7 @@ public enum ExtensionRunner {
       var hud: String?
       @LenientKey var color: String? = nil
       @LenientKey var copy: String? = nil
+      @LenientKey var background: ExtensionBackgroundAsk? = nil
       var form: ExtensionForm?
       var menu: ExtensionMenu?
       var confirm: ExtensionConfirm?
@@ -216,18 +219,26 @@ public enum ExtensionRunner {
       return .failure(.badAnswer)
     }
     if let form = answer.form {
-      return .success(ActionAnswer(hud: answer.hud, color: answer.color, list: nil, form: form))
+      return .success(
+        ActionAnswer(
+          hud: answer.hud, color: answer.color, background: answer.background, list: nil, form: form
+        ))
     }
     if let menu = answer.menu {
-      return .success(ActionAnswer(hud: answer.hud, color: answer.color, list: nil, menu: menu))
+      return .success(
+        ActionAnswer(
+          hud: answer.hud, color: answer.color, background: answer.background, list: nil, menu: menu
+        ))
     }
     if let confirm = answer.confirm {
       return .success(
-        ActionAnswer(hud: answer.hud, color: answer.color, list: nil, confirm: confirm))
+        ActionAnswer(
+          hud: answer.hud, color: answer.color, background: answer.background, list: nil,
+          confirm: confirm))
     }
     return .success(
       ActionAnswer(
-        hud: answer.hud, color: answer.color,
+        hud: answer.hud, color: answer.color, background: answer.background,
         list: try? JSONDecoder().decode(ExtensionList.self, from: output), copy: answer.copy))
   }
 
@@ -236,6 +247,8 @@ public enum ExtensionRunner {
     public var hud: String? = nil
     /// The line's color, `#RRGGBB`: a swatch of it leads the line.
     public var color: String? = nil
+    /// A background command of its extension to start or stop.
+    public var background: ExtensionBackgroundAsk? = nil
     /// nil leaves the list that's shown: under a form, or when it couldn't be read again.
     public let list: ExtensionList?
     /// Text for the clipboard; the panel closes.
@@ -261,6 +274,8 @@ public enum ExtensionRunner {
     public var paste: String? = nil
     /// Text for the clipboard.
     public var copy: String? = nil
+    /// A background command of its extension to start or stop.
+    @LenientKey public var background: ExtensionBackgroundAsk? = nil
 
     public init(
       hud: String? = nil, color: String? = nil, paste: String? = nil, copy: String? = nil
@@ -272,27 +287,87 @@ public enum ExtensionRunner {
     }
   }
 
+  /// Starts a `background` command's process and waits for its end, however long that takes:
+  /// each line it writes goes to `onAnswer` as it comes, on another thread. `cancel` is what
+  /// stops it, and it fails as `cancelled` then. `resume` is in the request when Ripcord starts
+  /// again what was on as it last went.
+  public static func background(
+    _ command: ExtensionCommand, arguments: [String: String],
+    preferences: [String: String] = [:], resume: ExtensionResume? = nil, path: String,
+    cancel: Cancel, onAnswer: @escaping @Sendable (BackgroundAnswer) -> Void
+  ) -> Result<Void, Failure> {
+    let input = command.request(
+      query: "", arguments: arguments, preferences: preferences, resume: resume,
+      running: others(of: command))
+    return answer(
+      command, input: input, path: path, timeout: timeout, cancel: cancel, hasNoDeadline: true
+    ) { data in
+      (try? JSONDecoder().decode(BackgroundAnswer.self, from: data)).map(onAnswer) != nil
+    }.map { _ in }
+  }
+
+  /// What a cleanup may take: it runs as Ripcord quits too.
+  public static let cleanupTimeout: TimeInterval = 5
+
+  /// Runs a `background` command's `cleanup`, with the request its process had; nothing it
+  /// writes is read. A command without one has nothing to run.
+  public static func cleanup(
+    _ command: ExtensionCommand, arguments: [String: String],
+    preferences: [String: String] = [:], path: String
+  ) {
+    guard let (url, own) = command.cleanup else { return }
+    _ = run(
+      url, arguments: own, in: command.folder,
+      input: command.request(
+        query: "", arguments: arguments, preferences: preferences, running: others(of: command)),
+      environment: environment(for: command, path: path), timeout: cleanupTimeout)
+  }
+
+  /// What a background command's own request, and its cleanup's, say is on: the extension's
+  /// other commands, as its own run is the one starting or just over.
+  private static func others(of command: ExtensionCommand) -> [String: ExtensionRunning] {
+    ExtensionCommand.running(command.manifest.name).filter { $0.key != command.command.name }
+  }
+
+  /// What every run of `command` has around it: Ripcord's own, the login shell's PATH, the
+  /// extension's name, and its data folder, there when the run starts.
+  static func environment(
+    for command: ExtensionCommand, path: String,
+    base: [String: String] = ProcessInfo.processInfo.environment
+  ) -> [String: String] {
+    var environment = base
+    environment["PATH"] = path
+    environment["RIPCORD_EXTENSION"] = command.manifest.name
+    if let data = command.data {
+      try? FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+      environment["RIPCORD_DATA"] = data.path(percentEncoded: false)
+    }
+    return environment
+  }
+
   private static func answer(
     _ command: ExtensionCommand, input: Data, path: String, timeout: TimeInterval,
-    cancel: Cancel? = nil, onAnswer: (@Sendable (Data) -> Bool)? = nil
+    cancel: Cancel? = nil, hasNoDeadline: Bool = false,
+    onAnswer: (@Sendable (Data) -> Bool)? = nil
   ) -> Result<Data, Failure> {
     guard let (url, arguments) = command.executable else {
       return .failure(.cantRun("“run” names no file in the extension's folder"))
     }
-    var environment = ProcessInfo.processInfo.environment
-    environment["PATH"] = path
-    environment["RIPCORD_EXTENSION"] = command.manifest.name
     return run(
-      url, arguments: arguments, in: command.folder, input: input, environment: environment,
-      timeout: timeout, cancel: cancel, onAnswer: onAnswer)
+      url, arguments: arguments, in: command.folder, input: input,
+      environment: environment(for: command, path: path), timeout: timeout, cancel: cancel,
+      hasNoDeadline: hasNoDeadline, onAnswer: onAnswer)
   }
 
   /// Given `onAnswer`, what it writes goes there an answer at a time, what's left at its exit
   /// too, and nothing comes back but that it ended well. `onAnswer` says whether it could read
   /// one: the first it can is what ends the deadline, as only that has a screen to stop it from.
+  /// `hasNoDeadline` is a background command's, which has none from the start: `timeout` is then
+  /// only what a child it left may hold its output open after it.
   static func run(
     _ url: URL, arguments: [String], in folder: URL, input: Data, environment: [String: String],
-    timeout: TimeInterval, cancel: Cancel? = nil, onAnswer: (@Sendable (Data) -> Bool)? = nil
+    timeout: TimeInterval, cancel: Cancel? = nil, hasNoDeadline: Bool = false,
+    onAnswer: (@Sendable (Data) -> Bool)? = nil
   ) -> Result<Data, Failure> {
     let deadline = DispatchTime.now() + timeout
     let process = Process()
@@ -307,8 +382,8 @@ public enum ExtensionRunner {
     process.standardOutput = stdout
     process.standardError = stderr
     let output = Collected()
-    let lines = OSAllocatedUnfairLock(initialState: AnswerLines())
-    let hasAnswered = OSAllocatedUnfairLock(initialState: false)
+    let lines = OSAllocatedUnfairLock(initialState: AnswerLines(passesOver: hasNoDeadline))
+    let hasAnswered = OSAllocatedUnfairLock(initialState: hasNoDeadline)
     let errors = Collected()
     let closed = DispatchSemaphore(value: 0)
     let errorsClosed = DispatchSemaphore(value: 0)
@@ -392,12 +467,17 @@ public enum ExtensionRunner {
   /// printed over several lines is still one: at each newline, what has gathered since the last
   /// answer is an answer when it reads as an object, and gathers on when it doesn't.
   struct AnswerLines: Sendable {
+    /// A background command's: a line that is no object, as a tool it runs may print, is passed
+    /// over, where it would keep every status after it from being read.
+    var passesOver = false
     /// What's gathered since the last answer; at the exit, an answer with no newline after it.
     private(set) var rest = Data()
     /// How deep in braces and brackets `rest` ends, and whether inside a string, after a `\`.
     private var depth = 0
     private var isInString = false
     private var isEscaped = false
+
+    init(passesOver: Bool = false) { self.passesOver = passesOver }
 
     /// More of the output, and the answers it completes.
     mutating func take(_ more: Data, upTo limit: Int = .max) -> [Data] {
@@ -408,7 +488,9 @@ public enum ExtensionRunner {
         left = left[(newline + 1)...]
         if isObject {
           answers.append(rest)
-          self = AnswerLines()
+          self = AnswerLines(passesOver: passesOver)
+        } else if passesOver, depth <= 0, !isInString {
+          self = AnswerLines(passesOver: true)
         }
       }
       gather(left.prefix(max(limit - rest.count, 0)))
@@ -448,8 +530,10 @@ public enum ExtensionRunner {
     private let lock = NSLock()
     private var process: Process?
     private var cancelled = false
+    /// Told the process's id as it starts, on the thread that runs it.
+    private let onStart: (@Sendable (Int32) -> Void)?
 
-    public init() {}
+    public init(onStart: (@Sendable (Int32) -> Void)? = nil) { self.onStart = onStart }
 
     public func cancel() {
       lock.lock()
@@ -470,6 +554,7 @@ public enum ExtensionRunner {
       lock.lock()
       defer { lock.unlock() }
       self.process = process
+      onStart?(process.processIdentifier)
       if cancelled, process.isRunning { process.terminate() }
     }
   }

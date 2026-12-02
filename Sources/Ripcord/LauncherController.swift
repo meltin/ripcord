@@ -452,6 +452,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       model.hotkeys = SearchResult.hotkeys(items: items, quicklinks: quicklinks)
       model.settingsVersion += 1
       clipboard.isEnabled = items[BuiltinCommand.clipboardHistory.settingsKey]?.isEnabled ?? true
+      stopBackgroundsTurnedOff()
       update(model.query)
     }
   }
@@ -592,6 +593,61 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
   }
   private var coffeeShown: SearchSection?
+  /// Extensions' background commands, pinned in the root search while they run as Coffee is.
+  let backgrounds = BackgroundCommands()
+  private var backgroundShown: [SearchResult] = []
+  /// The open panel redraws their rows when they read differently, as a countdown does.
+  func redrawBackgrounds() {
+    let shown = Search.backgroundRows(backgrounds.statuses)
+    guard shown != backgroundShown else { return }
+    backgroundShown = shown
+    redrawRootSearch()
+  }
+
+  private func isOn(_ command: ExtensionCommand) -> Bool {
+    items[command.settingsKey]?.isEnabled != false
+      && items[ExtensionCommand.settingsKey(of: command.manifest)]?.isEnabled != false
+  }
+
+  /// A background command turned off, by itself or with its extension, or gone, is stopped.
+  private func stopBackgroundsTurnedOff() {
+    for key in backgrounds.keys
+    where !extensions.contains(where: { $0.settingsKey == key && isOn($0) }) {
+      backgrounds.stop(key)
+    }
+  }
+
+  /// At launch, once the settings are read: what ran as Ripcord last went starts again.
+  func resumeBackgrounds() {
+    // Read now, ahead of the panel's first show: what's turned off is told by these.
+    rescanScripts()
+    backgrounds.resume(
+      extensions, isOn: isOn,
+      launches: { $0.startsAtLaunch(preferences: extensionPreferences[$0.manifest.name] ?? [:]) },
+      preferences: extensionPreferences)
+  }
+
+  /// What a `run` command's answer, or a `run` action's, asks of a background command of its
+  /// extension, done once the answer is read. When the answer has its own line to show (`said`),
+  /// neither "Stopped …" nor the line the started process says first is shown.
+  private func perform(_ ask: ExtensionBackgroundAsk?, of command: ExtensionCommand, said: Bool) {
+    guard let ask else { return }
+    let key = { (name: String) in "extension:\(command.manifest.name)/\(name)" }
+    if let name = ask.stop {
+      // One that isn't on has nothing to stop.
+      guard let status = backgrounds.statuses.first(where: { $0.key == key(name) }) else { return }
+      backgrounds.stop(key(name))
+      if !said { HUD.show("Stopped \(status.command)", .off) }
+    } else if let name = ask.start,
+      let target = extensions.first(where: {
+        $0.settingsKey == key(name) && $0.command.mode == "background"
+      }), isOn(target)
+    {
+      backgrounds.start(
+        target, arguments: ask.arguments ?? [:],
+        preferences: extensionPreferences[target.manifest.name] ?? [:], quiet: said)
+    }
+  }
   /// Where the root search pins Lid Awake's and Coffee's rows.
   var pinnedRows = PinnedRows.aboveFavorites {
     didSet { if pinnedRows != oldValue { redrawRootSearch() } }
@@ -1261,7 +1317,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
       for: query, apps: apps, quicklinks: quicklinks, items: items,
       favorites: favorites, drafts: draftStore.drafts, scripts: scripts, extensions: extensions,
       lidAwake: lidAwakeStatus,
-      coffee: coffeeStatus, pinnedRows: pinnedRows, runningKeys: runningApps.keys,
+      coffee: coffeeStatus, background: backgrounds.statuses, pinnedRows: pinnedRows,
+      runningKeys: runningApps.keys,
       ranking: rankingStore.ranking)
   }
 
@@ -1471,7 +1528,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
 
   private func rescanScripts() {
     extensions = ExtensionCommand.listed(
-      ExtensionCommand.scan(ExtensionCommand.root()), appURL: ExtensionCommand.appURL)
+      ExtensionCommand.scan(ExtensionCommand.root(), data: ExtensionCommand.dataRoot()),
+      appURL: ExtensionCommand.appURL)
+    stopBackgroundsTurnedOff()
     // The login shell's PATH, read once, ahead of the first extension opened: up to 3 s.
     if !extensions.isEmpty {
       DispatchQueue.global(qos: .utility).async { _ = ScriptRunner.loginPath }
@@ -1652,10 +1711,28 @@ final class LauncherController: NSObject, NSWindowDelegate {
           if let line = answer.hud {
             HUD.show(line, ExtensionList.Icon.hex(answer.color).map(HUD.Mark.swatch) ?? .none)
           }
+          self.perform(answer.background, of: command, said: answer.hud != nil)
         case .failure(let failure): HUD.show("\(title): \(failure.message)", .failed)
         }
       }
     }
+  }
+
+  /// An extension's `background` command, with what its fields hold: the panel closes and its
+  /// process starts, in the place of the one it has running. A required field left empty opens
+  /// to type in.
+  private func startBackground(_ command: ExtensionCommand) {
+    let key = command.settingsKey
+    let (arguments, missing) = command.arguments(from: model.argumentValues[key] ?? [])
+    if let missing {
+      return askForArgument(
+        missing, key: key, title: command.command.title, action: .openExtension(key))
+    }
+    forgetTyped(key)
+    if panel.isVisible { hide() }
+    backgrounds.start(
+      command, arguments: arguments,
+      preferences: extensionPreferences[command.manifest.name] ?? [:])
   }
 
   /// The picture a `run` command names, when it's a file inside its folder that reads as one.
@@ -1713,6 +1790,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
           if let line = answer.hud {
             HUD.show(line, ExtensionList.Icon.hex(answer.color).map(HUD.Mark.swatch) ?? .on)
           }
+          perform(answer.background, of: command, said: answer.hud != nil)
           // Another command's list opened meanwhile isn't this one's to replace, and with no
           // deadline any more its command isn't left running.
           guard openExtension?.command == command else { return cancel.cancel() }
@@ -2663,6 +2741,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       if command.command.mode == "run" { return runExtension(command) }
       if command.command.mode == "form" { return openExtensionForm(command) }
       if command.command.mode == "calendar" { return openCalendar(command) }
+      if command.command.mode == "background" { return startBackground(command) }
       // Over an extension's open list, its own hotkey's too, the panel closes, as open(_:) has
       // it: nothing is asked for a list that won't show, which could start what only leaving
       // its screen stops.
@@ -3091,6 +3170,22 @@ final class LauncherController: NSObject, NSWindowDelegate {
       onLidAwake(seconds)
     case .stopLidAwake, .run(.turnOffLidAwake):
       onStopLidAwake()
+    case .startBackground(let key, let arguments):
+      // The panel has closed, as for a `run` command: the run isn't the list's to stop.
+      guard
+        let command = extensions.first(where: {
+          $0.settingsKey == key && $0.command.mode == "background"
+        }), isOn(command)
+      else { return NSSound.beep() }
+      backgrounds.start(
+        command, arguments: arguments,
+        preferences: extensionPreferences[command.manifest.name] ?? [:])
+    case .stopBackground(let key):
+      guard let status = backgrounds.statuses.first(where: { $0.key == key }) else {
+        return NSSound.beep()
+      }
+      backgrounds.stop(key)
+      HUD.show("Stopped \(status.command)", .off)
     case .run(.resetWindowPosition), .run(.clipboardHistory), .run(.searchSnippets),
       .run(.runningApplications),
       .run(.searchFiles), .searchFiles, .searchSnippets,
@@ -3469,6 +3564,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
       // One download for them all.
       let archive = try await Self.downloadArchive()
       defer { try? FileManager.default.removeItem(at: archive) }
+      // An update's cleanup is in the folder about to be replaced.
+      for entry in pending { backgrounds.stop(extension: entry.name) }
       // Unpacked by tar, off the main thread.
       failed = await Task.detached {
         pending.filter {
@@ -3496,9 +3593,13 @@ final class LauncherController: NSObject, NSWindowDelegate {
   }
 
   /// Downloads the extensions repository and installs `entry` from it, off the main thread.
-  private static func downloadAndInstall(_ entry: Store.Entry) async throws {
+  /// What it runs in the background is stopped first, its cleanup being in the folder replaced.
+  private static func downloadAndInstall(
+    _ entry: Store.Entry, stopping backgrounds: BackgroundCommands
+  ) async throws {
     let archive = try await downloadArchive()
     defer { try? FileManager.default.removeItem(at: archive) }
+    backgrounds.stop(extension: entry.name)
     // Unpacked by tar, off the main thread.
     try await Task.detached {
       _ = try Store.install(entry, archive: archive, into: ExtensionCommand.root())
@@ -3571,9 +3672,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
       model.menu = nil
       model.confirmation = nil
       HUD.show(updating ? "Updating \(entry.title)…" : "Installing \(entry.title)…")
-      Task { [weak self] in
+      Task { [weak self, backgrounds] in
         do {
-          try await Self.downloadAndInstall(entry)
+          try await Self.downloadAndInstall(entry, stopping: backgrounds)
           HUD.show(updating ? "Updated \(entry.title)" : "Installed \(entry.title)", .on)
         } catch let failure as Store.Failure {
           HUD.show("\(entry.title): \(failure.message)", .failed)
@@ -3596,6 +3697,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
         return
       }
       model.confirmation = nil
+      backgrounds.stop(extension: name)
       do {
         try ExtensionCommand.uninstall(installed.folder)
         HUD.show("Uninstalled \(installed.manifest.title)", .on)
@@ -3924,6 +4026,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     else { return ControlResponse(cancelled: true) }
     // Read again whatever happened: a failure may come after the old folder went to the Trash.
     defer { storeChanged(manifest.name) }
+    backgrounds.stop(extension: manifest.name)
     do {
       try await Task.detached {
         _ = try Store.install(folder: folder, into: ExtensionCommand.root())
@@ -3965,7 +4068,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     else { return ControlResponse(cancelled: true) }
     defer { storeChanged(name) }
     do {
-      try await Self.downloadAndInstall(entry)
+      try await Self.downloadAndInstall(entry, stopping: backgrounds)
     } catch let failure as Store.Failure {
       return ControlResponse(error: "ripcord: \(name): \(failure.message).")
     } catch {
@@ -3986,6 +4089,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
         Self.uninstallQuestion(title: installed.manifest.title, action: .store(.details(name))))
     else { return ControlResponse(cancelled: true) }
     defer { storeChanged(name) }
+    backgrounds.stop(extension: name)
     do {
       try ExtensionCommand.uninstall(installed.folder)
     } catch {
