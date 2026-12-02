@@ -561,7 +561,7 @@ keys with them. What they keep as extensions: Caffeinate, Decaffeinate, Toggle, 
 Until and While, Status; the prevent display, system and disk sleep and on-AC options, and start
 on launch; Sleep Timer's times, display only and Stop; Lid Awake with a time, its low-battery
 limit, and letting the Mac sleep again however it ends. Ripcord keeps two lines of Lid Awake's:
-its Sleep runs `sudo -n pmset -a disablesleep 0` first, which the extension notices and ends on,
+its Sleep, while that extension runs, runs `sudo -n pmset -a disablesleep 0` first, which the extension notices and ends on,
 and a Mac that updated while the built-in was on gets the same once at launch.
 
 ## Compared with Raycast and dupin

@@ -141,7 +141,7 @@ Things Ripcord leaves as they are rather than work around with something macOS d
   onboarding doesn't offer its extension, and the extension keeps its own icon.
 - Lid Awake (from the Store): it and another app that sets `pmset disablesleep`, as one that
   keeps a closed Mac awake does, undo each other: turning either off lets the Mac sleep again
-  under the other, and Ripcord's Sleep does too.
+  under the other, and so does Ripcord's Sleep while Lid Awake is on.
 - Quicklinks: a hotkey's `{query}` takes the selection only from apps that report it through
   Accessibility; elsewhere it's left empty rather than copied with ⌘C, which would replace what's
   on the clipboard.

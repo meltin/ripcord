@@ -137,7 +137,7 @@ swift test
 macOS が用意していない手段で回避するより、そのままにしているものです。
 
 - Notes: Ripcord Notes と、Raycast Notes のようにアプリを前に出さないほかのフローティングウインドウを両方開いていると、もう一方をクリックしてもキー入力が Ripcord Notes に残ることがあります（[#73](https://github.com/ripcordapp/ripcord/issues/73)）。普通のアプリをクリックすれば移ります。
-- Lid Awake（Store の拡張機能）: 蓋を閉じた Mac を起こしておくほかのアプリなど、同じ `pmset disablesleep` を設定するアプリと一緒に使うと、互いの設定を打ち消します。どちらかをオフにすると、もう一方がオンのままでも Mac はスリープできるようになります。Ripcord の Sleep でも同じです。
+- Lid Awake（Store の拡張機能）: 蓋を閉じた Mac を起こしておくほかのアプリなど、同じ `pmset disablesleep` を設定するアプリと一緒に使うと、互いの設定を打ち消します。どちらかをオフにすると、もう一方がオンのままでも Mac はスリープできるようになります。Lid Awake がオンのあいだは、Ripcord の Sleep でも同じです。
 - Quicklinks: ホットキーで `{query}` に入る選択テキストは、アクセシビリティで選択範囲を伝えるアプリからだけ取れます。ほかのアプリでは空のままにします。⌘C でコピーするとクリップボードの中身を置き換えてしまうためです。
 - Snippets: 日本語入力のかなモードでは、打ったキーが1文字ずつ残るキーワード（母音や `nn` などを含まないもの）だけを、Expansion Mode が Immediately のときに展開します。Ripcord はキーの数だけ Backspace を送ってキーワードを消します。Raycast はどのキーワードでもそうするので、`;ka` が「；か」になっていると手前の1文字まで消えます。ローマ字入力を前提にしていて、JIS かな入力では濁点が前のかなにまとまります（[#79](https://github.com/ripcordapp/ripcord/issues/79)）。
 - Snippets: Override System Snippets は macOS 自身のテキスト置換を止められず、ぶつかるキーワードを飛ばさなくなるだけです。After Delimiter のモードでは両方が入ることがあります。
