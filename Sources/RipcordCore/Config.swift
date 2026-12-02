@@ -23,19 +23,15 @@ public struct Config: Codable, Equatable, Sendable {
   public var backdrop: String
   /// Using a half again on the same window goes ½ → ⅔ → ⅓, as Raycast's Cycling setting.
   public var cycleHalves: Bool
-  /// Lid Awake turns itself off when the battery falls to this percent; 0 never does.
-  public var lidAwakeLowBattery: Int
   /// Points between tiled windows, and between windows and the screen's edges, as Raycast's
   /// Window Gap and Screen Gap.
   public var windowGap: Int
   public var screenGap: Int
-  /// What Caffeinate keeps awake, and whether it starts with Ripcord.
-  public var coffee: CoffeeSettings
   public var emoji: EmojiSettings
   public var notes: NotesSettings
   public var quicklinkSettings: QuicklinkSettings
   public var systemActions: SystemActionSettings
-  /// Where the root search pins Lid Awake's and Coffee's rows while they're on.
+  /// Where the root search pins the rows of background commands while they run.
   public var pinnedRows: PinnedRows
   /// Each installed extension's preferences set in Settings, by extension then preference name;
   /// one left unset runs with its manifest's default. Nil while none is set, so it isn't written.
@@ -47,8 +43,8 @@ public struct Config: Codable, Equatable, Sendable {
     favorites: [String] = [], scriptFolders: [String] = [],
     snippetExpansion: SnippetExpansion = SnippetExpansion(),
     clipboardHistory: ClipboardSettings = ClipboardSettings(),
-    backdrop: String = Backdrop.off, cycleHalves: Bool = true, lidAwakeLowBattery: Int = 10,
-    windowGap: Int = 0, screenGap: Int = 0, coffee: CoffeeSettings = CoffeeSettings(),
+    backdrop: String = Backdrop.off, cycleHalves: Bool = true,
+    windowGap: Int = 0, screenGap: Int = 0,
     emoji: EmojiSettings = EmojiSettings(), notes: NotesSettings = NotesSettings(),
     quicklinkSettings: QuicklinkSettings = QuicklinkSettings(),
     systemActions: SystemActionSettings = SystemActionSettings(),
@@ -67,10 +63,8 @@ public struct Config: Codable, Equatable, Sendable {
     self.clipboardHistory = clipboardHistory
     self.backdrop = backdrop
     self.cycleHalves = cycleHalves
-    self.lidAwakeLowBattery = lidAwakeLowBattery
     self.windowGap = windowGap
     self.screenGap = screenGap
-    self.coffee = coffee
     self.emoji = emoji
     self.notes = notes
     self.quicklinkSettings = quicklinkSettings
@@ -100,11 +94,8 @@ public struct Config: Codable, Equatable, Sendable {
       ?? ClipboardSettings()
     backdrop = try container.decodeIfPresent(String.self, forKey: .backdrop) ?? Backdrop.off
     cycleHalves = try container.decodeIfPresent(Bool.self, forKey: .cycleHalves) ?? true
-    lidAwakeLowBattery =
-      try container.decodeIfPresent(Int.self, forKey: .lidAwakeLowBattery) ?? 10
     windowGap = try container.decodeIfPresent(Int.self, forKey: .windowGap) ?? 0
     screenGap = try container.decodeIfPresent(Int.self, forKey: .screenGap) ?? 0
-    coffee = try container.decodeIfPresent(CoffeeSettings.self, forKey: .coffee) ?? CoffeeSettings()
     emoji = try container.decodeIfPresent(EmojiSettings.self, forKey: .emoji) ?? EmojiSettings()
     notes = try container.decodeIfPresent(NotesSettings.self, forKey: .notes) ?? NotesSettings()
     quicklinkSettings =
@@ -129,6 +120,12 @@ public struct Config: Codable, Equatable, Sendable {
         "command:remove-repo", "command:pick-color", "command:color-history",
         "command:color-names", "command:convert-color", "command:favorite-colors",
         "command:color-wheel", "command:clean-keyboard", "command:pick-date",
+        "command:caffeinate", "command:decaffeinate", "command:toggle-caffeinate",
+        "command:caffeinate-for", "command:caffeinate-until", "command:caffeinate-while",
+        "command:caffeinate-status", "command:sleep-timer", "command:stop-sleep-timer",
+        "command:sleep-timer-15", "command:sleep-timer-30", "command:sleep-timer-45",
+        "command:sleep-timer-60", "command:sleep-timer-90", "command:lid-awake",
+        "command:turn-off-lid-awake",
       ].contains(key)
   }
 

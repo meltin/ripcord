@@ -510,7 +510,7 @@ struct ResultIcon: View {
       // seconds from minutes; a name the table doesn't have leaves the extension's icon.
       tile(result.symbol ?? "", .gray)
     case .stopBackground where Tabler.symbol(result.symbol ?? "") != nil:
-      // What a background command's status names, as Coffee's row shows its cup.
+      // What a background command's status names.
       tile(Tabler.symbol(result.symbol ?? "") ?? "", .gray)
     case _ where result.kind == .extensionItem || result.kind == .storeExtension, .openExtension,
       .extensionAlternate, .extensionRun, .startBackground, .stopBackground, .store,
@@ -549,13 +549,6 @@ struct ResultIcon: View {
       tile("link", .purple)
     case .run(let command):
       IconTile(art: command.art, badge: command.badge)
-    case .caffeinate, .decaffeinate:
-      tile(BuiltinCommand.caffeinate.symbol, BuiltinCommand.caffeinate.color)
-    case .sleepTimer:
-      // Raycast's Sleep Timer shows its one icon on every row.
-      IconTile(art: BuiltinCommand.sleepTimer.art)
-    case .lidAwake, .stopLidAwake:
-      tile(BuiltinCommand.lidAwake.symbol, BuiltinCommand.lidAwake.color)
     case .system(let action, _):
       IconTile(art: action.art, badge: action.badge)
     case .window(let layout):
@@ -726,15 +719,6 @@ extension BuiltinCommand {
     case .importSnippets: "square.and.arrow.down"
     case .settings: "gearshape.fill"
     case .store: "bag"
-    // Raycast's Coffee draws every command with its cup.
-    case .caffeinate, .toggleCaffeinate, .caffeinateFor, .caffeinateUntil, .caffeinateWhile:
-      "cup.and.saucer.fill"
-    case .decaffeinate, .caffeinateStatus: "cup.and.saucer"
-    case .sleepTimer, .sleepTimer15, .sleepTimer30, .sleepTimer45, .sleepTimer60, .sleepTimer90:
-      "moon.zzz.fill"
-    case .stopSleepTimer: "moon.zzz"
-    case .lidAwake: "sun.max"
-    case .turnOffLidAwake: "moon"
     case .createQuicklink: "link"
     case .searchQuicklinks: "link"
     case .exportQuicklinks: "square.and.arrow.up"
@@ -755,13 +739,6 @@ extension BuiltinCommand {
     switch self {
     case .clipboardHistory, .quit: .red
     case .searchSnippets, .createSnippet, .exportSnippets, .importSnippets: .blue
-    case .caffeinate, .decaffeinate, .toggleCaffeinate, .caffeinateFor, .caffeinateUntil,
-      .caffeinateWhile, .caffeinateStatus:
-      .brown
-    case .sleepTimer, .stopSleepTimer, .sleepTimer15, .sleepTimer30, .sleepTimer45, .sleepTimer60,
-      .sleepTimer90:
-      .indigo
-    case .lidAwake, .turnOffLidAwake: .orange
     // Raycast's Quicklinks purple, apart from Snippets' blue.
     case .createQuicklink, .searchQuicklinks, .importQuicklinks, .exportQuicklinks: .purple
     case .searchEmoji: .orange
@@ -781,9 +758,6 @@ extension BuiltinCommand {
     switch self {
     case .clipboardHistory: .picture("clipboard-history")
     case .searchSnippets, .createSnippet, .exportSnippets, .importSnippets: .picture("snippets")
-    case .sleepTimer, .stopSleepTimer, .sleepTimer15, .sleepTimer30, .sleepTimer45, .sleepTimer60,
-      .sleepTimer90:
-      .picture("sleep-timer")
     case .ripcordNotes, .searchNotes, .createNote: .picture("notes")
     case .runningApplications: .picture("applications")
     case .resetWindowPosition: .picture("window")

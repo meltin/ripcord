@@ -1,7 +1,7 @@
 import Foundation
 import RipcordCore
 
-/// An extension's `privileged:` permission on this Mac: Lid Awake's installer for any first-party
+/// An extension's `privileged:` permission on this Mac, for any first-party
 /// extension. Its sudoers rule is installed once with the administrator password, and lets
 /// Ripcord run exactly the command lines the manifest declares as root from then on.
 enum PrivilegedRule {
@@ -13,12 +13,12 @@ enum PrivilegedRule {
   /// Whether some sudoers rule lets Ripcord run each of its commands without a password.
   static func isAllowed(_ manifest: ExtensionManifest) -> Bool {
     Privileged.commands(of: manifest).allSatisfy {
-      LidAwake.run("/usr/bin/sudo", ["-n", "-l"] + $0.split(separator: " ").map(String.init)) == 0
+      run("/usr/bin/sudo", ["-n", "-l"] + $0.split(separator: " ").map(String.init)) == 0
     }
   }
 
   /// Asks for the administrator password once and installs the rule: written, checked with
-  /// visudo and installed all as root, as Lid Awake's is.
+  /// visudo and installed all as root.
   static func allow(_ manifest: ExtensionManifest) -> Bool {
     guard let rule = Privileged.rule(user: NSUserName(), manifest: manifest) else { return false }
     // Each line in single quotes: Privileged lets nothing through that would end them.
@@ -31,7 +31,7 @@ enum PrivilegedRule {
       + "&& /usr/bin/install -m 0440 -o root -g wheel \"$f\" \(Privileged.rulePath(for: name)); "
       + "r=$?; /bin/rm -f \"$f\"; exit $r"
     let commands = Privileged.commands(of: manifest).joined(separator: ", ")
-    return LidAwake.administrator(
+    return administrator(
       command,
       prompt: "Ripcord \(Privileged.title(of: manifest)) needs to run “\(commands)” as root.")
   }
@@ -41,8 +41,37 @@ enum PrivilegedRule {
   static func disallow(_ manifest: ExtensionManifest) -> Bool {
     // Only one that could be allowed: its name is then one the path takes as it is.
     guard !Privileged.commands(of: manifest).isEmpty else { return false }
-    return LidAwake.administrator(
+    return administrator(
       "/bin/rm -f \(Privileged.rulePath(for: manifest.name))",
       prompt: "Ripcord will remove \(Privileged.title(of: manifest))'s permission.")
+  }
+
+  /// Runs `command` as root through macOS's own password prompt.
+  private static func administrator(_ command: String, prompt: String) -> Bool {
+    // AppleScript's string literal: its backslashes and quotes escaped.
+    func quoted(_ text: String) -> String {
+      "\""
+        + text.replacingOccurrences(of: "\\", with: "\\\\")
+        .replacingOccurrences(of: "\"", with: "\\\"") + "\""
+    }
+    let script =
+      "do shell script \(quoted(command)) with prompt \(quoted(prompt)) with administrator privileges"
+    return run("/usr/bin/osascript", ["-e", script]) == 0
+  }
+
+  @discardableResult
+  static func run(_ path: String, _ arguments: [String]) -> Int32 {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: path)
+    process.arguments = arguments
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    do {
+      try process.run()
+      process.waitUntilExit()
+      return process.terminationStatus
+    } catch {
+      return -1
+    }
   }
 }

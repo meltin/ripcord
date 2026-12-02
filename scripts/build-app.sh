@@ -38,9 +38,8 @@ cp Resources/ThirdParty/GitHub-LICENSE.txt "$app/Contents/Resources/"
 # Tabler Icons, drawn from their SVGs at any size.
 cp -R Resources/Tabler "$app/Contents/Resources/"
 cp Resources/ThirdParty/Tabler-LICENSE.txt "$app/Contents/Resources/"
-# The icon review's pictures: drawn for Ripcord, and Raycast store extensions' icons.
+# The icon review's pictures, drawn for Ripcord.
 cp -R Resources/Icons "$app/Contents/Resources/"
-cp Resources/ThirdParty/RaycastExtensions-LICENSE.txt "$app/Contents/Resources/"
 # Search Emoji & Symbols' list, made by scripts/make-emoji-data.py.
 cp -R Resources/Emoji "$app/Contents/Resources/"
 cp Resources/ThirdParty/Unicode-LICENSE.txt "$app/Contents/Resources/"

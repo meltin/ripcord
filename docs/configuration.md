@@ -26,11 +26,8 @@ the settings window opens. The settings window writes every change back to it.
   "clipboardHistory": { "keepFor": "unlimited", "maxEntries": 300 },
   "backdrop": "off",
   "cycleHalves": true,
-  "coffee": { "preventDisplay": true, "preventSystem": true, "preventDisk": true,
-    "preventSleepOnAC": false, "startOnLaunch": false },
   "windowGap": 0,
   "screenGap": 0,
-  "lidAwakeLowBattery": 10,
   "snippets": [
     { "name": "Address", "keyword": "addr", "text": "1 Infinite Loop\nCupertino", "icon": "house",
       "tags": ["home"] }
@@ -75,7 +72,7 @@ other non-Latin scripts. When Fast finds nothing in an image, Ripcord reads it a
 bundle ID) and Ripcord's commands; a Quicklink keeps its own `hotkey` and `disabled`, and its
 `keyword` is its alias.
 
-While Lid Awake or Coffee is on, or an extension's background command runs, the root search pins
+While an extension's background command runs, as Coffee's or Lid Awake's, the root search pins
 a row saying for how long, whose Return turns it off. `pinnedRows` puts those rows at the top (`aboveFavorites`, the default) or just under
 Favorites (`belowFavorites`); Drafts stay just above Favorites either way. Settings › General sets it too.
 

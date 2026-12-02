@@ -16,8 +16,7 @@ import Testing
     var drafts = SavedDrafts()
     var scripts: [ScriptCommand] = []
     var extensions: [ExtensionCommand] = []
-    var lidAwake: LidAwakeStatus?
-    var coffee: CoffeeStatus?
+    var background: [BackgroundStatus] = []
     var pinnedRows = PinnedRows.aboveFavorites
     var runningKeys: Set<String> = []
     var ranking = Ranking()
@@ -25,16 +24,14 @@ import Testing
     func fresh() -> [SearchSection] {
       Search.sections(
         for: "", apps: apps, quicklinks: quicklinks, items: items, favorites: favorites,
-        drafts: drafts, scripts: scripts, extensions: extensions, lidAwake: lidAwake,
-        coffee: coffee,
+        drafts: drafts, scripts: scripts, extensions: extensions, background: background,
         pinnedRows: pinnedRows, runningKeys: runningKeys, ranking: ranking, now: now)
     }
 
     func cached(_ cache: inout Search.RootCache) -> [SearchSection] {
       cache.sections(
         for: "", apps: apps, quicklinks: quicklinks, items: items, favorites: favorites,
-        drafts: drafts, scripts: scripts, extensions: extensions, lidAwake: lidAwake,
-        coffee: coffee,
+        drafts: drafts, scripts: scripts, extensions: extensions, background: background,
         pinnedRows: pinnedRows, runningKeys: runningKeys, ranking: ranking, now: now)
     }
   }
@@ -70,18 +67,19 @@ import Testing
           ]
         }
       ),
-      ("Lid Awake on", { $0.lidAwake = LidAwakeStatus(endsAt: $0.now.addingTimeInterval(600)) }),
-      ("a minute less left", { $0.now.addTimeInterval(60) }),
-      ("Lid Awake off", { $0.lidAwake = nil }),
       (
-        "Coffee on",
-        { $0.coffee = CoffeeStatus(endsAt: $0.now.addingTimeInterval(600), whileApp: nil) }
+        "a background command on",
+        {
+          var status = BackgroundAnswer.Status(title: "Awake")
+          status.endsAt = $0.now.addingTimeInterval(600).formatted(.iso8601)
+          $0.background = [BackgroundStatus($0.extensions[0], status: status)]
+        }
       ),
-      ("a minute less of Coffee", { $0.now.addTimeInterval(60) }),
+      ("a minute less left", { $0.now.addTimeInterval(60) }),
       // Past the favorite and the draft above.
       ("the pinned rows below Favorites", { $0.pinnedRows = .belowFavorites }),
       ("the pinned rows above Favorites", { $0.pinnedRows = .aboveFavorites }),
-      ("Coffee off", { $0.coffee = nil }),
+      ("the background command off", { $0.background = [] }),
       (
         "a script",
         {

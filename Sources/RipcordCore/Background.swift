@@ -107,21 +107,38 @@ public struct BackgroundStatus: Equatable, Sendable {
   }
 }
 
+extension BackgroundStatus {
+  /// `1h 30m` or `30s`, as Raycast's Coffee shows the time left, of a week at most: no seconds
+  /// from a minute up, for a countdown that needn't tick every second.
+  public static func format(_ time: TimeInterval) -> String {
+    let whole = Int(min(max(time, 0), 7 * 24 * 3600).rounded(.up))
+    let (hours, minutes, rest) = (whole / 3600, whole % 3600 / 60, whole % 60)
+    let parts = [
+      hours > 0 ? "\(hours)h" : nil,
+      minutes > 0 ? "\(minutes)m" : nil,
+      rest > 0 && whole < 60 ? "\(rest)s" : nil,
+    ].compactMap { $0 }
+    return parts.isEmpty ? "0s" : parts.joined(separator: " ")
+  }
+}
+
 extension Search {
   /// While a `background` command runs, a row in the root search's Active section saying what
-  /// its status does and how long is left, whose Return stops it, as Coffee's.
+  /// its status does and how long is left, whose Return stops it.
   public static func backgroundRows(_ statuses: [BackgroundStatus], now: Date = .now)
     -> [SearchResult]
   {
     statuses.map { status in
       let left = status.endsAt.map {
-        "\(Coffee.format(max(0, $0.timeIntervalSince(now)), seconds: false)) left"
+        "\(BackgroundStatus.format(max(0, $0.timeIntervalSince(now)))) left"
       }
       var row = SearchResult(
         id: "background:\(status.key)", title: status.title,
         subtitle: status.subtitle ?? left ?? status.group,
         keyword: nil, kind: .command, action: .stopBackground(status.key), thumbnail: status.icon)
-      row.symbol = status.symbol
+      // The extension's own icon when it has one, as its commands' rows; the named one is the
+      // menu bar's, and the row's for an extension without an icon.
+      if status.icon == nil { row.symbol = status.symbol }
       row.menu = [
         MenuAction(
           title: "Stop \(status.command)", symbol: "xmark", shortcut: "↵",
@@ -161,7 +178,6 @@ public struct BackgroundState: Codable, Equatable, Sendable {
 
   public init(running: [Entry] = []) { self.running = running }
 
-  /// Beside Coffee's and Lid Awake's markers.
   public static var url: URL {
     URL.applicationSupportDirectory.appending(path: "Ripcord/background.json")
   }

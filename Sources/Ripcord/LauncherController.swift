@@ -558,42 +558,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
   var onError: (String) -> Void = { _ in NSSound.beep() }
   /// Export Snippets and Import Snippets, which need file dialogs and the config.
   var onExportSnippets: () -> Void = {}
-  /// Coffee: keep the Mac awake for this many seconds, or until Decaffeinate for nil.
-  var onCaffeinate: (TimeInterval?) -> Void = { _ in }
-  var onDecaffeinate: () -> Void = {}
-  var onToggleCaffeinate: () -> Void = {}
-  /// Caffeinate While: kept awake while the app with this bundle ID runs.
-  var onCaffeinateWhile: (String) -> Void = { _ in }
-  var onCaffeinateStatus: () -> Void = {}
-  /// Sleep Timer: sleep the Mac, or turn its display off, after this many seconds.
-  var onSleepTimer: (_ seconds: TimeInterval, _ displayOnly: Bool) -> Void = { _, _ in }
-  var onStopSleepTimer: () -> Void = {}
-  /// Lid Awake on for this long, or until turned off; and its toggle and its off.
-  var onLidAwake: (TimeInterval?) -> Void = { _ in }
-  var onToggleLidAwake: () -> Void = {}
-  var onStopLidAwake: () -> Void = {}
-  /// While Lid Awake is on, for the row pinned at the top of the root search; the open panel
-  /// redraws it when its time left reads differently.
-  var lidAwakeStatus: LidAwakeStatus? {
-    didSet {
-      let shown = Search.lidAwakeSection(lidAwakeStatus)?.results.first?.subtitle
-      guard shown != lidAwakeShown || (lidAwakeStatus == nil) != (oldValue == nil) else { return }
-      lidAwakeShown = shown
-      redrawRootSearch()
-    }
-  }
-  private var lidAwakeShown: String?
-  /// While Coffee is on, for its pinned row, redrawn as Lid Awake's is.
-  var coffeeStatus: CoffeeStatus? {
-    didSet {
-      let shown = Search.coffeeSection(coffeeStatus)
-      guard shown != coffeeShown else { return }
-      coffeeShown = shown
-      redrawRootSearch()
-    }
-  }
-  private var coffeeShown: SearchSection?
-  /// Extensions' background commands, pinned in the root search while they run as Coffee is.
+  /// Extensions' background commands, pinned in the root search while they run.
   let backgrounds = BackgroundCommands()
   private var backgroundShown: [SearchResult] = []
   /// The open panel redraws their rows when they read differently, as a countdown does.
@@ -648,7 +613,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
         preferences: extensionPreferences[target.manifest.name] ?? [:], quiet: said)
     }
   }
-  /// Where the root search pins Lid Awake's and Coffee's rows.
+  /// Where the root search pins the rows of background commands.
   var pinnedRows = PinnedRows.aboveFavorites {
     didSet { if pinnedRows != oldValue { redrawRootSearch() } }
   }
@@ -657,8 +622,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
     guard panel.isVisible, model.mode == .root, model.query.isEmpty else { return }
     refreshRows(selecting: model.selected?.id)
   }
-  /// Before Sleep puts the Mac to sleep: Lid Awake would keep it awake.
-  var onBeforeSleep: () -> Void = {}
   /// The emoji skin tone, for Settings, which shows and sets it: 1 lightest to 5 darkest.
   var emojiSkinTone: Int? { emojiHistory.skinTone }
   func setEmojiSkinTone(_ tone: Int?) {
@@ -838,8 +801,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
     leftOpen = nil
     NotificationCenter.default.post(name: Self.didShow, object: nil)
     refreshApps()
-    // Caffeinate While's menu lists the apps running as the panel opens.
-    refreshCoffeeArguments()
     loadBackdrop()
     model.backdrop?.state.lastKeystroke = nil
     model.backdrop?.start()
@@ -1316,8 +1277,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     return rootSearch.sections(
       for: query, apps: apps, quicklinks: quicklinks, items: items,
       favorites: favorites, drafts: draftStore.drafts, scripts: scripts, extensions: extensions,
-      lidAwake: lidAwakeStatus,
-      coffee: coffeeStatus, background: backgrounds.statuses, pinnedRows: pinnedRows,
+      background: backgrounds.statuses, pinnedRows: pinnedRows,
       runningKeys: runningApps.keys,
       ranking: rankingStore.ranking)
   }
@@ -1545,7 +1505,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // A folder listed twice gives its scripts twice.
     model.scriptArguments = Dictionary(
       scripts.map { ($0.url.path, $0.arguments) }, uniquingKeysWith: { first, _ in first })
-    refreshCoffeeArguments()
     refreshExtensionArguments()
   }
 
@@ -1555,63 +1514,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
     for command in extensions {
       let fields = command.fields(preferences: extensionPreferences[command.manifest.name] ?? [:])
       if !fields.isEmpty { model.scriptArguments[command.settingsKey] = fields }
-    }
-  }
-
-  /// Caffeinate For, Until and While, from their fields. With nothing typed the row opens with
-  /// its first field to type in, as a script's missing argument does, from a hotkey too; what
-  /// it can't take stays typed, to fix, with a line over the screen saying why.
-  private func caffeinate(_ command: BuiltinCommand) {
-    let key = command.settingsKey
-    let values = model.argumentValues[key] ?? []
-    let value = { values.indices.contains($0) ? values[$0] : "" }
-    let run: (() -> Void)?
-    switch command {
-    case .caffeinateFor:
-      if values.allSatisfy(\.isEmpty) { return askForArgument(0, of: command) }
-      run = Coffee.duration(hours: value(0), minutes: value(1), seconds: value(2)).map {
-        seconds in { [weak self] in self?.onCaffeinate(seconds) }
-      }
-      if run == nil { HUD.show("Type whole hours, minutes or seconds.", .failed) }
-    case .caffeinateUntil:
-      if value(0).isEmpty { return askForArgument(0, of: command) }
-      run = Coffee.until(value(0), now: .now).map { seconds in
-        { [weak self] in self?.onCaffeinate(seconds) }
-      }
-      if run == nil { HUD.show("Type a time, as 5pm or 17:30.", .failed) }
-    default:
-      // Left alone, the app you were in, found as it runs.
-      let app = value(0).isEmpty ? frontmostApp() : value(0)
-      run = app.map { app in { [weak self] in self?.onCaffeinateWhile(app) } }
-      if run == nil { HUD.show("Pick a running app to stay awake for.", .failed) }
-    }
-    guard let run else { return }
-    // Its menu's choice too: next time starts from the app you're in again.
-    model.argumentValues[key] = nil
-    hide()
-    run()
-  }
-
-  /// The app you were in: the panel never takes the front.
-  private func frontmostApp() -> String? {
-    NSWorkspace.shared.frontmostApplication.flatMap {
-      $0.activationPolicy == .regular ? $0.bundleIdentifier : nil
-    }
-  }
-
-  /// Shows a command's row with its field at `index` focused, as for a script's missing
-  /// argument.
-  private func askForArgument(_ index: Int, of command: BuiltinCommand) {
-    askForArgument(index, key: command.settingsKey, title: command.title, action: .run(command))
-  }
-
-  /// Coffee's argument fields: Caffeinate For's hours, minutes and seconds, Caffeinate Until's
-  /// time, and Caffeinate While's menu of the apps running now, the one you were in first.
-  private func refreshCoffeeArguments() {
-    let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-    let apps = runningApps.regular.sorted { $0.value == front && $1.value != front }
-    for (command, arguments) in Coffee.arguments(runningApps: apps) {
-      model.scriptArguments[command.settingsKey] = arguments
     }
   }
 
@@ -2343,7 +2245,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
   }
 
   /// A space typed right after the alias of a command that takes arguments goes into its first
-  /// field instead, as Raycast's: Caffeinate for ...'s alias then a space, and how long is next.
+  /// field instead, as Raycast's: the alias then a space, and its first argument is next.
   private func spaceAfterAlias(_ event: NSEvent) -> Bool {
     guard event.keyCode == UInt16(kVK_Space),
       event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]),
@@ -2700,12 +2602,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
       finishPick(pickItems[index])
       return hide()
     }
-    // Read before hide(), which clears what's typed in the fields.
-    if case .run(let command) = action,
-      [.caffeinateFor, .caffeinateUntil, .caffeinateWhile].contains(command)
-    {
-      return caffeinate(command)
-    }
     if action == .run(.clipboardHistory) {
       // Entries past their retention go as the list opens, though nothing new was copied.
       clipboard.prune()
@@ -2987,15 +2883,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
       return
     }
     if case .saveAsSnippet(let text) = action { return saveAsSnippet(text) }
-    // A command that takes a time: its title in the field and the time to be typed after it, as
-    // Raycast asks for an argument.
-    if case .run(let command) = action, command == .sleepTimer {
-      // Set Alias…'s card would stay up over rows that changed under it.
-      closeEditor(backToMenu: false)
-      if !panel.isVisible { show() }
-      model.mode = .root
-      return update(command.title + " ")
-    }
     if action == .run(.createSnippet) { return edit(nil) }
     if action == .run(.searchNotes) {
       notes = noteStore.list()
@@ -3143,33 +3030,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
       onImportQuicklinks()
     case .run(.exportQuicklinks):
       onExportQuicklinks()
-    case .run(.caffeinate):
-      onCaffeinate(nil)
-    case .caffeinate(let seconds):
-      onCaffeinate(seconds)
-    case .run(.decaffeinate), .decaffeinate:
-      onDecaffeinate()
-    case .run(.toggleCaffeinate):
-      onToggleCaffeinate()
-    case .run(.caffeinateStatus):
-      onCaffeinateStatus()
-    case .run(.caffeinateFor), .run(.caffeinateUntil), .run(.caffeinateWhile):
-      break  // Run with their fields before the panel hides, in caffeinate(_:).
-    case .sleepTimer(let seconds, let displayOnly):
-      onSleepTimer(seconds, displayOnly)
-    case .run(.stopSleepTimer):
-      onStopSleepTimer()
-    case .run(.sleepTimer15), .run(.sleepTimer30), .run(.sleepTimer45), .run(.sleepTimer60),
-      .run(.sleepTimer90):
-      if case .run(let command) = action, let minutes = command.sleepTimerMinutes {
-        onSleepTimer(TimeInterval(minutes * 60), false)
-      }
-    case .run(.lidAwake):
-      onToggleLidAwake()
-    case .lidAwake(let seconds):
-      onLidAwake(seconds)
-    case .stopLidAwake, .run(.turnOffLidAwake):
-      onStopLidAwake()
     case .startBackground(let key, let arguments):
       // The panel has closed, as for a `run` command: the run isn't the list's to stop.
       guard
@@ -3189,7 +3049,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
     case .run(.resetWindowPosition), .run(.clipboardHistory), .run(.searchSnippets),
       .run(.runningApplications),
       .run(.searchFiles), .searchFiles, .searchSnippets,
-      .run(.sleepTimer),
       .run(.searchQuicklinks), .run(.createQuicklink), .editQuicklink, .deleteQuicklink,
       .duplicateQuicklink, .deleteAllQuicklinks,
       .run(.searchScriptCommands), .setVolume,
@@ -3232,7 +3091,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
     let frontmost = NSWorkspace.shared.frontmostApplication
     // From a hotkey with the panel hidden, whatever was left open there stays to come back to.
     if panel.isVisible { hide() }
-    if action == .sleep { onBeforeSleep() }
     if let message = SystemActions.run(
       action, frontmost: frontmost, settings: systemActionSettings,
       report: { [weak self] in self?.onError($0) })

@@ -27,8 +27,10 @@ move windows. Empty Trash, Toggle System Appearance and Log Out, Restart and Shu
 to let Ripcord control Finder, System Events and the login window; allow it in the prompt, or
 later under System Settings › Privacy & Security › Automation.
 
-Lid Awake sets `pmset -a disablesleep 1`, which takes root, so Settings › Lid Awake asks once for
-an administrator password to add a sudoers rule (`/etc/sudoers.d/ripcord-lid-awake`) allowing
-exactly `pmset -a disablesleep 0` and `1`; Remove… there takes it out. One of Ripcord's own
-extensions that declares a `privileged:<command line>` permission asks the same way from its page
-in Settings, for exactly the command lines it declares (`/etc/sudoers.d/ripcord-<its name>`).
+One of Ripcord's own extensions that declares a `privileged:<command line>` permission asks once,
+from its page in Settings, for an administrator password to add a sudoers rule
+(`/etc/sudoers.d/ripcord-<its name>`) allowing exactly the command lines it declares; Remove… there
+takes it out. Lid Awake, from the Store, sets `pmset -a disablesleep 1`, which takes root, so its
+rule (`/etc/sudoers.d/ripcord-lid-awake`) allows exactly `pmset -a disablesleep 0` and `1`; a Mac
+that allowed the built-in Lid Awake needs no password again. Ripcord's Sleep runs the `0` through
+it first, so the Mac sleeps while Lid Awake is on.
