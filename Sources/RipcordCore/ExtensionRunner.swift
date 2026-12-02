@@ -44,9 +44,12 @@ public enum ExtensionRunner {
   /// the screen (`{"hud": "Copied"}`), text to paste into the app you were in, or both.
   public static func run(
     _ command: ExtensionCommand, arguments: [String: String],
-    preferences: [String: String] = [:], path: String, timeout: TimeInterval? = nil
+    preferences: [String: String] = [:], alternate: Bool = false, path: String,
+    timeout: TimeInterval? = nil
   ) -> Result<RunAnswer, Failure> {
-    let input = command.request(query: "", arguments: arguments, preferences: preferences)
+    let input = command.request(
+      query: "", arguments: arguments, preferences: preferences,
+      action: alternate ? "alternate" : nil)
     return answer(command, input: input, path: path, timeout: timeout ?? command.timeout).flatMap {
       data in
       if String(decoding: data, as: UTF8.self).allSatisfy(\.isWhitespace) {
@@ -176,10 +179,13 @@ public enum ExtensionRunner {
   public struct RunAnswer: Decodable, Equatable, Sendable {
     public var hud: String? = nil
     public var paste: String? = nil
+    /// Text for the clipboard.
+    public var copy: String? = nil
 
-    public init(hud: String? = nil, paste: String? = nil) {
+    public init(hud: String? = nil, paste: String? = nil, copy: String? = nil) {
       self.hud = hud
       self.paste = paste
+      self.copy = copy
     }
   }
 

@@ -1910,6 +1910,20 @@ private struct ExtensionPage: View {
                 ) {
                   model.setPreference($0?.path ?? "", preference.name, of: installed.id)
                 }
+              } else if preference.type == "dropdown", let choices = preference.data {
+                Picker(
+                  "",
+                  selection: Binding(
+                    get: {
+                      model.preference(preference.name, of: installed.id) ?? preference.default
+                        ?? ""
+                    },
+                    set: { model.setPreference($0, preference.name, of: installed.id) })
+                ) {
+                  ForEach(choices, id: \.value) { Text($0.title).tag($0.value) }
+                }
+                .labelsHidden()
+                .frame(width: 280, alignment: .trailing)
               } else {
                 TextField(
                   preference.default ?? "",
