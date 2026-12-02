@@ -13,7 +13,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
   case searchEmoji
   case searchScriptCommands
   case ripcordNotes, createNote, searchNotes
-  case pickDate
   case runningApplications
   case searchFiles
   case resetWindowPosition, checkForUpdates, quit
@@ -62,7 +61,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .ripcordNotes: "Ripcord Notes"
     case .createNote: "Create Note"
     case .searchNotes: "Search Notes"
-    case .pickDate: "Pick Date"
     case .runningApplications: "Running Applications"
     case .searchFiles: "Search Files"
     case .resetWindowPosition: "Reset Ripcord Window Position"
@@ -89,7 +87,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .runningApplications: "System Actions"
     // Raycast's extension's name.
     case .searchFiles: "File Search"
-    case .pickDate: "Date Picker"
     default: "Ripcord"
     }
   }
@@ -126,7 +123,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .ripcordNotes: "command:ripcord-notes"
     case .createNote: "command:create-note"
     case .searchNotes: "command:search-notes"
-    case .pickDate: "command:pick-date"
     case .runningApplications: "command:running-applications"
     case .searchFiles: "command:search-files"
     case .resetWindowPosition: "command:reset-window-position"

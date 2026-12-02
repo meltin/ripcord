@@ -419,7 +419,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       launcher.pinnedRows = config.pinnedRows
       launcher.extensionPreferences = config.extensionPreferences ?? [:]
       launcher.scriptFolders = config.scriptFolders
-      launcher.datePickerSettings = config.datePicker
       launcher.clipboardSettings = config.clipboardHistory
       launcher.backdrop = config.backdrop
       launcher.cycleHalves = config.cycleHalves

@@ -153,7 +153,6 @@ enum LauncherMode: CaseIterable {
   case files
   /// Search in Files: `in` and Space at the root, files by the text inside them.
   case filesContent
-  case datePicker
   /// `ripcord pick`: lines handed in, one to choose.
   case pick
   /// An extension's `list` command.
@@ -162,13 +161,13 @@ enum LauncherMode: CaseIterable {
   case extensionForm
   /// An extension's `run` command's picture, up while the command runs.
   case extensionImage
-  /// An extension's `calendar` command: Pick Date's calendar, the days picked answered by it.
+  /// An extension's `calendar` command: the calendar, the days picked answered by it.
   case extensionCalendar
   /// The Store's list, and one extension's details.
   case store, storeDetail
 
-  /// Pick Date's calendar is what shows, the built-in's or an extension's.
-  var isCalendar: Bool { self == .datePicker || self == .extensionCalendar }
+  /// The calendar is what shows.
+  var isCalendar: Bool { self == .extensionCalendar }
 
   /// A form, with no query or rows: the footer names it, and ⌘↵ saves it.
   var isForm: Bool {
@@ -187,7 +186,6 @@ enum LauncherMode: CaseIterable {
     case .scriptCommands: .searchScriptCommands
     case .runningApps: .runningApplications
     case .files, .filesContent: .searchFiles
-    case .datePicker: .pickDate
     case .emoji: .searchEmoji
     case .scriptOutput: nil
     case .notes: .searchNotes
@@ -255,7 +253,7 @@ final class LauncherModel {
   var extensionFormErrors: [String: String] = [:]
   /// The field to focus, by name, for the view to take and clear.
   var extensionFormFocusRequest: String?
-  /// Pick Date's calendar: the days picked and the month shown.
+  /// The calendar: the days picked and the month shown.
   var dates = DateSelection()
   /// What stops the command an extension's calendar asked last, while it hasn't answered.
   /// Replaced or cleared, that command is stopped.
@@ -397,9 +395,9 @@ enum SearchCommand {
   case runMenuItem(Int)
   case selectMenuItem(Int)
   case editAlias(String)
-  /// A click on Pick Date's day, with ⌘ or ⇧ held.
+  /// A click on the calendar's day, with ⌘ or ⇧ held.
   case pickDay(Date, command: Bool, shift: Bool)
-  /// Pick Date's header arrows: the month before or after.
+  /// The calendar's header arrows: the month before or after.
   case showMonth(Int)
 }
 
@@ -648,10 +646,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
       model.emojiColumns = emojiSettings.columns
       if model.mode == .emoji { refreshRows(selecting: model.selected?.id) }
     }
-  }
-  /// Pick Date's format, Return and separators, from the settings.
-  var datePickerSettings = DatePickerSettings() {
-    didSet { if model.mode == .datePicker { refreshRows() } }
   }
   /// The notes folder, and its notes as Search Notes last read them.
   private let noteStore = NoteStore(folder: NoteStore.userFolder)
@@ -1081,8 +1075,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
     model.calendarAsk = nil
   }
 
-  /// Opens an extension's `calendar` command: Pick Date's calendar, today again each time as
-  /// Pick Date's starts, its command asked what the days picked come to.
+  /// Opens an extension's `calendar` command: the calendar, today again each time, its command
+  /// asked what the days picked come to.
   private func openCalendar(_ command: ExtensionCommand) {
     let isOpen =
       panel.isVisible && model.mode == .extensionCalendar && shownCalendar?.command == command
@@ -1222,9 +1216,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
         favorites: favorites)
     }
     if model.mode == .pick { return Search.pickSections(for: query, items: pickItems) }
-    if model.mode == .datePicker {
-      return Search.datePickerSections(model.dates, settings: datePickerSettings)
-    }
     if model.mode == .quicklinks {
       return Search.quicklinkSections(for: query, quicklinks: quicklinks)
     }
@@ -1232,7 +1223,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       return Search.scriptCommandSections(for: query, scripts: scripts, items: items)
     }
     if model.mode == .extensionCalendar {
-      // The answer's first item alone, as Pick Date has one row: its title in the bar, its
+      // The answer's first item alone, the calendar's one row: its title in the bar, its
       // actions on Return and ⌘K. The one before stays until the next answers.
       guard let shown = shownCalendar, let list = shown.list,
         let item = list.sections.first?.items.first,
@@ -1392,7 +1383,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     case .up: model.selection = max(model.selection - 1, 0)
     case .down: model.selection = min(model.selection + 1, max(count - 1, 0))
     case .left, .right: break  // Only the emoji grid moves sideways, above.
-    case .pickDay, .showMonth: break  // Pick Date's, above.
+    case .pickDay, .showMonth: break  // The calendar's, above.
     case .filterCategory(let category):
       model.emojiCategory = category
       update(model.query)
@@ -2289,7 +2280,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     return true
   }
 
-  /// Space in Pick Date marks the cursor's day instead of typing; after an open ⌘K menu, which
+  /// Space in the calendar marks the cursor's day instead of typing; after an open ⌘K menu, which
   /// takes it as typing, and Japanese input, which converts with it.
   private func spaceMarksDay(_ event: NSEvent) -> Bool {
     guard event.keyCode == UInt16(kVK_Space),
@@ -2446,7 +2437,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
   }
 
-  /// Pick Date's change for an arrow, with ⇧ stretching the range, a click on a day or the
+  /// The calendar's change for an arrow, with ⇧ stretching the range, a click on a day or the
   /// header's arrows; nil for the rest.
   private func dateMove(_ command: SearchCommand) -> ((inout DateSelection) -> Void)? {
     let shift = NSApp.currentEvent?.modifierFlags.contains(.shift) ?? false
@@ -2655,11 +2646,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
     if case .searchSnippets(let text) = action {
       open(.snippets)
       return update(text)
-    }
-    if action == .run(.pickDate) {
-      // Today again each time, as the calendar starts there.
-      if !(panel.isVisible && model.mode == .datePicker) { model.dates = DateSelection() }
-      return open(.datePicker)
     }
     if action == .run(.searchQuicklinks) { return open(.quicklinks) }
     if action == .run(.searchScriptCommands) { return open(.scriptCommands) }
@@ -3108,7 +3094,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
     case .run(.resetWindowPosition), .run(.clipboardHistory), .run(.searchSnippets),
       .run(.runningApplications),
       .run(.searchFiles), .searchFiles, .searchSnippets,
-      .run(.pickDate),
       .run(.sleepTimer),
       .run(.searchQuicklinks), .run(.createQuicklink), .editQuicklink, .deleteQuicklink,
       .duplicateQuicklink, .deleteAllQuicklinks,

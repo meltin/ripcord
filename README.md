@@ -77,16 +77,11 @@ them made to work as Raycast's do:
     <td><b>Emoji &amp; Symbols</b></td>
     <td>Search emoji and symbols in English or Japanese.</td>
   </tr>
-  <tr>
-    <td><img src="./docs/icons/date-picker.svg" width="24" height="24" alt=""></td>
-    <td><b>Date Picker</b></td>
-    <td>Pick days on a calendar and paste them in your format.</td>
-  </tr>
 </table>
 
 These are built in for now; they're moving to
 [ripcordapp/extensions](https://github.com/ripcordapp/extensions), whose extensions the **Store**
-command lists and installs. Bookmarks, Git Repos, Color Picker, Clean Keyboard, CleanShot X, Cra, HTTP Status Codes and Dummy Text come from the Store,
+command lists and installs. Bookmarks, Git Repos, Color Picker, Clean Keyboard, Date Picker, CleanShot X, Cra, HTTP Status Codes and Dummy Text come from the Store,
 no longer with the app; Arc's commands went with Arc, and Google Chrome has an extension. Each installed one gets a page under
 Settings › Extensions. How they work is in [Extensions](./docs/design/extensions.md).
 
