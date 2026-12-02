@@ -200,6 +200,7 @@ import Testing
        "bookmarksFile": "~/notes/bookmarks.md",
        "repositories": {"folders": ["~/dev"], "depth": 3, "openWith": {"return": "/Applications/Xcode.app"}},
        "colorFormat": "rgb", "showColorName": true,
+       "cleanKeyboard": {"defaultDuration": "seconds30", "lockFunctionKeys": true, "lockMouseClicks": false},
        "items": {"cleanshot:capture-area": {"hotkey": "cmd+shift+c"}, "arc:new-window": {"alias": "aw"},
                  "cra:new-window": {"disabled": true}, "command:generate-dummy-text": {"alias": "lorem"},
                  "command:http-status-codes": {"hotkey": "cmd+shift+h"},
@@ -210,9 +211,11 @@ import Testing
                  "command:pick-color": {"hotkey": "cmd+shift+p"}, "command:color-history": {"alias": "ch"},
                  "command:color-names": {"alias": "cn"}, "command:convert-color": {"alias": "cc"},
                  "command:favorite-colors": {"alias": "fc"}, "command:color-wheel": {"disabled": true},
+                 "command:clean-keyboard": {"hotkey": "cmd+shift+k"},
                  "command:quit": {"alias": "q"}, "com.apple.Safari": {"hotkey": "cmd+shift+s"}},
        "favorites": ["arc:new-window", "command:http-status-codes", "command:search-bookmarks",
-                     "command:search-repositories", "command:pick-color", "command:quit"]}
+                     "command:search-repositories", "command:pick-color",
+                     "command:clean-keyboard", "command:quit"]}
       """#
     let config = try JSONDecoder().decode(Config.self, from: Data(json.utf8))
     #expect(Set(config.items.keys) == ["command:quit", "com.apple.Safari"])
@@ -223,6 +226,11 @@ import Testing
     #expect(config.owner(of: try #require(Hotkey("cmd+shift+b")), except: .launcher) == nil)
     #expect(config.owner(of: try #require(Hotkey("cmd+shift+r")), except: .launcher) == nil)
     #expect(config.owner(of: try #require(Hotkey("cmd+shift+p")), except: .launcher) == nil)
+    #expect(config.owner(of: try #require(Hotkey("cmd+shift+k")), except: .launcher) == nil)
+    // A key of a setting that's gone isn't written back.
+    let written = String(decoding: try JSONEncoder().encode(config), as: UTF8.self)
+    #expect(!written.contains("cleanKeyboard") && !written.contains("colorFormat"))
+    #expect(!Config.isRetired("extension:clean-keyboard/lock"))
     #expect(!Config.isRetired("extension:bookmarks/search"))
     #expect(!Config.isRetired("extension:search-repositories/search"))
     #expect(!Config.isRetired("extension:color-picker/pick-color"))

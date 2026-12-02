@@ -9,7 +9,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
   case sleepTimer, stopSleepTimer
   case sleepTimer15, sleepTimer30, sleepTimer45, sleepTimer60, sleepTimer90
   case lidAwake, turnOffLidAwake
-  case cleanKeyboard
   case createQuicklink, searchQuicklinks, importQuicklinks, exportQuicklinks
   case searchEmoji
   case searchScriptCommands
@@ -54,7 +53,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .stopSleepTimer: "Stop Sleep Timer"
     case .lidAwake: "Lid Awake"
     case .turnOffLidAwake: "Turn Off Lid Awake"
-    case .cleanKeyboard: "Clean Keyboard"
     case .createQuicklink: "Create Quicklink"
     case .searchQuicklinks: "Search Quicklinks"
     case .importQuicklinks: "Import Quicklinks"
@@ -84,7 +82,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
       "Sleep Timer"
     case .lidAwake: "Keep the Mac awake with the lid closed"
     case .turnOffLidAwake: "Lid Awake"
-    case .cleanKeyboard: "Clean Keyboard"
     case .createQuicklink, .searchQuicklinks, .importQuicklinks, .exportQuicklinks: "Quicklinks"
     case .searchEmoji: "Emoji & Symbols"
     case .searchScriptCommands: "Script Commands"
@@ -120,7 +117,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .sleepTimer15, .sleepTimer30, .sleepTimer45, .sleepTimer60, .sleepTimer90:
       "command:sleep-timer-\(sleepTimerMinutes ?? 0)"
     case .stopSleepTimer: "command:stop-sleep-timer"
-    case .cleanKeyboard: "command:clean-keyboard"
     case .createQuicklink: "command:create-quicklink"
     case .searchQuicklinks: "command:search-quicklinks"
     case .importQuicklinks: "command:import-quicklinks"
@@ -275,8 +271,6 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case saveAsSnippet(String)
     /// Sets the output volume to this percent.
     case setVolume(Int)
-    /// Blocks the keyboard for this many seconds, to wipe it.
-    case cleanKeyboard(TimeInterval)
     /// Opens Create Quicklink's form on the Quicklink at `index`, if it's still named `name`.
     case editQuicklink(index: Int, name: String)
     /// Deletes the Quicklink at `index`, if it's still named `name`: asked first, then done.
@@ -1045,26 +1039,6 @@ public enum Search {
         return result
       }
 
-    // "clean keyboard 30s", or the usual times while none is typed yet.
-    // The usual times only once the command put its title and a space in the field: the title or
-    // an alias typed alone must not offer a row that turns the keyboard off on Return.
-    let cleanArguments = typedArguments(
-      after: .cleanKeyboard, in: String(query.drop(while: \.isWhitespace)), items: items)
-    let cleanTimes: [TimeInterval] =
-      cleanArguments.contains("")
-      ? [15, 30, 60, 120]
-      : cleanArguments.lazy.compactMap { text in
-        // A number without a unit is seconds here, as the usual times are, decimals too.
-        text.allSatisfy { $0.isASCII && ($0.isNumber || $0 == ".") }
-          ? Double(text) : Coffee.duration(from: text)
-      }.first.map { [$0] } ?? []
-    let cleanFor: [SearchResult] = cleanTimes.filter { $0 > 0 && $0 <= longestClean }.map {
-      seconds in
-      SearchResult(
-        id: "clean-keyboard-\(Int(seconds))",
-        title: "Clean Keyboard for \(Coffee.format(seconds))", subtitle: "Clean Keyboard",
-        keyword: nil, kind: .command, action: .cleanKeyboard(seconds))
-    }
     // "set volume 40", as Raycast's Set Volume takes a level.
     let volume = typedArguments(
       after: SystemAction.setVolume.title, key: SystemAction.setVolume.settingsKey, in: trimmed,
@@ -1079,7 +1053,7 @@ public enum Search {
           keyword: nil, kind: .command, action: .setVolume($0))
       }
     let timed: [SearchResult] =
-      [filesFor, caffeinateFor, lidAwakeFor, volume].compactMap { $0 } + sleepIn + cleanFor
+      [filesFor, caffeinateFor, lidAwakeFor, volume].compactMap { $0 } + sleepIn
     return [calculation].compactMap { $0 } + expanded + timed
       + ranked
   }
@@ -1171,10 +1145,6 @@ public enum Search {
       .map(\.result)
     return results.isEmpty ? [] : [SearchSection(title: "Script Commands", results: results)]
   }
-
-  /// The longest Clean Keyboard typed after its title: no keyboard for more than five minutes.
-  /// Settings › Clean Keyboard's Default Duration can be longer.
-  public static let longestClean: TimeInterval = 300
 
   /// The time typed after `command`'s title or alias, as in "caffeinate 1h 30m"; nil when it's
   /// switched off or what follows isn't a time.

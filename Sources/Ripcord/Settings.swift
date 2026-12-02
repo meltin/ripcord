@@ -490,7 +490,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
   case coffee = "Coffee"
   case sleepTimer = "Sleep Timer"
   case lidAwake = "Lid Awake"
-  case cleanKeyboard = "Clean Keyboard"
   case notes = "Notes"
   case datePicker = "Date Picker"
   case scripts = "Script Commands"
@@ -507,7 +506,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .clipboardHistory: BuiltinCommand.clipboardHistory.art
     case .snippets: BuiltinCommand.searchSnippets.art
     case .sleepTimer: BuiltinCommand.sleepTimer.art
-    case .cleanKeyboard: BuiltinCommand.cleanKeyboard.art
     case .notes: BuiltinCommand.ripcordNotes.art
     case .ripcord: BuiltinCommand.settings.art
     default: nil
@@ -528,7 +526,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .coffee: "cup.and.saucer.fill"
     case .sleepTimer: "moon.zzz.fill"
     case .lidAwake: "sun.max"
-    case .cleanKeyboard: "keyboard"
     case .notes: "note.text"
     case .datePicker: "calendar.fill"
     case .emoji: "face.smiling"
@@ -548,7 +545,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .coffee: .brown
     case .sleepTimer: .indigo
     case .lidAwake: .orange
-    case .cleanKeyboard: .cyan
     case .notes: .orange
     case .datePicker: .red
     case .emoji: .orange
@@ -589,8 +585,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
       "Notes in a floating window, each kept as a Markdown file in ~/.config/ripcord/notes."
     case .datePicker:
       "Pick days on a calendar and paste them, written in the format below."
-    case .cleanKeyboard:
-      "Turn the keyboard off for a while to wipe it, as in “clean keyboard 30s”; ⌃⌥⌘↩ turns it back on early."
     case .ripcord: "Ripcord's own commands."
     }
   }
@@ -599,7 +593,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
   var commandKeys: Set<String>? {
     switch self {
     case .clipboardHistory, .snippets, .coffee, .sleepTimer, .lidAwake,
-      .cleanKeyboard, .notes, .emoji, .ripcord, .quicklinks,
+      .notes, .emoji, .ripcord, .quicklinks,
       .scripts, .datePicker, .fileSearch:
       Set(BuiltinCommand.allCases.filter { $0.settingsPage == self }.map(\.settingsKey))
     case .systemActions:
@@ -730,21 +724,6 @@ private enum SettingText {
   static let coffeeOnLaunch = SettingsSearch.Item(
     title: "Start Caffeination When Ripcord Starts",
     detail: "Keep the Mac awake, until Decaffeinate, from the next time Ripcord starts.")
-  static let cleanDuration = SettingsSearch.Item(
-    title: "Default Duration",
-    detail:
-      "Lock the keyboard immediately for the chosen duration, or choose Always Ask to pick each time."
-  )
-  static let lockFunctionKeys = SettingsSearch.Item(
-    title: "Lock Function Row Keys",
-    detail:
-      "Also block the function row's keys, media and brightness keys among them, while cleaning."
-  )
-  static let lockMouseClicks = SettingsSearch.Item(
-    title: "Lock Mouse Clicks",
-    detail:
-      "Also block clicks and dragging while scrolling stays available. Only ⌃⌥⌘↩ or the time running out ends it then."
-  )
   static let emojiColumns = SettingsSearch.Item(
     title: "Column Count", detail: "How many emoji each row of the grid has.")
   static let emojiPrimaryAction = SettingsSearch.Item(
@@ -846,8 +825,6 @@ extension SettingsPage {
           SettingText.emojiColumns, SettingText.emojiPrimaryAction, SettingText.emojiSkinTone,
           SettingText.disableInlineEmoji,
         ]
-      case .cleanKeyboard:
-        [SettingText.cleanDuration, SettingText.lockFunctionKeys, SettingText.lockMouseClicks]
       case .coffee:
         [
           SettingText.preventDisplay, SettingText.preventSystem, SettingText.preventDisk,
@@ -894,7 +871,6 @@ extension BuiltinCommand {
       .sleepTimer90:
       .sleepTimer
     case .lidAwake, .turnOffLidAwake: .lidAwake
-    case .cleanKeyboard: .cleanKeyboard
     case .createQuicklink, .searchQuicklinks, .importQuicklinks, .exportQuicklinks: .quicklinks
     case .ripcordNotes, .createNote, .searchNotes: .notes
     case .pickDate: .datePicker
@@ -1044,52 +1020,6 @@ struct SettingsView: View {
               PageHeader(page: .emoji)
               EmojiSettingsCard(model: model)
               CommandsList(model: model, page: .emoji)
-            }
-          case .cleanKeyboard:
-            PageScroll(model: model) {
-              PageHeader(page: .cleanKeyboard)
-              Card {
-                SettingRow(
-                  title: SettingText.cleanDuration.title,
-                  description: SettingText.cleanDuration.detail
-                ) {
-                  Picker(
-                    SettingText.cleanDuration.title,
-                    selection: $model.config.cleanKeyboard.defaultDuration
-                  ) {
-                    ForEach(CleanKeyboardSettings.Duration.allCases, id: \.self) {
-                      Text($0.title).tag($0)
-                    }
-                  }
-                  .labelsHidden()
-                  .fixedSize()
-                }
-                Divider()
-                SettingRow(
-                  title: SettingText.lockFunctionKeys.title,
-                  description: SettingText.lockFunctionKeys.detail
-                ) {
-                  Toggle(
-                    SettingText.lockFunctionKeys.title,
-                    isOn: $model.config.cleanKeyboard.lockFunctionKeys
-                  )
-                  .labelsHidden()
-                  .toggleStyle(.switch)
-                }
-                Divider()
-                SettingRow(
-                  title: SettingText.lockMouseClicks.title,
-                  description: SettingText.lockMouseClicks.detail
-                ) {
-                  Toggle(
-                    SettingText.lockMouseClicks.title,
-                    isOn: $model.config.cleanKeyboard.lockMouseClicks
-                  )
-                  .labelsHidden()
-                  .toggleStyle(.switch)
-                }
-              }
-              CommandsList(model: model, page: .cleanKeyboard)
             }
           case .coffee:
             PageScroll(model: model) {

@@ -28,7 +28,6 @@ the settings window opens. The settings window writes every change back to it.
   "clipboardHistory": { "keepFor": "unlimited", "maxEntries": 300 },
   "backdrop": "off",
   "cycleHalves": true,
-  "cleanKeyboard": { "defaultDuration": "ask", "lockFunctionKeys": true, "lockMouseClicks": false },
   "coffee": { "preventDisplay": true, "preventSystem": true, "preventDisk": true,
     "preventSleepOnAC": false, "startOnLaunch": false },
   "windowGap": 0,
