@@ -73,16 +73,30 @@ public enum AppIndex {
     let key = app.path + "\n" + languages.joined(separator: ",")
     if let known = localizedNames.withLock({ $0[key] }) { return known }
     let resources = app.appending(path: "Contents/Resources")
+    // Finder's rule: an app renamed in Finder, its file's name no longer the bundle's own, goes
+    // by its file's name ("ChatGPT Classic" stays, though the bundle says "ChatGPT").
+    let plist = NSDictionary(contentsOf: app.appending(path: "Contents/Info.plist"))
+    let fileName = app.deletingPathExtension().lastPathComponent
+    let isOwnName = ["CFBundleName", "CFBundleDisplayName"].contains {
+      plist?[$0] as? String == fileName
+    }
     func name(_ strings: [String: Any]?) -> String? {
       let name = (strings?["CFBundleDisplayName"] ?? strings?["CFBundleName"]) as? String
       return name?.isEmpty == false ? name : nil
     }
+    // Only a language the user lists: with none of them there, the system's pick is the app's
+    // first, and a Mac in English would show 写真.
     func preferred(_ available: [String]) -> String? {
-      Bundle.preferredLocalizations(from: available, forPreferences: languages).first
+      let code = { (id: String) in Locale(identifier: id).language.languageCode }
+      return Bundle.preferredLocalizations(from: available, forPreferences: languages).first {
+        pick in languages.contains { code($0) == code(pick) }
+      }
     }
     let found: String?
     // Apple's apps keep every language's in one table; others in a folder for each.
-    if let table = NSDictionary(contentsOf: resources.appending(path: "InfoPlist.loctable"))
+    if !isOwnName {
+      found = nil
+    } else if let table = NSDictionary(contentsOf: resources.appending(path: "InfoPlist.loctable"))
       as? [String: [String: Any]]
     {
       found = name(preferred(Array(table.keys)).flatMap { table[$0] })

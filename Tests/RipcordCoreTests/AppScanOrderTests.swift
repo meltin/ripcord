@@ -40,12 +40,24 @@ import Testing
       "Notes.app/Contents/Resources/InfoPlist.loctable")
     try write(
       ["CFBundleDisplayName": "写真"], "Photos.app/Contents/Resources/ja.lproj/InfoPlist.strings")
+    // Renamed in Finder: its file's name isn't the bundle's, so it goes by the file's.
+    try write(
+      ["CFBundleName": "チャット"], "Chat Classic.app/Contents/Resources/ja.lproj/InfoPlist.strings")
+    for (app, name) in [("Notes", "Notes"), ("Photos", "Photos"), ("Chat Classic", "Chat")] {
+      try write(["CFBundleName": name], "\(app).app/Contents/Info.plist")
+    }
     try write(["Other": "x"], "Chrome.app/Contents/Resources/ja.lproj/InfoPlist.strings")
     try FileManager.default.createDirectory(
       at: root.appending(path: "Zed.app"), withIntermediateDirectories: true)
 
     let names = AppIndex.scan(roots: [root], languages: ["ja-JP", "en-JP"]).map(\.names)
-    #expect(names == [["Chrome"], ["メモ", "memo", "Notes"], ["写真", "shashin", "Photos"], ["Zed"]])
-    #expect(AppIndex.scan(roots: [root], languages: ["en-US"]).map(\.names[0]).contains("Notes"))
+    #expect(
+      names == [
+        ["Chat Classic"], ["Chrome"], ["メモ", "memo", "Notes"], ["写真", "shashin", "Photos"], ["Zed"],
+      ])
+    // A Mac in English isn't shown a name in a language it doesn't list.
+    #expect(
+      AppIndex.scan(roots: [root], languages: ["en-US"]).map(\.names)
+        == [["Chat Classic"], ["Chrome"], ["Notes"], ["Photos"], ["Zed"]])
   }
 }
