@@ -356,6 +356,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case openDraft(SavedDrafts.Form)
     /// Throws a form's draft away.
     case discardDraft(SavedDrafts.Form)
+    /// Throws away the draft of the extension's form command with this settings key.
+    case discardFormDraft(String)
     /// Moves a favorite past the one shown next to it, up or down.
     case moveFavorite(String, swappingWith: String)
     /// Opens the note in this file in the notes window.
@@ -810,7 +812,10 @@ public enum Search {
     let above = pinnedRows == .aboveFavorites
     let sections: [SearchSection?] =
       (above ? pinned : [])
-      + [draftSection(drafts), SearchSection(title: "Favorites", results: favored.map(decorate))]
+      + [
+        draftSection(drafts, extensions: extensions),
+        SearchSection(title: "Favorites", results: favored.map(decorate)),
+      ]
       + (above ? [] : pinned)
       + [
         SearchSection(

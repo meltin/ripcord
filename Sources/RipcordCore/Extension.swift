@@ -301,6 +301,15 @@ public enum JSONValue: Codable, Equatable, Sendable {
 /// What a `list` command answers.
 public struct ExtensionList: Decodable, Equatable, Sendable {
   public let sections: [Section]
+  /// The search field's words; "Search <extension>…" without.
+  public var placeholder: String? = nil
+  /// What the list says with no rows, and with none that match, where `{query}` is what's typed;
+  /// Ripcord's own words without.
+  public var empty: String? = nil
+  public var noMatch: String? = nil
+  /// `contains` keeps the rows that hold what's typed, in the list's order, as a built-in list
+  /// of a file's lines did; without it rows match fuzzily, the best first.
+  public var match: String? = nil
 
   public struct Section: Decodable, Equatable, Sendable {
     public var title: String? = nil
@@ -330,8 +339,13 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
 
   public struct Action: Decodable, Equatable, Sendable {
     public let title: String
-    /// `open`, `copy` or `run` so far; an action of another type is left out.
+    /// `open`, `reveal`, `copy` or `run` so far; an action of another type is left out.
     public let type: String
+    /// Its icon in the menu, by a name in Ripcord's icon table (`pencil`, `link`, `folder`); its
+    /// type's own without one, or with a name the table doesn't have.
+    public var icon: String? = nil
+    /// A line above it in the menu, setting it apart from the actions before.
+    public var section: Bool? = nil
     public var target: String? = nil
     /// The app an `open` opens its target in, by its path; the target's default app without one.
     public var app: String? = nil
@@ -372,6 +386,12 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
 }
 
 /// A form a command answers, for the panel to draw as it draws Add Bookmark's.
+/// A menu a row's `run` action answers, shown in the action menu's place: Move to Group's groups.
+public struct ExtensionMenu: Decodable, Equatable, Sendable {
+  public var title: String? = nil
+  public let actions: [ExtensionList.Action]
+}
+
 public struct ExtensionForm: Decodable, Equatable, Sendable {
   /// The footer's name for it; the command's title when left out.
   public var title: String? = nil
@@ -396,11 +416,16 @@ public struct ExtensionForm: Decodable, Equatable, Sendable {
     public var value: String? = nil
     /// A dropdown's choices.
     public var options: [Option]? = nil
+    /// Shown only while each field named here holds this value, as a New Group name is asked
+    /// for only once New Group… is chosen. Hidden, it's submitted as it is all the same.
+    public var when: [String: String]? = nil
   }
 
   public struct Option: Decodable, Equatable, Sendable {
     public let title: String
     public let value: String
+    /// A line above it in the dropdown, as New Group… is set apart from the groups there are.
+    public var section: Bool? = nil
   }
 
   public init(
@@ -436,6 +461,21 @@ public struct ExtensionForm: Decodable, Equatable, Sendable {
 
   private enum Key: String, CodingKey { case title, submit, data, fields }
 
+  /// Whether `field` shows while the fields hold `values`: one with a `when` only while each
+  /// field it names holds that value.
+  public static func shows(_ field: Field, with values: [String: String]) -> Bool {
+    (field.when ?? [:]).allSatisfy { values[$0.key] == $0.value }
+  }
+
+  /// What a draft of `values` is named by in the root's Drafts: the first line typed, in the
+  /// fields' order.
+  public func draftName(of values: [String: String]) -> String {
+    fields.lazy.filter { ["text", "textarea"].contains($0.type) }
+      .compactMap { $0.name.flatMap { values[$0] } }
+      .compactMap { $0.split(whereSeparator: \.isNewline).first.map(String.init) }
+      .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? ""
+  }
+
   /// What each field holds as the form opens, by name: its `value`, or "" without one; a
   /// checkbox `true` or `false`; a dropdown one of its choices, the first when its value is none
   /// of them.
@@ -469,8 +509,11 @@ extension Search {
       let scored = section.items.enumerated().compactMap {
         offset, item -> (Int, Int, ExtensionList.Item)? in
         guard !trimmed.isEmpty else { return (0, offset, item) }
-        let best = ([item.title, item.subtitle ?? ""] + (item.keywords ?? []))
-          .compactMap { Fuzzy.score(trimmed, in: $0) }.max()
+        let texts = [item.title, item.subtitle ?? ""] + (item.keywords ?? [])
+        if list.match == "contains" {
+          return texts.contains { $0.localizedStandardContains(trimmed) } ? (0, offset, item) : nil
+        }
+        let best = texts.compactMap { Fuzzy.score(trimmed, in: $0) }.max()
         return best.map { ($0, offset, item) }
       }
       .sorted { $0.0 != $1.0 ? $0.0 > $1.0 : $0.1 < $1.1 }
@@ -486,22 +529,7 @@ extension Search {
   private static func result(
     for item: ExtensionList.Item, command: ExtensionCommand, icon: URL?
   ) -> SearchResult? {
-    let shortcuts = ["↵", "⌘↵"]
-    let actions = (item.actions ?? []).compactMap { action in
-      Self.action(for: action, command: command).map {
-        (pair: $0, keys: action.keys, isDestructive: action.style == "destructive")
-      }
-    }
-    let menu = actions.enumerated().map { index, action in
-      // Return's is the first whatever it asks; the others take their own keys, the second
-      // ⌘Return without any. One already taken above it is left without; the first's aren't.
-      let taken = Set(actions.prefix(index).dropFirst().compactMap(\.keys))
-      let own = action.keys.flatMap { taken.contains($0) ? nil : $0 }
-      return MenuAction(
-        title: action.pair.title, symbol: action.pair.symbol,
-        shortcut: index == 0 ? shortcuts[0] : own ?? (index == 1 ? shortcuts[1] : ""),
-        action: action.pair.action, isDestructive: action.isDestructive)
-    }
+    let menu = menu(for: item.actions ?? [], command: command, defaults: ["↵", "⌘↵"])
     guard let first = menu.first else { return nil }
     var row = SearchResult(
       id: "extension-item:\(command.settingsKey):\(item.id)", title: item.title,
@@ -509,6 +537,30 @@ extension Search {
       thumbnail: icon, tags: item.tags ?? [], menu: menu)
     row.dot = item.icon?.dot.flatMap { ExtensionList.Icon.dotColors.contains($0) ? $0 : nil }
     return row
+  }
+
+  /// A row's actions as its menu, those Ripcord can't run left out: the first on Return and the
+  /// second on ⌘Return with `defaults` of those, as a row's own have; a menu an action answered
+  /// has neither.
+  public static func menu(
+    for actions: [ExtensionList.Action], command: ExtensionCommand, defaults: [String] = []
+  ) -> [MenuAction] {
+    let actions = actions.compactMap { action in
+      Self.action(for: action, command: command).map { (pair: $0, asked: action) }
+    }
+    return actions.enumerated().map { index, action in
+      // Return's is the first whatever it asks; the others take their own keys, the second
+      // ⌘Return without any. One already taken above it is left without; the first's aren't.
+      let taken = Set(
+        actions.prefix(index).dropFirst(defaults.isEmpty ? 0 : 1).compactMap(\.asked.keys))
+      let own = action.asked.keys.flatMap { taken.contains($0) ? nil : $0 }
+      return MenuAction(
+        title: action.pair.title, symbol: action.asked.icon ?? action.pair.symbol,
+        shortcut: index == 0 && !defaults.isEmpty
+          ? defaults[0] : own ?? (defaults.indices.contains(index) ? defaults[index] : ""),
+        action: action.pair.action, isDestructive: action.asked.style == "destructive",
+        startsSection: action.asked.section == true && index > 0)
+    }
   }
 
   private static func action(for action: ExtensionList.Action, command: ExtensionCommand)
@@ -526,6 +578,14 @@ extension Search {
         return (action.title, "arrow.up.forward.app", .openWith(url, app: appURL))
       }
       return (action.title, "arrow.up.right.square", .open(url))
+    case "reveal":
+      guard let target = action.target, target.hasPrefix("/") || target.hasPrefix("~/") else {
+        return nil
+      }
+      return (
+        action.title, "folder",
+        .reveal(URL(fileURLWithPath: (target as NSString).expandingTildeInPath))
+      )
     case "copy":
       guard let text = action.text else { return nil }
       return (action.title, "doc.on.doc", .copy(text))

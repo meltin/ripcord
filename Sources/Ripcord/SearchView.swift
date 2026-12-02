@@ -50,7 +50,8 @@ struct SearchView: View {
             placeholder: model.mode == .pick
               ? model.pickPlaceholder ?? model.mode.placeholder
               : model.mode == .extensionList
-                ? model.extensionTitle.map { "Search \($0)…" } ?? model.mode.placeholder
+                ? model.extensionTexts.placeholder
+                  ?? model.extensionTitle.map { "Search \($0)…" } ?? model.mode.placeholder
                 : model.mode.placeholder,
             sidewaysArrows: model.mode == .emoji || model.mode == .datePicker,
             shiftArrows: model.mode == .datePicker,
@@ -138,7 +139,7 @@ struct SearchView: View {
       } else if model.sections.isEmpty {
         EmptyState(
           query: model.query, mode: model.mode,
-          storeStatus: model.storeStatus)
+          storeStatus: model.storeStatus, extensionTexts: model.extensionTexts)
       } else if model.mode == .emoji {
         EmojiGrid(model: model, onCommand: onCommand)
       } else if [
@@ -274,6 +275,8 @@ private struct EmptyState: View {
   let query: String
   let mode: LauncherMode
   var storeStatus = StoreStatus.ready
+  /// The open extension's own words for a list with no rows, and one where nothing matches.
+  var extensionTexts: (placeholder: String?, empty: String?, noMatch: String?) = (nil, nil, nil)
 
   private var message: String {
     switch mode {
@@ -344,9 +347,9 @@ private struct EmptyState: View {
     case .pick:
       "No line matches “\(query)”."
     case .extensionList where query.trimmingCharacters(in: .whitespaces).isEmpty:
-      "Nothing to show."
+      extensionTexts.empty ?? "Nothing to show."
     case .extensionList:
-      "Nothing matches “\(query)”."
+      extensionTexts.noMatch?.replacing("{query}", with: query) ?? "Nothing matches “\(query)”."
     case .store:
       switch storeStatus {
       case .loading: "Loading the Store…"
@@ -469,7 +472,7 @@ struct ResultIcon: View {
       Circle().fill(Self.dotColor(result.dot ?? "")).frame(width: 10, height: 10)
         .frame(width: 24, height: 24)
     case _ where result.kind == .extensionItem || result.kind == .storeExtension, .openExtension,
-      .extensionRun, .store:
+      .extensionRun, .store, .discardFormDraft:
       // The extension's own icon, as Raycast draws an extension's on its commands and rows.
       if let url = result.thumbnail, let icon = ExtensionIconImage(url: url, size: 24) {
         icon
@@ -1266,7 +1269,9 @@ private struct ExtensionFormView: View {
     // extension needs more than fit.
     formGrid {
       ForEach(Array(form.fields.enumerated()), id: \.offset) { index, field in
-        if field.type == "separator" {
+        if !ExtensionForm.shows(field, with: model.extensionFormValues) {
+          EmptyView()
+        } else if field.type == "separator" {
           formSeparator()
         } else if let name = field.name {
           // A text box's label beside its first line, where a field's is.
@@ -1294,12 +1299,19 @@ private struct ExtensionFormView: View {
       model.extensionFormFocusRequest = nil
       if let index = typed.first(where: { form.fields[$0].name == request }) { focus = index }
     }
+    // A field a choice brought in is what's typed in next, as New Group's name is.
+    .onChange(of: typed) { old, new in
+      if let shown = new.first(where: { !old.contains($0) }) { focus = shown }
+    }
   }
 
   /// The fields typed in, which Tab steps through; a dropdown is left out, as Add Bookmark's
   /// group is.
   private var typed: [Int] {
-    form.fields.indices.filter { ["text", "textarea"].contains(form.fields[$0].type) }
+    form.fields.indices.filter {
+      ["text", "textarea"].contains(form.fields[$0].type)
+        && ExtensionForm.shows(form.fields[$0], with: model.extensionFormValues)
+    }
   }
 
   private func value(of name: String) -> Binding<String> {
@@ -1339,6 +1351,7 @@ private struct ExtensionFormView: View {
         title: options.first { $0.value == model.extensionFormValues[name] }?.title ?? ""
       ) {
         ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+          if option.section == true { Divider() }
           Button(option.title) { model.extensionFormValues[name] = option.value }
         }
       }

@@ -57,13 +57,14 @@ public enum ExtensionRunner {
     }
   }
 
-  /// Runs a `form` command for the form it shows.
+  /// Runs a `form` command for the form it shows, filled from `draft` when one was kept.
   public static func form(
-    _ command: ExtensionCommand, preferences: [String: String] = [:], path: String,
-    timeout: TimeInterval? = nil
+    _ command: ExtensionCommand, draft: [String: String] = [:],
+    preferences: [String: String] = [:], path: String, timeout: TimeInterval? = nil
   ) -> Result<ExtensionForm, Failure> {
     struct Answer: Decodable { let form: ExtensionForm }
-    let input = command.request(query: "", preferences: preferences)
+    // A draft goes as the fields' values would on a submit, for the command to fill them from.
+    let input = command.request(query: "", arguments: draft, preferences: preferences)
     return answer(command, input: input, path: path, timeout: timeout ?? command.timeout)
       .flatMap { data in
         (try? JSONDecoder().decode(Answer.self, from: data)).map { .success($0.form) }
@@ -90,7 +91,7 @@ public enum ExtensionRunner {
   static func submitAnswer(_ output: Data) -> Result<SubmitAnswer, Failure> {
     struct Answer: Decodable {
       var errors: [String: String]?
-      var sections: [ExtensionList.Section]?
+      var form: ExtensionForm?
       var hud: String?
     }
     if String(decoding: output, as: UTF8.self).allSatisfy(\.isWhitespace) {
@@ -100,8 +101,9 @@ public enum ExtensionRunner {
       return .failure(.badAnswer)
     }
     if let errors = answer.errors, !errors.isEmpty { return .success(.errors(errors)) }
-    if let sections = answer.sections {
-      return .success(.list(ExtensionList(sections: sections), hud: answer.hud))
+    if let form = answer.form { return .success(.form(form, hud: answer.hud)) }
+    if let list = try? JSONDecoder().decode(ExtensionList.self, from: output) {
+      return .success(.list(list, hud: answer.hud))
     }
     return .success(.done(hud: answer.hud))
   }
@@ -110,6 +112,9 @@ public enum ExtensionRunner {
   public enum SubmitAnswer: Equatable, Sendable {
     /// What's wrong with fields, by name: the form stays.
     case errors([String: String])
+    /// The form again, as it has to be now that what it was made from changed: it takes the open
+    /// one's place, what's typed staying, with a line saying why.
+    case form(ExtensionForm, hud: String?)
     /// A list to show in the form's place, and a line to show over the screen.
     case list(ExtensionList, hud: String?)
     /// Nothing more to show but that line; where the panel goes is the caller's.
@@ -124,26 +129,29 @@ public enum ExtensionRunner {
     preferences: [String: String] = [:], path: String, timeout: TimeInterval? = nil
   ) -> Result<ActionAnswer, Failure> {
     struct Answer: Decodable {
-      var sections: [ExtensionList.Section]?
       var hud: String?
       var form: ExtensionForm?
+      var menu: ExtensionMenu?
     }
     let input = command.request(query: "", preferences: preferences, action: action, data: data)
     return answer(command, input: input, path: path, timeout: timeout ?? command.timeout)
-      .flatMap { output -> Result<Answer, Failure> in
+      .flatMap { output -> Result<(Answer, ExtensionList?), Failure> in
         if String(decoding: output, as: UTF8.self).allSatisfy(\.isWhitespace) {
-          return .success(Answer())
+          return .success((Answer(), nil))
         }
-        return (try? JSONDecoder().decode(Answer.self, from: output)).map { .success($0) }
-          ?? .failure(.badAnswer)
+        guard let answer = try? JSONDecoder().decode(Answer.self, from: output) else {
+          return .failure(.badAnswer)
+        }
+        return .success((answer, try? JSONDecoder().decode(ExtensionList.self, from: output)))
       }
-      .flatMap { answer in
+      .flatMap { answer, shown in
         if let form = answer.form {
           return .success(ActionAnswer(hud: answer.hud, list: nil, form: form))
         }
-        if let sections = answer.sections {
-          return .success(ActionAnswer(hud: answer.hud, list: ExtensionList(sections: sections)))
+        if let menu = answer.menu {
+          return .success(ActionAnswer(hud: answer.hud, list: nil, menu: menu))
         }
+        if let shown { return .success(ActionAnswer(hud: answer.hud, list: shown)) }
         let fresh = list(
           command, query: "", preferences: preferences, path: path, timeout: timeout)
         // The action is done and has its line to show: only the list stays as it was.
@@ -161,6 +169,8 @@ public enum ExtensionRunner {
     public let list: ExtensionList?
     /// A form to show over the list, which stays as it was.
     public var form: ExtensionForm? = nil
+    /// A menu to show in the action menu's place, the list staying as it was.
+    public var menu: ExtensionMenu? = nil
   }
 
   public struct RunAnswer: Decodable, Equatable, Sendable {

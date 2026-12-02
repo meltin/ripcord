@@ -35,4 +35,23 @@ import Testing
     #expect(read.drafts.snippet?.name == "Hi")
     #expect(read.drafts.snippetTags == "work")
   }
+
+  @Test func anExtensionsFormDraftIsListedWhileItsCommandIsInstalled() throws {
+    let extensions = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appending(path: "Fixtures/extensions")
+    let command = try #require(
+      ExtensionCommand.scan(extensions).first { $0.command.mode == "form" })
+    let drafts = SavedDrafts(forms: [
+      command.settingsKey: .init(values: ["title": "Dune"], name: "Dune"),
+      "extension:gone/add": .init(values: [:], name: "Lost"),
+    ])
+    let rows = try #require(Search.draftSection(drafts, extensions: [command])).results
+    #expect(rows.map(\.subtitle) == ["Dune"])
+    #expect(rows[0].action == .openExtension(command.settingsKey))
+    #expect(rows[0].actions.last?.action == .discardFormDraft(command.settingsKey))
+    // Read back from its file, and by a file from before forms had drafts.
+    let data = try JSONEncoder().encode(drafts)
+    #expect(try JSONDecoder().decode(SavedDrafts.self, from: data) == drafts)
+    #expect(try JSONDecoder().decode(SavedDrafts.self, from: Data("{}".utf8)).forms == nil)
+  }
 }

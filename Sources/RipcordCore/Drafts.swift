@@ -8,13 +8,28 @@ public struct SavedDrafts: Codable, Equatable, Sendable {
   public var snippetTags: String?
   /// Add Bookmark's.
   public var bookmark: BookmarkDraftFields?
+  /// Extensions' `form` commands', by the command's settings key.
+  public var forms: [String: FormDraft]?
 
   public init(
-    snippet: Snippet? = nil, snippetTags: String? = nil, bookmark: BookmarkDraftFields? = nil
+    snippet: Snippet? = nil, snippetTags: String? = nil, bookmark: BookmarkDraftFields? = nil,
+    forms: [String: FormDraft]? = nil
   ) {
     self.snippet = snippet
     self.snippetTags = snippetTags
     self.bookmark = bookmark
+    self.forms = forms
+  }
+
+  /// What an extension's form held as it was left, by field, and what its row is named by.
+  public struct FormDraft: Codable, Equatable, Sendable {
+    public var values: [String: String]
+    public var name: String
+
+    public init(values: [String: String], name: String) {
+      self.values = values
+      self.name = name
+    }
   }
 
   public enum Form: String, Codable, Sendable {
@@ -68,7 +83,9 @@ public struct DraftStore: Sendable {
 extension Search {
   /// The root search's Drafts: each form left unfinished, named by what was typed, with
   /// Raycast's Open Draft and Discard Draft.
-  public static func draftSection(_ drafts: SavedDrafts) -> SearchSection? {
+  public static func draftSection(_ drafts: SavedDrafts, extensions: [ExtensionCommand] = [])
+    -> SearchSection?
+  {
     let snippet = drafts.snippet.map { snippet in
       draftResult(
         .snippet, command: .createSnippet,
@@ -78,7 +95,23 @@ extension Search {
       draftResult(
         .bookmark, command: .addBookmark, name: fields.title.isEmpty ? fields.url : fields.title)
     }
-    let results = [snippet, bookmark].compactMap { $0 }
+    // An extension's, while it's installed; one of an extension that's gone waits for it.
+    let forms = extensions.filter { $0.command.mode == "form" }.compactMap { command in
+      drafts.forms?[command.settingsKey].map { draft in
+        let key = command.settingsKey
+        let menu = [
+          MenuAction(
+            title: "Open Draft", symbol: "return", shortcut: "↵", action: .openExtension(key)),
+          MenuAction(
+            title: "Discard Draft", symbol: "trash", shortcut: "⌃X",
+            action: .discardFormDraft(key), isDestructive: true),
+        ]
+        return SearchResult(
+          id: "draft:form:\(key)", title: command.command.title, subtitle: draft.name,
+          keyword: nil, kind: .draft, action: menu[0].action, thumbnail: command.icon, menu: menu)
+      }
+    }
+    let results = [snippet, bookmark].compactMap { $0 } + forms
     return results.isEmpty ? nil : SearchSection(title: "Drafts", results: results)
   }
 

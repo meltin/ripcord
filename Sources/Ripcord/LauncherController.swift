@@ -205,6 +205,8 @@ final class LauncherModel {
   var pickPlaceholder: String?
   /// The open extension's title, for the search field's "Search …".
   var extensionTitle: String?
+  /// Its list's own words: the search field's, and for no rows and none that match.
+  var extensionTexts: (placeholder: String?, empty: String?, noMatch: String?) = (nil, nil, nil)
   /// The extension's command whose list or form is open, for the footer to name with its icon.
   var extensionCommand: (title: String, icon: URL?)?
   /// The form an extension's command answered, while it's open or kept to come back to.
@@ -428,7 +430,15 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// their defaults.
   var extensionPreferences: [String: [String: String]] = [:]
   /// The extension command whose list is open, and what it answered.
-  private var openExtension: (command: ExtensionCommand, list: ExtensionList)?
+  private var openExtension: (command: ExtensionCommand, list: ExtensionList)? {
+    didSet {
+      let list = openExtension?.list
+      model.extensionTexts = (list?.placeholder, list?.empty, list?.noMatch)
+    }
+  }
+  /// What the open form held as its command answered it, to tell a draft from what it was
+  /// filled with; nil for one filled from a draft, which stays one.
+  private var formOpening: [String: String]?
   /// The command whose form is open, and for one a row's action opened, what its list was
   /// searched for and the row, to go back to.
   private var openForm: (command: ExtensionCommand, list: (query: String, row: String?)?)?
@@ -1504,6 +1514,14 @@ final class LauncherController: NSObject, NSWindowDelegate {
             let list = (model.query, model.selected?.id)
             return show(form, of: command, from: list)
           }
+          // Its choices where the row's actions were, as a built-in's submenu opens.
+          if let menu = answer.menu {
+            guard model.mode == .extensionList else { return }
+            let items = Search.menu(for: menu.actions, command: command)
+            guard !items.isEmpty else { return NSSound.beep() }
+            model.menu = OpenMenu(title: menu.title ?? action.title, items: items, isRoot: false)
+            return
+          }
           // Without one, the list couldn't be read again: what's shown stays.
           if let list = answer.list { openExtension = (command, list) }
           if model.mode == .extensionList { refreshRows(selecting: model.selected?.id) }
@@ -1520,13 +1538,17 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // As it was when asked, as for a list.
     let (wasVisible, mode) = (panel.isVisible, model.mode)
     let preferences = extensionPreferences[command.manifest.name] ?? [:]
+    // A draft kept from last time is handed back, for the command to fill its form from.
+    let draft = draftStore.drafts.forms?[command.settingsKey]?.values
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
       let result = ExtensionRunner.form(
-        command, preferences: preferences, path: ScriptRunner.loginPath)
+        command, draft: draft ?? [:], preferences: preferences, path: ScriptRunner.loginPath)
       DispatchQueue.main.async { [weak self] in
         guard let self, panel.isVisible == wasVisible, model.mode == mode else { return }
         switch result {
-        case .success(let form): show(form, of: command, from: nil)
+        case .success(let form):
+          show(form, of: command, from: nil)
+          if draft != nil { formOpening = nil }
         case .failure(let failure):
           HUD.show("\(command.manifest.title): \(failure.message)", .failed)
         }
@@ -1542,6 +1564,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // Its own hotkey closes its form, as open(_:) has it; another form command's takes its place.
     let isSameCommand = openForm?.command.settingsKey == command.settingsKey
     openForm = (command, list)
+    formOpening = form.values
     model.extensionForm = form
     model.extensionFormValues = form.values
     model.extensionFormErrors = [:]
@@ -1600,13 +1623,29 @@ final class LauncherController: NSObject, NSWindowDelegate {
           {
             HUD.show("\(title): \(first.value)", .failed)
           }
+        case .form(_, let hud): if let hud { HUD.show(hud) }
         case .list(_, let hud), .done(let hud): if let hud { HUD.show(hud, .on) }
         }
+        guard let self else { return }
+        // Sent: its draft goes even with the panel hidden meanwhile, or it would be sent twice.
+        switch answer {
+        case .list, .done:
+          if list == nil { saveDrafts { $0.forms?[command.settingsKey] = nil } }
+        case .errors, .form: break
+        }
         // A form left meanwhile, or another's in its place, isn't this answer's to change.
-        guard let self, model.mode == .extensionForm, model.extensionForm == form,
+        guard model.mode == .extensionForm, model.extensionForm == form,
           openForm?.command == command
         else { return }
         switch answer {
+        case .form(let fresh, _):
+          // The command's own, made from what was sent: its fields and data replace the old.
+          model.extensionForm = fresh
+          model.extensionFormValues = fresh.values
+          model.extensionFormErrors = [:]
+          // What's typed is a draft whatever the new form holds.
+          if list == nil { formOpening = nil }
+          return
         case .errors(let errors):
           model.extensionFormErrors = errors
           model.extensionFormFocusRequest =
@@ -1754,6 +1793,20 @@ final class LauncherController: NSObject, NSWindowDelegate {
           newGroup: draft.newGroup)
       }
       saveDrafts { $0.bookmark = fields }
+    case .extensionForm:
+      // A form command's own, not a row's: that one is an edit of what's there.
+      guard let form = model.extensionForm, let (command, list) = openForm, list == nil else {
+        return
+      }
+      let values = model.extensionFormValues
+      let started = values != formOpening
+      saveDrafts { drafts in
+        var forms = drafts.forms ?? [:]
+        forms[command.settingsKey] =
+          started
+          ? SavedDrafts.FormDraft(values: values, name: form.draftName(of: values)) : nil
+        drafts.forms = forms.isEmpty ? nil : forms
+      }
     default: break
     }
   }
@@ -2573,6 +2626,17 @@ final class LauncherController: NSObject, NSWindowDelegate {
     if case .openDraft(let form) = action {
       return perform(.run(form == .snippet ? .createSnippet : .addBookmark))
     }
+    if case .discardFormDraft(let key) = action {
+      model.menu = nil
+      saveDrafts { $0.forms?[key] = nil }
+      // The form kept to come back to goes too, or opening the command would bring it back.
+      if openForm?.command.settingsKey == key, openForm?.list == nil {
+        openForm = nil
+        model.extensionForm = nil
+        model.extensionFormValues = [:]
+      }
+      return refreshRows(selecting: nil)
+    }
     if case .discardDraft(let form) = action {
       model.menu = nil
       saveDrafts { drafts in
@@ -2893,7 +2957,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
       .editBookmark, .moveBookmarkMenu, .moveBookmark,
       .run(.searchEmoji), .emoji, .emojiSkinToneMenu, .togglePinnedEmoji, .resetEmojiRanking,
       .toggleFavorite,
-      .openDraft, .discardDraft, .runScript, .openExtension, .extensionRun, .store, .run(.store),
+      .openDraft, .discardDraft, .discardFormDraft, .runScript, .openExtension, .extensionRun,
+      .store, .run(.store),
       .run(.searchNotes), .deleteNote,
       .copyNoteAsMenu,
       .duplicateNote, .deleteAllNotes,
