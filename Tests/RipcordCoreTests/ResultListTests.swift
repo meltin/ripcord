@@ -36,9 +36,11 @@ struct ResultListUpdateTests {
     #expect(ResultListUpdate(from: shown, to: shown) == ResultListUpdate())
   }
 
-  @Test func aRowsChipOrRightEndTextChangingDrawsTheRowsAgain() {
+  @Test func aRowsChipRightEndTextDotOrSwatchChangingDrawsTheRowsAgain() {
     let shown = state([("", ["a", "b"])], selected: "a")
-    for change in [\SearchResult.status, \SearchResult.accessory] {
+    for change in [
+      \SearchResult.status, \SearchResult.accessory, \SearchResult.dot, \SearchResult.swatch,
+    ] {
       var changed = result("b")
       changed[keyPath: change] = "Installed"
       let next = ResultListState(

@@ -545,6 +545,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
   public var symbol: String? = nil
   /// A color's name, drawn as a filled dot for the row's icon, as an extension's row may ask.
   public var dot: String? = nil
+  /// A color as `#RRGGBB`, drawn as a swatch for the row's icon, as an extension's row may ask.
+  public var swatch: String? = nil
   /// An extension's row: text for its right end, as a folder's path.
   public var accessory: String? = nil
   /// A snippet's tags, shown at the end of its row.

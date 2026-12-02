@@ -21,8 +21,8 @@ extension draws itself.
 
 What needs the app's own macOS permissions, or sits on every keystroke, stays native: app search,
 file search, Clipboard History, snippet expansion, Window Management, Running Applications,
-Quicklinks, the calculator, System Actions, Notes and Clean Keyboard. They can move later through
-the same contract if the API grows to cover them.
+Quicklinks, the calculator, System Actions and Notes. They can move later through the same
+contract if the API grows to cover them.
 
 ## The shape
 
@@ -72,7 +72,9 @@ my-extension/
   One of `type` `app` is a dropdown of the installed apps, its value the app's path; one of
   `type` `dropdown` is one of its `data` (`title` and `value`, as an argument's); one of `type`
   `folders` is a list of folders with Add Folder…, its value their paths, comma-separated; one of
-  `type` `number` is a stepper from `min` to `max`.
+  `type` `number` is a stepper from `min` to `max`; one of `type` `checkbox` is a switch, as a
+  built-in page's, its value `"true"` or `"false"`: its `default`, and `"false"` without one. An
+  older Ripcord draws a checkbox as a text field.
 - `app`, the bundle identifier of the app an extension is for, draws that app's icon on its
   commands, and keeps them out of the root search on a Mac without the app.
 - `mode` is one of `list`, `detail`, `form`, `run` (no view, as a Script Command) or `background`.
@@ -125,14 +127,29 @@ to paste into the app you were in (as the Dummy Text extension's Generate Dummy 
 
 A Ripcord older than `paste` ignores it. `{ "copy": "text" }` puts text on the clipboard instead.
 
+A `hud` may have a `color` beside it, six hex digits with or without the `#`: a small swatch of
+it leads the line, as the color just copied leads Color Picker's. A row's `run` action's answer
+may too. One that doesn't read, or an older Ripcord, shows the line without it.
+
+```json
+{ "copy": "#FF8800", "hud": "Copied #FF8800", "color": "#FF8800" }
+```
+
 A `run` command may name what Return does (`"action": "Paste Dummy Text"`), shown in the footer and
 ⌘K, and a second way on ⌘Return (`"alternate": "Copy Dummy Text"`), which runs it with
 `"action": "alternate"` in the request.
 
 - **Filtering is Ripcord's.** By default the list is asked for once when the command opens and
-  Ripcord filters it with its own fuzzy search, so typing runs nothing. A command that has to search
-  as you type (a web API) sets `"filtering": "extension"`; Ripcord then runs it per query with a
-  debounce and a timeout.
+  Ripcord filters it with its own fuzzy search, so typing runs nothing. A command that has to
+  search as you type (a color typed in any format, a web API) sets `"live": true` in the
+  manifest; while its list is open Ripcord asks it again each time what's typed changes, with
+  that as the request's `query`, and shows the rows as answered: every one, in the command's
+  order, with no filtering or ranking of Ripcord's. Each change asks at once, by itself, off the
+  main thread and within the command's timeout; an answer for what's no longer typed is dropped,
+  and one that fails while typing leaves the rows and says nothing. A row's `run` action that
+  answers no list has the list asked for again with what's typed. Only that command's own open
+  list does this: nothing runs per keystroke in the root search or any other list (#220). An
+  older Ripcord asks once, with `""`, and filters what it got.
 - A dropdown argument with `"preference": "folders"` lists that `folders` option's folders as they're
   set, each shown from `~` with its full path as the value, in place of `data`.
 - A `run` command's `"running": "Cloning…"` is shown over the screen while it runs.
@@ -140,11 +157,22 @@ A `run` command may name what Return does (`"action": "Paste Dummy Text"`), show
   path is shown; a row is found by what it holds, a pasted path in its `~` form.
 - An item's `"icon": {"dot": "blue"}` draws a filled dot in that color (blue, green, yellow, orange,
   red, purple, pink or gray) in place of the extension's icon, as Raycast marks an HTTP status.
+  `"icon": {"color": "#FF8800"}` draws a swatch of any color there, as Color Picker's rows show
+  theirs: six hex digits, with or without the `#`. One that doesn't read leaves the extension's
+  icon; with a `dot` beside it the swatch is drawn, and the dot by an older Ripcord.
 - **Actions** are `open` (URL or path; with `app`, an app's path, opened in that app), `copy`,
   `paste`, `run` (calls the same executable with `action` and `data`, and takes its response: a
   new list, a `detail`, a `hud` or nothing), `push` (another command's view) and `quicklook`. The
-  first is Return, the second ⌘Return, the rest in ⌘K. Ripcord runs `open`, `copy` and `run` so
-  far, and `reveal` (a path, selected in Finder); a `run`'s answer may hold `sections`, a `hud`, both or nothing, and without `sections` the
+  first is Return, the second ⌘Return, the rest in ⌘K. Ripcord runs `open`, `copy`, `paste` and
+  `run` so far, `reveal` (a path, selected in Finder), and `menu`. A `paste` puts its `text` into
+  the app you were in, as a built-in row's Paste does. A `menu` opens its own `actions` where the
+  row's were, as Color Picker's Copy as… opens its formats: actions as a row's, with their own
+  `shortcut`s only, one level deep, so a `menu` inside one is left out, and so is a `menu` left
+  with nothing to run. An older Ripcord leaves `paste` and `menu` actions out, the ones after
+  them moving up. A `run`'s answer may hold `copy`, `paste` or both, text for the clipboard and
+  for the app you were in, as a `run` command's may: the panel closes as it does for a row's own
+  copy or paste, the answer's `hud` shown if it has one, and the list isn't asked for again. An
+  older Ripcord ignores them and stays on the list. A `run`'s answer may hold `sections`, a `hud`, both or nothing, and without `sections` the
   command is asked for its list again. It may hold a `form` instead, shown over the list, or a `menu` (a `title` and `actions`), shown
   in the action menu's place as a built-in's submenu is, read as it's asked for. An action's `icon`
   names its icon in the menu, by a name in Ripcord's icon table, and `section: true` draws a line
@@ -278,9 +306,10 @@ manifest.
 ## Performance rules
 
 - The root search reads manifests only. No extension runs when the panel opens or as you type in
-  the root search.
+  the root search. A `live` command runs as you type only in its own open list.
 - A `list` command's response is kept until Ripcord quits; opening it again shows the kept list at
-  once and refreshes behind it.
+  once and refreshes behind it. A `live` command's is kept only as it answered nothing typed,
+  which is what opening it asks for.
 - Each run has a timeout (default 2 s, 10 s for `form` submits). A command may ask for up to 10 s
   with `"timeout"`, as Arc's window commands do to start Arc; a `run` command, which shows nothing
   that waits on it, for up to 600 s, as a clone takes. A slow extension shows a spinner,

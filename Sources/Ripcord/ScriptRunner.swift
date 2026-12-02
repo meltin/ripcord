@@ -113,10 +113,11 @@ enum ScriptRunner {
 /// its window closes.
 @MainActor
 enum HUD {
-  /// What leads the line: whether something is now on or off, done, or failed; none for a
-  /// script's own output.
-  enum Mark {
+  /// What leads the line: whether something is now on or off, done, or failed, or a swatch of a
+  /// color (`#RRGGBB`), as one just copied; none for a script's own output.
+  enum Mark: Equatable {
     case none, on, off, done, failed
+    case swatch(String)
   }
 
   private static var window: NSPanel?
@@ -154,6 +155,16 @@ enum HUD {
   }
 }
 
+extension Color {
+  /// From `#RRGGBB`, as a row's swatch and the HUD's are given; black for anything else.
+  init(hex: String) {
+    let value = UInt32(hex.dropFirst().prefix(6), radix: 16) ?? 0
+    self.init(
+      red: Double(value >> 16 & 0xFF) / 255, green: Double(value >> 8 & 0xFF) / 255,
+      blue: Double(value & 0xFF) / 255)
+  }
+}
+
 private struct HUDView: View {
   let text: String
   let mark: HUD.Mark
@@ -167,6 +178,12 @@ private struct HUDView: View {
       case .done: Glyph("checkmark", pointSize: 14).foregroundStyle(.green)
       case .failed:
         Glyph("exclamationmark.triangle.fill", pointSize: 13).foregroundStyle(.red)
+      case .swatch(let hex):
+        // Edged, so white and black show on any backdrop.
+        RoundedRectangle(cornerRadius: 3)
+          .fill(Color(hex: hex))
+          .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.primary.opacity(0.3)))
+          .frame(width: 12, height: 12)
       }
       Text(text).lineLimit(2).font(.system(size: Metrics.scriptHUDFontSize, weight: .medium))
     }

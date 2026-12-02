@@ -560,6 +560,10 @@ import Testing
       try run(#"a=$(sed -n 's/.*"a":"\([^"]*\)".*/\1/p'); printf '{"hud":"%s"}' "$a""#).get()
         == .init(hud: "1"))
     #expect(try run(#"printf '{"copy":"a"}'"#).get() == .init(copy: "a"))
+    // Its line's color, as it gave it.
+    #expect(
+      try run(##"printf '{"hud":"Copied","color":"#ff8800"}'"##).get()
+        == .init(hud: "Copied", color: "#ff8800"))
     #expect(throws: ExtensionRunner.Failure.badAnswer) { try run("echo hello").get() }
     #expect(throws: ExtensionRunner.Failure.failed(2, "no")) {
       try run("echo no >&2; exit 2").get()
@@ -579,6 +583,50 @@ import Testing
     #expect(try act(#"{"hud": "Done"}"#).get() == .init(hud: "Done", list: nil))
     // With no line of its own, why the list is as it was is what there is to say.
     #expect(throws: ExtensionRunner.Failure.failed(3, "gone")) { try act("{}").get() }
+  }
+
+  @Test func aRunActionAnswersTextToCopyOrPasteAndItsLinesColor() throws {
+    // Asked for its list, the command fails: text to copy or paste closes the panel, so it
+    // isn't asked.
+    func act(_ answer: String) throws -> ExtensionRunner.ActionAnswer {
+      let (failing, cleanup) = try command(
+        "if grep -q '\"action\"'; then echo '\(answer)'; else echo gone >&2; exit 3; fi")
+      defer { cleanup() }
+      return try ExtensionRunner.act(failing, action: "go", path: "/usr/bin:/bin", timeout: 10)
+        .get()
+    }
+    #expect(
+      try act(##"{"copy": "#FF8800", "hud": "Copied #FF8800", "color": "#FF8800"}"##)
+        == .init(hud: "Copied #FF8800", color: "#FF8800", list: nil, copy: "#FF8800"))
+    #expect(try act(#"{"paste": "orange"}"#) == .init(list: nil, paste: "orange"))
+    #expect(
+      try act(#"{"copy": "a", "paste": "b"}"#) == .init(list: nil, copy: "a", paste: "b"))
+    // A form, a menu or a question it answers keeps its line's color.
+    #expect(
+      try act(
+        ##"{"hud": "Pick one", "color": "#FF8800", "menu": {"actions": []}}"##
+      ).color == "#FF8800")
+    // One of another type is as one left out: the line still shows.
+    #expect(try act(#"{"hud": "Done", "color": 5, "copy": 1, "paste": []}"#).hud == "Done")
+  }
+
+  @Test func aRunActionAsksForItsListWithTheQueryItsGiven() throws {
+    // The action answers nothing; its list is one row, named by the query it was asked for.
+    let (command, cleanup) = try command(
+      #"""
+      input=$(cat)
+      case "$input" in
+        *'"action"'*) echo '{"hud": "Done", "color": "#000000"}' ;;
+        *) query=$(printf %s "$input" | sed -n 's/.*"query":"\([^"]*\)".*/\1/p')
+           printf '{"sections":[{"items":[{"id":"%s","title":"T"}]}]}' "$query" ;;
+      esac
+      """#)
+    defer { cleanup() }
+    let answer = try ExtensionRunner.act(
+      command, action: "go", query: "ora", path: "/usr/bin:/bin", timeout: 10
+    ).get()
+    #expect(answer.list?.sections[0].items.map(\.id) == ["ora"])
+    #expect(answer.hud == "Done" && answer.color == "#000000")
   }
 
   @Test func aMissingExecutableCantRun() throws {
@@ -772,6 +820,165 @@ import Testing
     // A menu's actions have their own keys only: none is Return's or ⌘Return's by its place.
     #expect(
       Search.menu(for: menu.actions, command: try links()).map(\.shortcut) == ["⌘E", ""])
+  }
+
+  @Test func aRowsIconIsASwatchOfAColorOverADot() throws {
+    func row(_ icon: String) throws -> SearchResult {
+      let list = try JSONDecoder().decode(
+        ExtensionList.self,
+        from: Data(
+          """
+          {"sections": [{"items": [{"id": "1", "title": "Orange", "icon": \(icon),
+            "actions": [{"title": "Copy", "type": "copy", "text": "a"}]}]}]}
+          """.utf8))
+      return try #require(
+        Search.extensionSections(for: "", list: list, command: try links()).first?.results.first)
+    }
+    // Six hex digits, with or without the #, in capitals for the row.
+    #expect(try row(##"{"color": "#ff8800"}"##).swatch == "#FF8800")
+    #expect(try row(#"{"color": "FF8800"}"#).swatch == "#FF8800")
+    // Anything else leaves the extension's icon.
+    for color in ["#F80", "#GG8800", "#FF880011", "orange", "", "#", "ｆｆ8800", "ｆ123"] {
+      #expect(try row(#"{"color": "\#(color)"}"#).swatch == nil)
+    }
+    // Beside a dot, the swatch is what's drawn; a color that doesn't read leaves the dot.
+    let both = try row(##"{"color": "#FF8800", "dot": "blue"}"##)
+    #expect(both.swatch == "#FF8800" && both.dot == "blue")
+    let dot = try row(#"{"color": "orange", "dot": "blue"}"#)
+    #expect(dot.swatch == nil && dot.dot == "blue")
+  }
+
+  @Test func anActionPastesItsTextOrOpensAMenuOfActionsOneLevelDeep() throws {
+    let list = try JSONDecoder().decode(
+      ExtensionList.self,
+      from: Data(
+        #"""
+        {"sections": [{"items": [{"id": "1", "title": "Orange", "actions": [
+          {"title": "Copy", "type": "copy", "text": "a"},
+          {"title": "Paste", "type": "paste", "text": "a"},
+          {"title": "Textless", "type": "paste"},
+          {"title": "Copy as…", "type": "menu", "shortcut": "cmd+shift+c", "actions": [
+            {"title": "RGB", "type": "copy", "text": "rgb"},
+            {"title": "Deeper", "type": "menu", "actions": [
+              {"title": "X", "type": "copy", "text": "x"}]},
+            {"title": "HSL", "type": "paste", "text": "hsl", "shortcut": "cmd+h"}]},
+          {"title": "Only Deeper", "type": "menu", "actions": [
+            {"title": "Deeper", "type": "menu", "actions": [
+              {"title": "X", "type": "copy", "text": "x"}]}]},
+          {"title": "Empty", "type": "menu", "actions": []},
+          {"title": "None", "type": "menu"}]}]}]}
+        """#.utf8))
+    let menu = try #require(
+      Search.extensionSections(for: "", list: list, command: try links()).first?.results.first?
+        .menu?.dropLast())
+    // A paste without text, and a menu with nothing in it to run, are left out.
+    #expect(menu.map(\.title) == ["Copy", "Paste", "Copy as…"])
+    #expect(menu.map(\.shortcut) == ["↵", "⌘↵", "⇧⌘C"])
+    #expect(menu[1].action == .pasteText("a") && menu[1].symbol == "return")
+    // The menu's own actions have their own keys only, and the menu inside it is left out.
+    #expect(
+      menu[2].action
+        == .submenu(
+          title: "Copy as…",
+          items: [
+            MenuAction(title: "RGB", symbol: "doc.on.doc", shortcut: "", action: .copy("rgb")),
+            MenuAction(title: "HSL", symbol: "return", shortcut: "⌘H", action: .pasteText("hsl")),
+          ]))
+  }
+
+  @Test func aLiveCommandsRowsAreShownAsAnsweredAndOnlyForWhatsTypedNow() throws {
+    let manifest = try JSONDecoder().decode(
+      ExtensionManifest.self,
+      from: Data(
+        #"""
+        {"apiVersion": 1, "name": "x", "title": "X", "commands": [
+          {"name": "live", "title": "L", "mode": "list", "run": "c", "live": true},
+          {"name": "plain", "title": "P", "mode": "list", "run": "c"}]}
+        """#.utf8))
+    #expect(manifest.commands.map(\.live) == [true, nil])
+    let commands = manifest.commands.map {
+      ExtensionCommand(
+        folder: URL(fileURLWithPath: "/tmp/x"), manifest: manifest, command: $0, icon: nil)
+    }
+    let (live, plain) = (commands[0], commands[1])
+    let list = try JSONDecoder().decode(
+      ExtensionList.self,
+      from: Data(
+        #"""
+        {"sections": [{"items": [
+          {"id": "1", "title": "Zebra", "actions": [{"title": "C", "type": "copy", "text": "a"}]},
+          {"id": "2", "title": "Apple", "actions": [{"title": "C", "type": "copy", "text": "b"}]}]}]}
+        """#.utf8))
+    func titles(_ command: ExtensionCommand) -> [String] {
+      Search.extensionSections(for: "apple", list: list, command: command).flatMap(\.results)
+        .map(\.title)
+    }
+    // It searched by itself: every row, in its order, where Ripcord would keep the one match.
+    #expect(titles(live) == ["Zebra", "Apple"])
+    #expect(titles(plain) == ["Apple"])
+    // Its list is asked for with what's typed, and an answer for what's typed no more is dropped.
+    #expect(live.query(for: "ap") == "ap" && plain.query(for: "ap") == "")
+    #expect(live.shows(answerFor: "ap", typed: "ap"))
+    #expect(!live.shows(answerFor: "a", typed: "ap"))
+    #expect(!live.shows(answerFor: "", typed: "ap"))
+    #expect(plain.shows(answerFor: "", typed: "ap"))
+  }
+
+  @Test func aLaterKeyOfAnotherTypeIsAsOneLeftOut() throws {
+    // Each would have cost the manifest, the list or the answer it's in.
+    let manifest = try JSONDecoder().decode(
+      ExtensionManifest.self,
+      from: Data(
+        #"""
+        {"apiVersion": 1, "name": "x", "title": "X", "commands": [
+          {"name": "c", "title": "C", "mode": "list", "run": "c", "live": "yes"}]}
+        """#.utf8))
+    #expect(manifest.commands[0].live == nil)
+    let list = try JSONDecoder().decode(
+      ExtensionList.self,
+      from: Data(
+        #"""
+        {"sections": [{"items": [{"id": "1", "title": "A", "icon": {"color": 5, "dot": "red"},
+          "actions": [
+            {"title": "Copy", "type": "copy", "text": "a"},
+            {"title": "More", "type": "menu", "actions": [{"type": "copy"}]},
+            {"title": "Most", "type": "menu", "actions": "all"}]}]}]}
+        """#.utf8))
+    let row = try #require(
+      Search.extensionSections(for: "", list: list, command: try links()).first?.results.first)
+    #expect(row.swatch == nil && row.dot == "red")
+    #expect(row.menu?.dropLast().map(\.title) == ["Copy"])
+    #expect(
+      try JSONDecoder().decode(
+        ExtensionRunner.RunAnswer.self, from: Data(#"{"hud": "Done", "color": 16711680}"#.utf8))
+        == .init(hud: "Done"))
+  }
+
+  @Test func aCheckboxPreferenceIsTrueOrFalseAndFalseWhenLeftAlone() throws {
+    let manifest = try JSONDecoder().decode(
+      ExtensionManifest.self,
+      from: Data(
+        #"""
+        {"apiVersion": 1, "name": "x", "title": "X",
+         "preferences": [
+           {"name": "names", "type": "checkbox", "title": "Show Color Name",
+            "description": "After the color copied.", "default": "true"},
+           {"name": "sound", "type": "checkbox"}],
+         "commands": [{"name": "c", "title": "C", "mode": "run", "run": "c"}]}
+        """#.utf8))
+    #expect(manifest.preferences?.map(\.type) == ["checkbox", "checkbox"])
+    #expect(manifest.preferences?.first?.title == "Show Color Name")
+    let command = ExtensionCommand(
+      folder: URL(fileURLWithPath: "/tmp/x"), manifest: manifest, command: manifest.commands[0],
+      icon: nil)
+    func sent(_ set: [String: String]) -> String {
+      String(decoding: command.request(query: "", preferences: set), as: UTF8.self)
+    }
+    // At its default, and false without one; as set in Settings once it is.
+    #expect(sent([:]).contains(#""preferences":{"names":"true","sound":"false"}"#))
+    #expect(
+      sent(["names": "false", "sound": "true"])
+        .contains(#""preferences":{"names":"false","sound":"true"}"#))
   }
 
   @Test func aFieldShowsForOneChoiceAndADraftIsNamedByItsFirstLine() throws {

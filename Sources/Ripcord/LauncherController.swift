@@ -456,12 +456,16 @@ final class LauncherController: NSObject, NSWindowDelegate {
   }
   /// Each `list` command's list as it last answered, by its settings key, until Ripcord quits.
   private var lastLists: [String: ExtensionList] = [:]
-  /// The extension command whose list is open, and what it answered.
-  private var openExtension: (command: ExtensionCommand, list: ExtensionList)? {
+  /// The extension command whose list is open, what it answered, and for what typed: "" but
+  /// for a live command, which is asked again as that changes.
+  private var openExtension: (command: ExtensionCommand, list: ExtensionList, query: String)? {
     didSet {
       let list = openExtension?.list
-      // As an action left it too: a row it removed doesn't flash back on the next open.
-      if let open = openExtension { lastLists[open.command.settingsKey] = open.list }
+      // As an action left it too: a row it removed doesn't flash back on the next open. A live
+      // command's only as it answered nothing typed, which is what the next open shows.
+      if let open = openExtension, open.command.shows(answerFor: open.query, typed: "") {
+        lastLists[open.command.settingsKey] = open.list
+      }
       model.extensionTexts = (list?.placeholder, list?.empty, list?.noMatch)
     }
   }
@@ -930,6 +934,34 @@ final class LauncherController: NSObject, NSWindowDelegate {
     if model.argumentDropdown != nil { focusArgument(nil) }
     // A question belongs to the rows it was asked over; once they change it goes too.
     model.confirmation = nil
+    // A live command's rows answer something else than what's typed now: it's asked again.
+    if model.mode == .extensionList, let open = openExtension, open.command.command.live == true,
+      open.query != query
+    {
+      askLiveList(open.command)
+    }
+  }
+
+  /// Asks a live command for its list for what's typed, off the main thread, and shows it when
+  /// it comes. Each change of what's typed asks by itself, with no wait before it, so an answer
+  /// may come late or out of turn: one for what's no longer typed is dropped. A failure says
+  /// nothing and leaves the rows, as a line per keystroke would bury the screen.
+  private func askLiveList(_ command: ExtensionCommand) {
+    let query = model.query
+    let preferences = extensionPreferences[command.manifest.name] ?? [:]
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let result = ExtensionRunner.list(
+        command, query: query, preferences: preferences, path: ScriptRunner.loginPath)
+      DispatchQueue.main.async { [weak self] in
+        // Left meanwhile, or another command's list in its place: not this answer's to show.
+        guard let self, model.mode == .extensionList, openExtension?.command == command,
+          command.shows(answerFor: query, typed: model.query), case .success(let list) = result
+        else { return }
+        openExtension = (command, list, query)
+        // The row stays where it is, the first unless moved: what answers best is at the top.
+        refreshRows()
+      }
+    }
   }
 
   private func sections(for query: String) -> [SearchSection] {
@@ -1396,7 +1428,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
         case .success(let answer):
           if let text = answer.copy { self.perform(.copy(text)) }
           if let text = answer.paste { self.clipboard.pasteSnippet(text) }
-          if let line = answer.hud { HUD.show(line) }
+          if let line = answer.hud {
+            HUD.show(line, ExtensionList.Icon.hex(answer.color).map(HUD.Mark.swatch) ?? .none)
+          }
         case .failure(let failure): HUD.show("\(title): \(failure.message)", .failed)
         }
       }
@@ -1425,15 +1459,18 @@ final class LauncherController: NSObject, NSWindowDelegate {
     model.confirmation = nil
     isRunningExtensionAction = true
     let preferences = extensionPreferences[command.manifest.name] ?? [:]
+    let query = command.query(for: model.query)
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
       let result = ExtensionRunner.act(
-        command, action: name, data: action.data, preferences: preferences,
+        command, action: name, data: action.data, query: query, preferences: preferences,
         path: ScriptRunner.loginPath)
       DispatchQueue.main.async { [weak self] in
         self?.isRunningExtensionAction = false
         switch result {
         case .success(let answer):
-          if let line = answer.hud { HUD.show(line, .on) }
+          if let line = answer.hud {
+            HUD.show(line, ExtensionList.Icon.hex(answer.color).map(HUD.Mark.swatch) ?? .on)
+          }
           // Another command's list opened meanwhile isn't this one's to replace.
           guard let self, openExtension?.command == command else { return }
           if let form = answer.form {
@@ -1456,13 +1493,25 @@ final class LauncherController: NSObject, NSWindowDelegate {
           // Its choices where the row's actions were, as a built-in's submenu opens.
           if let menu = answer.menu {
             guard model.mode == .extensionList else { return }
-            let items = Search.menu(for: menu.actions, command: command)
+            let items = Search.menu(for: menu.actions, command: command, nested: true)
             guard !items.isEmpty else { return NSSound.beep() }
             model.menu = OpenMenu(title: menu.title ?? action.title, items: items, isRoot: false)
             return
           }
-          // Without one, the list couldn't be read again: what's shown stays.
-          if let list = answer.list { openExtension = (command, list) }
+          // Without one, the list couldn't be read again: what's shown stays. A live command's
+          // for what was typed then is asked for again when more was typed since.
+          if let list = answer.list {
+            if command.shows(answerFor: query, typed: model.query) {
+              openExtension = (command, list, query)
+            } else if model.mode == .extensionList {
+              askLiveList(command)
+            }
+          }
+          // Text it answers closes the panel, as a row's own copy or paste does; pasted only
+          // from the list still up, not into whatever app is in front once it was closed.
+          let pastes = panel.isVisible && model.mode == .extensionList
+          if model.mode == .extensionList, let text = answer.copy { perform(.copy(text)) }
+          if pastes, let text = answer.paste { perform(.pasteText(text)) }
           if model.mode == .extensionList { refreshRows(selecting: model.selected?.id) }
         case .failure(let failure):
           HUD.show("\(command.manifest.title): \(failure.message)", .failed)
@@ -1540,9 +1589,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
         path: ScriptRunner.loginPath)
       // Back at its list, the command is asked for it again, as after a run action.
       let fresh: Result<ExtensionList, ExtensionRunner.Failure>? =
-        if case .success(.done) = result, list != nil {
+        if case .success(.done) = result, let list {
           ExtensionRunner.list(
-            command, query: "", preferences: preferences, path: ScriptRunner.loginPath)
+            command, query: command.query(for: list.query), preferences: preferences,
+            path: ScriptRunner.loginPath)
         } else {
           nil
         }
@@ -1599,13 +1649,15 @@ final class LauncherController: NSObject, NSWindowDelegate {
             .first { errors[$0] != nil }
           return
         case .list(let shown, _):
-          openExtension = (command, shown)
+          // The submit's own list is what answers the query it's shown under.
+          openExtension = (command, shown, command.query(for: list?.query ?? ""))
           model.mode = .extensionList
           update(list?.query ?? "")
         case .done(let hud):
           if let list {
             switch fresh {
-            case .success(let shown)?: openExtension = (command, shown)
+            case .success(let shown)?:
+              openExtension = (command, shown, command.query(for: list.query))
             // Not over the submit's own line: the list stays as it was either way.
             case .failure(let failure)? where hud == nil:
               HUD.show("\(title): \(failure.message)", .failed)
@@ -2365,7 +2417,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       let (wasVisible, mode) = (panel.isVisible, model.mode)
       let preferences = extensionPreferences[command.manifest.name] ?? [:]
       func show(_ list: ExtensionList) {
-        openExtension = (command, list)
+        openExtension = (command, list, "")
         model.extensionTitle = command.manifest.title
         model.extensionCommand = (command.command.title, command.icon)
         open(.extensionList)
@@ -2380,11 +2432,14 @@ final class LauncherController: NSObject, NSWindowDelegate {
           guard let self else { return }
           if case .success(let list) = result { lastLists[key] = list }
           guard known == nil else {
-            // Still on it: the fresh rows take the old ones' place, the same row selected.
-            guard model.mode == .extensionList, openExtension?.command == command else { return }
+            // Still on it: the fresh rows take the old ones' place, the same row selected. Not
+            // a live command's once something is typed, which it's asked for by itself.
+            guard model.mode == .extensionList, openExtension?.command == command,
+              command.shows(answerFor: "", typed: model.query)
+            else { return }
             switch result {
             case .success(let list) where list != known:
-              openExtension = (command, list)
+              openExtension = (command, list, "")
               refreshRows(selecting: model.selected?.id)
             case .success: break
             case .failure(let failure):
@@ -3033,7 +3088,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
         self.perform(.copy(text))
         // As Raycast's says it, the nearest named color after it when asked.
         let name = self.showColorName ? ColorNames.nearest(to: color, count: 1).first?.name : nil
-        HUD.show("Copied color \(text)\(name.map { " (\($0))" } ?? "") to clipboard", .done)
+        HUD.show(
+          "Copied color \(text)\(name.map { " (\($0))" } ?? "") to clipboard", .swatch(color.hex))
       }
     }
   }
