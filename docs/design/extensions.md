@@ -594,3 +594,6 @@ extensions working.
 
 - How are first-party extensions installed: bundled with the app and on by default, or installed on
   first run? Needed before a built-in is removed, not for step 1.
+- What makes an extension Ripcord's own for a `privileged:` permission? Today it's the manifest's
+  `author`, which any folder linked in can claim. What it can then ask for is narrow (a tool of
+  macOS with plain arguments, named in the password prompt), but the claim itself isn't checked.
