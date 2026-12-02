@@ -32,6 +32,8 @@ public enum Store {
     /// The bundle identifier of the app it's for (Arc's, for Arc's commands); nil for one that
     /// needs no app. Ripcord offers it at the first launch only with that app installed.
     public var app: String?
+    /// The categories the Store's filter lists it under, by Raycast's names.
+    public var categories: [String] = []
 
     public var id: String { name }
 
@@ -56,7 +58,7 @@ public enum Store {
     public init(
       name: String, title: String, description: String = "", version: String = "",
       author: String = "", path: String, permissions: [String] = [], commands: [Command] = [],
-      icon: String? = nil, app: String? = nil
+      icon: String? = nil, app: String? = nil, categories: [String] = []
     ) {
       self.name = name
       self.title = title
@@ -68,6 +70,7 @@ public enum Store {
       self.commands = commands
       self.icon = icon
       self.app = app
+      self.categories = categories
     }
 
     /// Only its name, title and path must be there; synthesized decoding would require every key.
@@ -83,10 +86,12 @@ public enum Store {
       commands = try container.decodeIfPresent([Command].self, forKey: .commands) ?? []
       icon = try container.decodeIfPresent(String.self, forKey: .icon)
       app = try container.decodeIfPresent(String.self, forKey: .app)
+      categories = try container.decodeIfPresent([String].self, forKey: .categories) ?? []
     }
 
     private enum Key: String, CodingKey {
       case name, title, description, version, author, path, permissions, commands, icon, app
+      case categories
     }
 
     /// Ripcord's own, as its author says: shown as "Official" where another's shows its author.
@@ -154,6 +159,39 @@ public enum Store {
     }
     guard index.format == format else { throw Failure.newerIndex(index.format) }
     return index.extensions.compactMap(\.entry).filter { isValidName($0.name) }
+  }
+
+  /// What the Store's filter picks besides All Categories: what's installed, or one category.
+  public enum Filter: Hashable, Sendable {
+    case installed
+    case category(String)
+
+    public var title: String {
+      switch self {
+      case .installed: "Installed"
+      case .category(let name): name
+      }
+    }
+  }
+
+  /// The categories `entries` are in, each once, by name: the filter lists only these.
+  public static func categories(of entries: [Entry]) -> [String] {
+    Set(entries.flatMap(\.categories)).sorted {
+      $0.localizedStandardCompare($1) == .orderedAscending
+    }
+  }
+
+  /// Keeps `index`, index.json as fetched, at `file`, for the Store to list at once the next
+  /// time it opens.
+  public static func keep(_ index: Data, at file: URL) {
+    try? FileManager.default.createDirectory(
+      at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? index.write(to: file, options: .atomic)
+  }
+
+  /// The entries of the index kept at `file`; nil with none there, or one that no longer reads.
+  public static func kept(at file: URL) -> [Entry]? {
+    (try? Data(contentsOf: file)).flatMap { try? entries(from: $0) }
   }
 
   public static func isValidName(_ name: String) -> Bool {
@@ -297,13 +335,21 @@ public enum StoreAction: Equatable, Hashable, Sendable {
 extension Search {
   /// The Store's list: each extension the index has, by title, whose title or description holds
   /// what's typed; one installed is marked, one of another version marked as an update.
-  /// `icon` is where its icon is kept, once fetched.
+  /// `icon` is where its icon is kept, once fetched. With a `filter`, only those installed (one
+  /// with an update too), or those in its category.
   public static func storeSections(
     for query: String, entries: [Store.Entry], installed: [String: String],
-    icon: (String) -> URL?
+    filter: Store.Filter? = nil, icon: (String) -> URL?
   ) -> [SearchSection] {
     let typed = query.trimmingCharacters(in: .whitespaces)
     let rows = entries.filter {
+      switch filter {
+      case nil: true
+      case .installed: installed[$0.name] != nil
+      case .category(let category): $0.categories.contains(category)
+      }
+    }
+    .filter {
       typed.isEmpty || $0.title.localizedStandardContains(typed)
         || $0.description.localizedStandardContains(typed)
     }

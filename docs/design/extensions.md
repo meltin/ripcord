@@ -223,7 +223,8 @@ manifest.
   Raycast's repository keeps them, reviewed before merge.
   Its `index.json` (`"format": 1`), written from the manifests by a script that CI checks, is what
   the Store lists: each extension's name, title, description, version, author, permissions,
-  commands and icon.
+  commands, icon and categories. A manifest's optional `"categories"` are Raycast's names
+  (`"Developer Tools"`, `"Web"` …).
 - **The onboarding**, at the first launch and once for whoever used Ripcord before it had one,
   lists the Store's extensions as cards, all checked, each with the permissions it declares, and
   installs the ones left checked. A manifest's `"app"`, a
@@ -235,8 +236,14 @@ manifest.
   or update it, with no question as Raycast's asks none: the details list what it declares, and
   nothing in it runs until a command of its is used. Uninstalling asks first. A row says
   "Installed" or "Update" in a green outline, and "Official" for Ripcord's own (author `Ripcord`)
-  where another's names its author. It fetches the index and
-  icons only when it opens, or for the onboarding.
+  where another's names its author. The dropdown at the search bar's end (⌘P), as Raycast's,
+  lists Installed, then All Categories and the categories the index has, and works with what's
+  typed; it's back at All Categories each time the Store opens. It fetches the index and
+  icons only when it opens, or for the onboarding. The index last fetched is kept beside the
+  cached icons, so the list shows at once from it and is brought up to date in place when the
+  fresh one and then the icons come; a refresh that fails says so and leaves the list. Only with
+  none kept does the list load first. The onboarding and `ripcord ext update` always read the
+  fresh index.
 - **Installing** downloads the repository's archive and unpacks it with `tar` into a fresh
   temporary folder; nothing in it runs. The extension's folder is put in
   `~/.config/ripcord/extensions/<name>/` only when its name is lowercase letters, digits and

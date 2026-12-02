@@ -214,7 +214,8 @@ enum Tabler {
   @MainActor static func image(_ symbol: String, size: CGFloat) -> NSImage? {
     let key = "\(symbol)@\(size)"
     if let cached = cache[key] { return cached }
-    guard let name = names[symbol],
+    // A Tabler name as it is, for an icon no SF Symbol stood for.
+    guard let name = names[symbol] ?? (symbol.hasPrefix("outline/") ? symbol : nil),
       let url = Bundle.main.url(
         forResource: (name as NSString).lastPathComponent, withExtension: "svg",
         subdirectory: "Tabler/" + (name as NSString).deletingLastPathComponent),
