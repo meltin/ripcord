@@ -54,9 +54,11 @@ struct SearchView: View {
               : model.mode == .extensionList
                 ? model.extensionTexts.placeholder
                   ?? model.extensionTitle.map { "Search \($0)…" } ?? model.mode.placeholder
-                : model.mode.placeholder,
-            sidewaysArrows: model.mode == .emoji || model.mode == .datePicker,
-            shiftArrows: model.mode == .datePicker,
+                : model.mode == .extensionCalendar
+                  ? model.extensionCommand?.title ?? model.mode.placeholder
+                  : model.mode.placeholder,
+            sidewaysArrows: model.mode == .emoji || model.mode.isCalendar,
+            shiftArrows: model.mode.isCalendar,
             // At the root too: Tab opens a command that has no fields.
             takesTab: model.argumentScript != nil || model.mode == .root,
             // Back from an argument field, it selects what it holds, as Raycast's does.
@@ -146,7 +148,7 @@ struct SearchView: View {
         Image(nsImage: shown.image).resizable().scaledToFit()
           .frame(maxWidth: shown.image.size.width, maxHeight: shown.image.size.height)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
-      } else if model.mode == .datePicker {
+      } else if model.mode.isCalendar {
         DateGrid(dates: model.dates, onCommand: onCommand)
       } else if model.sections.isEmpty {
         EmptyState(
@@ -205,9 +207,12 @@ struct SearchView: View {
         selected: model.selected, mode: model.mode, command: model.footerCommand,
         extensionCommand: model.mode == .extensionList || model.mode == .extensionImage
           ? model.extensionCommand
-          : model.mode == .extensionForm
-            ? model.extensionCommand.map { (model.extensionForm?.title ?? $0.title, $0.icon) }
-            : nil,
+          : model.mode == .extensionCalendar
+            // What its command answered for the days picked, where Pick Date writes them.
+            ? model.extensionCommand.map { (model.selected?.title ?? $0.title, $0.icon) }
+            : model.mode == .extensionForm
+              ? model.extensionCommand.map { (model.extensionForm?.title ?? $0.title, $0.icon) }
+              : nil,
         submitTitle: model.extensionForm?.submit ?? "Submit",
         pasteTarget: model.pasteTarget, onCommand: onCommand)
     }
@@ -355,7 +360,7 @@ private struct EmptyState: View {
       "Type words to find the files in your home folder that hold them."
     case .filesContent:
       "No file in your home folder holds words starting with “\(query)”."
-    case .datePicker, .extensionImage:
+    case .datePicker, .extensionImage, .extensionCalendar:
       ""
     case .emoji:
       "No emoji or symbol matches “\(query)”."
@@ -3230,7 +3235,7 @@ extension LauncherMode {
     case .runningApps: "Search running apps…"
     case .files: "Search Files…"
     case .filesContent: "Search inside files…"
-    case .datePicker: "Pick Date"
+    case .datePicker, .extensionCalendar: "Pick Date"
     case .scriptOutput: "Script Output"
     case .pick: "Pick a Line…"
     case .extensionList: "Search…"

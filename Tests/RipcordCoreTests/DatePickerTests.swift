@@ -153,4 +153,77 @@ struct DatePickerTests {
     // A config from before Pick Date reads its defaults.
     #expect(try JSONDecoder().decode(DatePickerSettings.self, from: Data("{}".utf8)) == .init())
   }
+
+  private func request(_ dates: ExtensionDates?) -> String {
+    let command = ExtensionManifest.Command(name: "d", title: "D", mode: "calendar", run: "bin/d")
+    let manifest = ExtensionManifest(apiVersion: 1, name: "e", title: "E", commands: [command])
+    return String(
+      decoding: ExtensionCommand(
+        folder: URL(fileURLWithPath: "/tmp/e"), manifest: manifest, command: command
+      ).request(query: "", dates: dates), as: UTF8.self)
+  }
+
+  @Test func anExtensionIsAskedWithTheDaysPickedEarliestFirst() throws {
+    var dates = DateSelection(day: try day(12, 5), calendar: Self.calendar)
+    dates.click(try day(12, 3), command: true)
+    #expect(dates.dates == .days(["2026-12-03", "2026-12-05"]))
+    #expect(request(dates.dates).contains(#""dates":{"days":["2026-12-03","2026-12-05"]}"#))
+    // Never `lines`, and no `dates` in any other request.
+    #expect(!request(dates.dates).contains("lines"))
+    #expect(!request(nil).contains("dates"))
+  }
+
+  @Test func anExtensionIsAskedWithARangesEndsTheEarlierFirst() throws {
+    var dates = DateSelection(day: try day(12, 10), calendar: Self.calendar)
+    dates.click(try day(12, 3), shift: true)
+    #expect(dates.dates == .range(from: "2026-12-03", to: "2026-12-10"))
+    #expect(request(dates.dates).contains(#""dates":{"from":"2026-12-03","to":"2026-12-10"}"#))
+  }
+
+  /// A day is its own in the calendar's zone, whatever the Mac's: the same moment is the 3rd
+  /// on Kiritimati and still the 2nd in Pago Pago, a day apart.
+  @Test func aDayPickedIsItsOwnWhateverTheZone() throws {
+    let moment = try #require(
+      Self.calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 23)))
+    for (zone, day) in [("Pacific/Kiritimati", "2026-12-03"), ("Pacific/Pago_Pago", "2026-12-02")] {
+      var calendar = Calendar(identifier: .gregorian)
+      calendar.timeZone = try #require(TimeZone(identifier: zone))
+      #expect(DateSelection(day: moment, calendar: calendar).dates == .days([day]))
+    }
+  }
+
+  @Test func anExtensionsCalendarActsOnlyOnTheAnswerForTheDaysPickedNow() {
+    let (third, fourth) = (ExtensionDates.days(["2026-12-03"]), ExtensionDates.days(["2026-12-04"]))
+    var ask = CalendarAsk()
+    // Asked and not answered yet: Return waits, and acts once the answer is in. The cursor
+    // alone moving asks nothing more.
+    let first = [ask.ask(third), ask.act(0)]
+    #expect(first == [true, false])
+    #expect(ask.waiting == 0)
+    let answered = [ask.answer(for: third), ask.act(0), ask.ask(third)]
+    #expect(answered == [true, true, false])
+    // Another day picked: the answer kept is the 3rd's, so ⌘↵ waits for the 4th's. The 3rd's
+    // again, come late, is dropped and lets nothing act.
+    let stale = [ask.ask(fourth), ask.act(1), ask.answer(for: third), ask.act(1)]
+    #expect(stale == [true, false, false, false])
+    let current = ask.answer(for: fourth)
+    #expect(current)
+    #expect(ask.waiting == 1)
+    let acted = ask.act(1)
+    #expect(acted)
+    #expect(ask.waiting == nil)
+    // Days picked again drop an action that waited for the ones before.
+    let moved = [ask.ask(third), ask.act(0), ask.ask(fourth)]
+    #expect(moved == [true, false, true])
+    #expect(ask.waiting == nil)
+    // Stopped, as hiding does: the same days are asked again, answered or not, and until that
+    // answers nothing acts.
+    let pending = ask.ask(third)
+    ask.stop()
+    let again = [ask.ask(third), ask.answer(for: third), ask.ask(third)]
+    #expect(pending && again == [true, true, false])
+    ask.stop()
+    let left = [ask.act(0), ask.ask(third)]
+    #expect(left == [false, true])
+  }
 }

@@ -162,8 +162,13 @@ enum LauncherMode: CaseIterable {
   case extensionForm
   /// An extension's `run` command's picture, up while the command runs.
   case extensionImage
+  /// An extension's `calendar` command: Pick Date's calendar, the days picked answered by it.
+  case extensionCalendar
   /// The Store's list, and one extension's details.
   case store, storeDetail
+
+  /// Pick Date's calendar is what shows, the built-in's or an extension's.
+  var isCalendar: Bool { self == .datePicker || self == .extensionCalendar }
 
   /// A form, with no query or rows: the footer names it, and ⌘↵ saves it.
   var isForm: Bool {
@@ -186,7 +191,7 @@ enum LauncherMode: CaseIterable {
     case .emoji: .searchEmoji
     case .scriptOutput: nil
     case .notes: .searchNotes
-    case .pick, .extensionList, .extensionForm, .extensionImage: nil
+    case .pick, .extensionList, .extensionForm, .extensionImage, .extensionCalendar: nil
     case .store, .storeDetail: .store
     }
   }
@@ -207,6 +212,8 @@ final class LauncherModel {
       // An extension's list left any way while its command still runs: the command is stopped,
       // so what it holds, as Clean Keyboard's lock, never outlives its screen.
       if oldValue == .extensionList, mode != .extensionList { extensionRunning = nil }
+      // An extension's calendar left any way: what it asked last isn't waited for.
+      if oldValue == .extensionCalendar, mode != .extensionCalendar { calendarAsk = nil }
       // The picture's screen left any way, before its command answered: the command is stopped.
       guard oldValue == .extensionImage, mode != .extensionImage else { return }
       extensionImage?.cancel.cancel()
@@ -250,6 +257,11 @@ final class LauncherModel {
   var extensionFormFocusRequest: String?
   /// Pick Date's calendar: the days picked and the month shown.
   var dates = DateSelection()
+  /// What stops the command an extension's calendar asked last, while it hasn't answered.
+  /// Replaced or cleared, that command is stopped.
+  var calendarAsk: ExtensionRunner.Cancel? {
+    didSet { if oldValue !== calendarAsk { oldValue?.cancel() } }
+  }
   var query = ""
   var sections: [SearchSection] = []
   var selection = 0
@@ -491,6 +503,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
       )
     }
   }
+  /// The extension command whose calendar is open, its last answer, which days that and the
+  /// asking are for, and whether its failing was said since it last answered.
+  private var shownCalendar:
+    (command: ExtensionCommand, list: ExtensionList?, ask: CalendarAsk, saidFailure: Bool)?
   /// What the open form held as its command answered it, to tell a draft from what it was
   /// filled with; nil for one filled from a draft, which stays one.
   private var formOpening: [String: String]?
@@ -803,6 +819,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
     isPlacing = false
     switchInputSource()
     panel.makeKeyAndOrderFront(nil)
+    // An extension's calendar come back to: hiding stopped what it had asked.
+    askCalendar()
   }
 
   private func switchInputSource() {
@@ -871,6 +889,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
       keepingMode && model.mode != .pick && model.mode != .extensionImage
       && model.extensionRunning == nil
     model.extensionRunning = nil
+    // A calendar's asking stops, and is done again for the same days when it's come back to:
+    // its options may be changed meanwhile.
+    model.calendarAsk = nil
+    shownCalendar?.ask.stop()
     finishPick(nil)
     finishQuestion(false)
     model.backdrop?.stop()
@@ -1054,7 +1076,91 @@ final class LauncherController: NSObject, NSWindowDelegate {
   }
 
   /// Quitting: a command still running for its list goes with the app.
-  func stopExtension() { model.extensionRunning = nil }
+  func stopExtension() {
+    model.extensionRunning = nil
+    model.calendarAsk = nil
+  }
+
+  /// Opens an extension's `calendar` command: Pick Date's calendar, today again each time as
+  /// Pick Date's starts, its command asked what the days picked come to.
+  private func openCalendar(_ command: ExtensionCommand) {
+    let isOpen =
+      panel.isVisible && model.mode == .extensionCalendar && shownCalendar?.command == command
+    if !isOpen {
+      model.dates = DateSelection()
+      shownCalendar = (command, nil, CalendarAsk(), false)
+    }
+    model.extensionCommand = (command.command.title, command.icon)
+    open(.extensionCalendar)
+    askCalendar()
+  }
+
+  /// Asks the open calendar's command what the days picked come to, off the main thread, once
+  /// for each change of them: the cursor or the month moving alone asks nothing. The calendar
+  /// never waits for it; the answer only fills the bar. One asked before and still running is
+  /// stopped, and an answer for days no longer picked is dropped. A failure is said only where
+  /// something waited for the answer: the first time, or an action.
+  private func askCalendar() {
+    // Not for a calendar its own hotkey just closed.
+    guard panel.isVisible, model.mode == .extensionCalendar,
+      let command = shownCalendar?.command
+    else { return }
+    let dates = model.dates.dates
+    guard shownCalendar?.ask.ask(dates) == true else { return }
+    let preferences = extensionPreferences[command.manifest.name] ?? [:]
+    let cancel = ExtensionRunner.Cancel()
+    model.calendarAsk = cancel
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let result = ExtensionRunner.list(
+        command, query: "", dates: dates, preferences: preferences,
+        path: ScriptRunner.loginPath, cancel: cancel)
+      DispatchQueue.main.async { [weak self] in
+        // Stopped meanwhile, as leaving or other days picked do: its answer is dropped.
+        guard let self, !cancel.isCancelled, model.calendarAsk === cancel else { return }
+        model.calendarAsk = nil
+        switch result {
+        case .success(let list):
+          guard shownCalendar?.ask.answer(for: dates) == true else { return }
+          let waiting = shownCalendar?.ask.waiting
+          let before = model.selected
+          shownCalendar?.list = list
+          refreshRows()
+          // ⌘K's actions were the answer before's.
+          if model.selected != before { model.menu = nil }
+          shownCalendar?.saidFailure = false
+          // What waited runs now, or has nothing to run: either way it waits no more.
+          guard let waiting, shownCalendar?.ask.act(waiting) == true else { return }
+          guard let row = model.selected, row.actions.indices.contains(waiting) else {
+            return NSSound.beep()
+          }
+          perform(row.actions[waiting].action)
+        case .failure(let failure):
+          // Once, not for every arrow after it.
+          let waited =
+            shownCalendar?.ask.waiting != nil
+            || (shownCalendar?.list == nil && shownCalendar?.saidFailure == false)
+          shownCalendar?.saidFailure = true
+          // The answer before isn't for these days: the bar names the command again, and
+          // whatever is picked next is asked afresh.
+          shownCalendar?.list = nil
+          shownCalendar?.ask = CalendarAsk()
+          model.menu = nil
+          refreshRows()
+          if waited, failure != .cancelled {
+            HUD.show("\(command.manifest.title): \(failure.message)", .failed)
+          }
+        }
+      }
+    }
+  }
+
+  /// Whether the action at `index` of the open calendar's answer runs now: only when that answer
+  /// is for the days picked now. Otherwise it waits for the one that is, asked again if the
+  /// last asking failed, and runs then.
+  private func calendarActs(_ index: Int) -> Bool {
+    askCalendar()
+    return shownCalendar?.ask.act(index) ?? true
+  }
 
   private func sections(for query: String) -> [SearchSection] {
     if model.mode == .clipboard {
@@ -1124,6 +1230,17 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
     if model.mode == .scriptCommands {
       return Search.scriptCommandSections(for: query, scripts: scripts, items: items)
+    }
+    if model.mode == .extensionCalendar {
+      // The answer's first item alone, as Pick Date has one row: its title in the bar, its
+      // actions on Return and ⌘K. The one before stays until the next answers.
+      guard let shown = shownCalendar, let list = shown.list,
+        let item = list.sections.first?.items.first,
+        let row = Search.extensionSections(for: "", list: list, command: shown.command)
+          .flatMap(\.results)
+          .first(where: { $0.id == "extension-item:\(shown.command.settingsKey):\(item.id)" })
+      else { return [] }
+      return [SearchSection(title: "Date", results: [row])]
     }
     if model.mode == .extensionList, let openExtension {
       return Search.extensionSections(
@@ -1259,11 +1376,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
       }
     }
     if model.mode.isForm, case .submit = command { return saveForm() }
-    if model.mode == .datePicker, let moved = dateMove(command) {
+    if model.mode.isCalendar, let moved = dateMove(command) {
       moved(&model.dates)
       // A click on a day while ⌘K is open: its actions were for the days picked before.
       model.menu = nil
-      return refreshRows()
+      refreshRows()
+      return askCalendar()
     }
     let count = model.results.count
     if model.mode == .emoji, let moved = gridSelection(after: command) {
@@ -1279,6 +1397,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
       model.emojiCategory = category
       update(model.query)
     case .submit:
+      // An extension's calendar that hasn't answered yet: Return waits for its first action.
+      // One whose answer for these days held nothing to run has nothing to wait for.
+      if model.mode == .extensionCalendar, model.selected == nil {
+        if calendarActs(0) { NSSound.beep() }
+        return
+      }
       guard let selected = model.selected else { return NSSound.beep() }
       // ⌥↵ and ⇧↵ reach here as Return; a row with an action for them runs it.
       let flags = NSApp.currentEvent?.modifierFlags ?? []
@@ -1998,7 +2122,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     switch row.action {
     case .run(let command): LauncherMode.allCases.contains { !$0.isForm && $0.command == command }
     case .openExtension(let key):
-      extensions.first { $0.settingsKey == key }?.command.mode == "list"
+      ["list", "calendar"].contains(extensions.first { $0.settingsKey == key }?.command.mode)
     default: false
     }
   }
@@ -2170,11 +2294,12 @@ final class LauncherController: NSObject, NSWindowDelegate {
   private func spaceMarksDay(_ event: NSEvent) -> Bool {
     guard event.keyCode == UInt16(kVK_Space),
       event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]),
-      model.mode == .datePicker, model.menu == nil, model.configureEditor == nil,
+      model.mode.isCalendar, model.menu == nil, model.configureEditor == nil,
       (panel.firstResponder as? NSTextView)?.hasMarkedText() != true
     else { return false }
     model.dates.mark()
     refreshRows()
+    askCalendar()
     return true
   }
 
@@ -2422,6 +2547,14 @@ final class LauncherController: NSObject, NSWindowDelegate {
       saveForm()
       return true
     }
+    // An extension's calendar with no answer to show: ⌘↵ waits for its second action, and ⌘K
+    // has none to list yet, where Ripcord's own menu would open.
+    if model.mode == .extensionCalendar, model.selected == nil, flags == .command,
+      key == "\r" || key == "k"
+    {
+      if key == "k" || calendarActs(1) { NSSound.beep() }
+      return true
+    }
     if flags == .command, key == "k", !model.mode.isForm {
       toggleMenu(root: false)
       return true
@@ -2482,6 +2615,15 @@ final class LauncherController: NSObject, NSWindowDelegate {
 
   /// Runs a result's action; also what app, command and Quicklink hotkeys call.
   func perform(_ action: SearchResult.Action) {
+    // An action of an extension's calendar's answer, however it was asked for: only the answer
+    // for the days picked now acts.
+    if model.mode == .extensionCalendar,
+      let index = model.selected?.actions.firstIndex(where: { $0.action == action }),
+      !calendarActs(index)
+    {
+      model.menu = nil
+      return
+    }
     // Like Raycast, the panel stays open and glides home, so the reset is visible at once.
     if action == .run(.resetWindowPosition) { return resetPosition() }
     if case .pick(let index) = action {
@@ -2534,6 +2676,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       else { return NSSound.beep() }
       if command.command.mode == "run" { return runExtension(command) }
       if command.command.mode == "form" { return openExtensionForm(command) }
+      if command.command.mode == "calendar" { return openCalendar(command) }
       // Over an extension's open list, its own hotkey's too, the panel closes, as open(_:) has
       // it: nothing is asked for a list that won't show, which could start what only leaving
       // its screen stops.

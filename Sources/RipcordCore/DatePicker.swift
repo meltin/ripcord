@@ -219,6 +219,86 @@ public struct DateSelection: Equatable, Sendable {
   }
 }
 
+/// The days picked, as an extension's `calendar` command is asked with them: each `yyyy-MM-dd`
+/// in the calendar's own time zone, never a moment, so a day is the same day wherever it's read.
+public enum ExtensionDates: Encodable, Equatable, Sendable {
+  /// Earliest first.
+  case days([String])
+  case range(from: String, to: String)
+
+  private enum CodingKeys: String, CodingKey { case days, from, to }
+
+  public func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    switch self {
+    case .days(let days): try container.encode(days, forKey: .days)
+    case .range(let from, let to):
+      try container.encode(from, forKey: .from)
+      try container.encode(to, forKey: .to)
+    }
+  }
+}
+
+extension DateSelection {
+  /// What's picked, for an extension's command: a range's ends the earlier first.
+  public var dates: ExtensionDates {
+    // From the calendar's own parts: a formatter could write another zone's or era's day.
+    let text: (Date) -> String = { day in
+      let parts = calendar.dateComponents([.year, .month, .day], from: day)
+      return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+    switch picked {
+    case .days(let days): return .days(days.sorted().map(text))
+    case .range(let start, let end):
+      return .range(from: text(min(start, end)), to: text(max(start, end)))
+    }
+  }
+}
+
+/// What an extension's calendar has asked its command and what came back, so Return acts on
+/// the days as picked now: an answer for days picked before is never used.
+public struct CalendarAsk: Equatable, Sendable {
+  /// The days the command was last asked with, answered or not.
+  public private(set) var asked: ExtensionDates?
+  /// The days the answer kept is for.
+  public private(set) var answered: ExtensionDates?
+  /// The action to run once the days asked are answered, by its place among the answer's.
+  public private(set) var waiting: Int?
+
+  public init() {}
+
+  /// Whether to ask for `picked`: not again for the days already asked, as the cursor alone
+  /// moving leaves them. Days picked anew drop an action that waited for the ones before.
+  public mutating func ask(_ picked: ExtensionDates) -> Bool {
+    guard asked != picked else { return false }
+    asked = picked
+    waiting = nil
+    return true
+  }
+
+  /// An answer came for `dates`: false when other days are asked by now, and it's dropped.
+  public mutating func answer(for dates: ExtensionDates) -> Bool {
+    guard dates == asked else { return false }
+    answered = dates
+    return true
+  }
+
+  /// An action asked for: true to run it now, the answer kept being for the days asked; else
+  /// it waits for that answer.
+  public mutating func act(_ index: Int) -> Bool {
+    guard asked != nil, answered == asked else {
+      waiting = index
+      return false
+    }
+    waiting = nil
+    return true
+  }
+
+  /// The calendar was left: nothing waits, and the same days are asked again when it's come
+  /// back to, answered or not, as an option changed meanwhile changes what they come to.
+  public mutating func stop() { self = CalendarAsk() }
+}
+
 extension Search {
   /// Pick Date's one row: what Return pastes or copies, with both on ⌘K.
   public static func datePickerSections(

@@ -10,7 +10,7 @@
 - **Anyone can write one, in any language.** An extension is a folder with a manifest and
   executables. Shell, Python, Bun, Deno or a compiled binary all work.
 - **Most features move out.** Bookmarks, Coffee, Lid Awake, Sleep Timer, Color Picker, Clean
-  Keyboard, HTTP Status Codes, Dummy Text, Git Repos, CleanShot X and Arc become extensions in their own repositories.
+  Keyboard, Date Picker, HTTP Status Codes, Dummy Text, Git Repos, CleanShot X and Arc become extensions in their own repositories.
 - **The panel stays as fast as it is.** Opening the panel and typing run no extension code by
   default (#220).
 
@@ -78,7 +78,9 @@ my-extension/
   older Ripcord draws a checkbox as a text field.
 - `app`, the bundle identifier of the app an extension is for, draws that app's icon on its
   commands, and keeps them out of the root search on a Mac without the app.
-- `mode` is one of `list`, `detail`, `form`, `run` (no view, as a Script Command) or `background`.
+- `mode` is one of `list`, `detail`, `form`, `calendar`, `run` (no view, as a Script Command) or
+  `background`. A command whose mode a Ripcord doesn't know is left out of the root search, and
+  the extension's other commands stay: so an older Ripcord does with a `calendar` command.
 - `arguments` are the fields beside the search bar, as a Script Command's (`type` `text`,
   `password` or `dropdown` with its `data` choices, `placeholder`, `optional`), each with the
   `name` its value goes under in the request. A field sends what it shows: one left alone is `""`,
@@ -253,6 +255,55 @@ seconds it has otherwise ending it under the picture.
   once it differs from what the command filled it with, and gone once it's submitted. Opening the
   command again asks it for its form with the draft as `arguments`, to fill it from.
 
+### A calendar command
+
+An extension can't draw a view, so the calendar is Ripcord's, as Raycast keeps its date picker
+while the extension gets the date. A command with `"mode": "calendar"` opens the calendar Pick
+Date has: several days, ⇧-arrow and ⇧-click ranges, Space to mark, the months paged, today
+marked. The search field names the command, and the bar at the bottom shows the extension's icon.
+
+As it opens, and each time the days picked change, the command runs with the usual request and
+the days under `dates`: `{"days": ["2026-12-03", "2026-12-05"]}` for days picked one by one,
+earliest first, or `{"from": "2026-12-03", "to": "2026-12-10"}` for a range, `from` the earlier.
+A day is `yyyy-MM-dd` as the calendar shows it, in the Mac's time zone and always Gregorian,
+never a moment, so it needs no time zone to read. There is no `lines`: it answers once.
+
+```json
+{ "apiVersion": 1, "command": "pick", "query": "", "arguments": {}, "preferences": {},
+  "dates": { "days": ["2026-12-03", "2026-12-05"] } }
+```
+
+The answer is a list's, of which the first item of the first section is all that's used:
+
+```json
+{ "sections": [{ "items": [
+  { "id": "dates", "title": "2026/12/03(木), 2026/12/05(土)", "actions": [
+    { "type": "paste", "title": "Paste to App", "text": "2026/12/03(木), 2026/12/05(土)" },
+    { "type": "copy", "title": "Copy to Clipboard", "text": "2026/12/03(木), 2026/12/05(土)" }
+  ] }
+] }] }
+```
+
+Its `title` is what the bar shows, where Pick Date writes the days, and its `actions` are the
+calendar's: Return and a double-click run the first, ⌘Return the second, ⌘K lists them. They are
+a row's actions (`paste`, `copy`, `open`, `reveal`, `menu`), but for `run`, which a calendar
+doesn't take yet. Nothing else of the answer is drawn.
+
+- **The calendar never waits.** Arrows and clicks move it at once; the ask runs off the main
+  thread within the command's timeout, as a list's, and only fills the bar. Each change asks by
+  itself and stops the one before; the cursor or the month moving alone, with the same days
+  picked, asks nothing. Until the first answer the bar names the command, and while a later one
+  is on its way it keeps the title before.
+- **An action is for the days picked now.** Return pressed while the answer shown is for days
+  picked before, or none has come, waits for the answer to the days as they are and runs its
+  action then: an earlier answer is never used. Picking other days meanwhile drops the wait.
+  Before the first answer Return and ⌘Return wait so; ⌘K has nothing to list yet.
+- A failure is said only where something waited for the answer, an action or the first one, and
+  then once until an answer comes, as a line for every arrow would bury the screen; the bar
+  names the command again.
+- Leaving the calendar or hiding the panel stops a command still asked. The panel opened again
+  soon after comes back to the calendar as it was, and asks again if that answer never came.
+
 ### Background commands
 
 Coffee, Lid Awake and Sleep Timer keep something going after the panel closes.
@@ -381,7 +432,7 @@ manifest.
 | Step | Contract adds | Moves out |
 | --- | --- | --- |
 | 1 | Manifest, `list`, `run`, actions, preferences, install from Git | Search Bookmarks, HTTP Status Codes, Dummy Text, Search Repositories, CleanShot X, Arc |
-| 2 | `form`, `detail`, storage, compiled executables | Add Bookmark, Clone Repo, Color Picker, Clean Keyboard |
+| 2 | `form`, `detail`, `calendar`, storage, compiled executables | Add Bookmark, Clone Repo, Color Picker, Clean Keyboard, Date Picker |
 | 3 | `background`, events, status, cleanup, `privileged` | Coffee, Sleep Timer, Lid Awake |
 
 A built-in leaves the app only when its extension matches it in speed and looks, measured as #220
@@ -391,7 +442,8 @@ Store only. Arc's commands went with Arc. Bookmarks went once forms reached exte
 Repositories, Clone Repo and Remove Repo after it. Color Picker went once the Store could fetch a
 compiled executable, its loupe, and a `run` command could show a picture, its wheel. Clean Keyboard
 went once a list could be answered again in lines while its command runs, its countdown, and
-leaving the list stopped the command, its lock.
+leaving the list stopped the command, its lock. Date Picker is on its way: a `calendar` command
+opens its calendar, and the built-in Pick Date stays beside it until its extension matches it.
 
 ## Compared with Raycast and dupin
 
