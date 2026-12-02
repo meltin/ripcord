@@ -466,7 +466,7 @@ private enum RowIcon {
     let scale = view.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
     // Everything ResultIcon draws from, so a changed icon is drawn again.
     let key =
-      "\(dark) \(scale) \(result.id) \(result.kind) \(result.action) \(result.title) \(result.symbol ?? "")"
+      "\(dark) \(scale) \(result.id) \(result.kind) \(result.action) \(result.title) \(result.symbol ?? "") \(result.thumbnail?.path ?? "")"
       as NSString
     if let image = cache.object(forKey: key) { return image }
     // 28 points, as app icons draw 3 points past the 22-point slot on each side.
