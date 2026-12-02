@@ -165,11 +165,11 @@ import Testing
     let first = Search.results(for: "s", apps: apps, quicklinks: [], items: items)
     #expect(first.first { $0.title == "Safari" }?.matched == [0])
     // A command found only by its group's name.
-    let coffeeBar = AppEntry(
-      url: URL(fileURLWithPath: "/Applications/Coffee Bar.app"), names: ["Coffee Bar"])
-    let coffee = Search.results(for: "coffee", apps: [coffeeBar], quicklinks: [])
-    #expect(coffee.first { $0.action == .run(.caffeinate) }?.matched == [])
-    #expect(coffee.first?.matched == [0, 1, 2, 3, 4, 5])
+    let notesBar = AppEntry(
+      url: URL(fileURLWithPath: "/Applications/Notes Bar.app"), names: ["Notes Bar"])
+    let notes = Search.results(for: "notes", apps: [notesBar], quicklinks: [])
+    #expect(notes.first { $0.action == .run(.createNote) }?.matched == [])
+    #expect(notes.first?.matched == [0, 1, 2, 3, 4])
   }
 
   @Test func emptyQueryShowsStartSections() {

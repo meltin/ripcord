@@ -55,6 +55,12 @@ enum SystemActions {
     case .shutDown:
       return sendToLoginWindow(AEEventID(kAEShutDown))
     case .sleep:
+      // The Lid Awake extension's `disablesleep 1` would keep the Mac awake; it sees the 0 and
+      // ends itself. Waited for, so it's set before the sleep. Only while that extension runs:
+      // another app's hold on sleep is left as it is.
+      if !ExtensionCommand.running("lid-awake").isEmpty {
+        PrivilegedRule.run("/usr/bin/sudo", ["-n", "/usr/bin/pmset", "-a", "disablesleep", "0"])
+      }
       return pmset("sleepnow")
     case .sleepDisplays:
       return pmset("displaysleepnow")

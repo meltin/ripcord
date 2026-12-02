@@ -51,8 +51,6 @@ final class SettingsModel {
   var onSetEmojiSkinTone: (Int?) -> Void = { _ in }
   /// Why the chosen backdrop shader isn't drawing; nil when it is, or it's off.
   var backdropError: String?
-  /// Whether Lid Awake is on, so its permission isn't removed from under it.
-  var lidAwakeOn = false
   /// Stops what the extension with this name runs in the background, and waits for its cleanup:
   /// before it's uninstalled, or its permission removed.
   var onStopExtension: (String) -> Void = { _ in }
@@ -490,9 +488,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
   case snippets = "Snippets"
   case systemActions = "System Actions"
   case windowManagement = "Window Management"
-  case coffee = "Coffee"
-  case sleepTimer = "Sleep Timer"
-  case lidAwake = "Lid Awake"
   case notes = "Notes"
   case scripts = "Script Commands"
   case emoji = "Emoji & Symbols"
@@ -507,7 +502,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .windowManagement: .layout(.leftHalf)
     case .clipboardHistory: BuiltinCommand.clipboardHistory.art
     case .snippets: BuiltinCommand.searchSnippets.art
-    case .sleepTimer: BuiltinCommand.sleepTimer.art
     case .notes: BuiltinCommand.ripcordNotes.art
     case .ripcord: BuiltinCommand.settings.art
     default: nil
@@ -525,9 +519,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .snippets: "doc.plaintext.fill"
     case .systemActions: "gearshape.fill"
     case .windowManagement: "rectangle.split.2x1.fill"
-    case .coffee: "cup.and.saucer.fill"
-    case .sleepTimer: "moon.zzz.fill"
-    case .lidAwake: "sun.max"
     case .notes: "note.text"
     case .emoji: "face.smiling"
     case .scripts: "terminal"
@@ -543,9 +534,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     case .quicklinks: .purple
     case .clipboardHistory: .red
     case .windowManagement: .indigo
-    case .coffee: .brown
-    case .sleepTimer: .indigo
-    case .lidAwake: .orange
     case .notes: .orange
     case .emoji: .orange
     case .scripts: .gray
@@ -571,12 +559,6 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
       "Lock, sleep, control music and volume, and manage apps, the Trash and disks."
     case .windowManagement:
       "Put the frontmost window in a half, quarter or third, or on another display."
-    case .sleepTimer:
-      "Sleep the Mac, or turn its display off, after a time typed after Sleep Timer, as in “sleep timer 30m”."
-    case .coffee:
-      "Keep the Mac awake, until Decaffeinate or for a time typed after Caffeinate, as in “caffeinate 1h 30m”."
-    case .lidAwake:
-      "Keep the Mac from sleeping, lid closed and on battery too, until turned off or for a time typed after Lid Awake, as in “lid awake 2h”. While on, the Mac doesn't sleep at all; Ripcord's Sleep and Sleep Timer turn it off first."
     case .scripts:
       "Raycast Script Commands in the folders below. Give one an alias or hotkey from its ⌘K in the panel."
     case .emoji:
@@ -590,9 +572,8 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
   /// The commands a page lists, by settings key; nil for pages built another way.
   var commandKeys: Set<String>? {
     switch self {
-    case .clipboardHistory, .snippets, .coffee, .sleepTimer, .lidAwake,
-      .notes, .emoji, .ripcord, .quicklinks,
-      .scripts, .fileSearch:
+    case .clipboardHistory, .snippets, .notes, .emoji, .ripcord, .quicklinks, .scripts,
+      .fileSearch:
       Set(BuiltinCommand.allCases.filter { $0.settingsPage == self }.map(\.settingsKey))
     case .systemActions:
       Set(SystemAction.allCases.map(\.settingsKey)).union(
@@ -622,7 +603,7 @@ private enum SettingText {
   static let pinnedRows = SettingsSearch.Item(
     title: "Active Rows",
     detail:
-      "Where Active, the rows of Lid Awake and Coffee while they're on, shows in the root search.")
+      "Where Active, the rows of what extensions run in the background, shows in the root search.")
   static let configFile = SettingsSearch.Item(
     title: "Config File",
     detail: "Every change here is saved to this file, and edits to the file show up here.")
@@ -701,27 +682,6 @@ private enum SettingText {
     detail:
       "When enabled, clipboard items are moved to the top of the history after a copy or paste action."
   )
-  static let lidAwakePermission = SettingsSearch.Item(
-    title: "Permission",
-    detail:
-      "Lid Awake runs pmset's disablesleep as root, allowed once with your administrator password for just that."
-  )
-  static let lidAwakeLowBattery = SettingsSearch.Item(
-    title: "Turn Off at Low Battery",
-    detail:
-      "On battery, Lid Awake turns itself off at this charge, so a closed Mac doesn't run flat.")
-  static let preventDisplay = SettingsSearch.Item(
-    title: "Prevent Display Sleep", detail: "Prevent the display from sleeping")
-  static let preventSystem = SettingsSearch.Item(
-    title: "Prevent System Sleep", detail: "Prevent the system from sleeping")
-  static let preventDisk = SettingsSearch.Item(
-    title: "Prevent Disk Sleep", detail: "Prevent the disk from sleeping")
-  static let preventSleepOnAC = SettingsSearch.Item(
-    title: "Prevent System Sleep on AC Power",
-    detail: "Keep the system awake while on AC power, for example with the lid closed.")
-  static let coffeeOnLaunch = SettingsSearch.Item(
-    title: "Start Caffeination When Ripcord Starts",
-    detail: "Keep the Mac awake, until Decaffeinate, from the next time Ripcord starts.")
   static let emojiColumns = SettingsSearch.Item(
     title: "Column Count", detail: "How many emoji each row of the grid has.")
   static let emojiPrimaryAction = SettingsSearch.Item(
@@ -808,12 +768,6 @@ extension SettingsPage {
           SettingText.emojiColumns, SettingText.emojiPrimaryAction, SettingText.emojiSkinTone,
           SettingText.disableInlineEmoji,
         ]
-      case .coffee:
-        [
-          SettingText.preventDisplay, SettingText.preventSystem, SettingText.preventDisk,
-          SettingText.preventSleepOnAC, SettingText.coffeeOnLaunch,
-        ]
-      case .lidAwake: [SettingText.lidAwakePermission, SettingText.lidAwakeLowBattery]
       case .clipboardHistory:
         [
           SettingText.keepHistoryFor, SettingText.maxEntries, SettingText.clearHistory,
@@ -847,13 +801,6 @@ extension BuiltinCommand {
     switch self {
     case .clipboardHistory: .clipboardHistory
     case .searchSnippets, .createSnippet, .exportSnippets, .importSnippets: .snippets
-    case .caffeinate, .decaffeinate, .toggleCaffeinate, .caffeinateFor, .caffeinateUntil,
-      .caffeinateWhile, .caffeinateStatus:
-      .coffee
-    case .sleepTimer, .stopSleepTimer, .sleepTimer15, .sleepTimer30, .sleepTimer45, .sleepTimer60,
-      .sleepTimer90:
-      .sleepTimer
-    case .lidAwake, .turnOffLidAwake: .lidAwake
     case .createQuicklink, .searchQuicklinks, .importQuicklinks, .exportQuicklinks: .quicklinks
     case .ripcordNotes, .createNote, .searchNotes: .notes
     case .runningApplications: .systemActions
@@ -985,41 +932,11 @@ struct SettingsView: View {
               }
               CommandsList(model: model, page: .scripts)
             }
-          case .lidAwake:
-            PageScroll(model: model) {
-              PageHeader(page: .lidAwake)
-              LidAwakeSettings(model: model)
-              CommandsList(model: model, page: .lidAwake)
-            }
           case .emoji:
             PageScroll(model: model) {
               PageHeader(page: .emoji)
               EmojiSettingsCard(model: model)
               CommandsList(model: model, page: .emoji)
-            }
-          case .coffee:
-            PageScroll(model: model) {
-              PageHeader(page: .coffee)
-              Card {
-                let rows: [(SettingsSearch.Item, WritableKeyPath<CoffeeSettings, Bool>)] = [
-                  (SettingText.preventDisplay, \.preventDisplay),
-                  (SettingText.preventSystem, \.preventSystem),
-                  (SettingText.preventDisk, \.preventDisk),
-                  (SettingText.preventSleepOnAC, \.preventSleepOnAC),
-                  (SettingText.coffeeOnLaunch, \.startOnLaunch),
-                ]
-                ForEach(rows.indices, id: \.self) { index in
-                  if index > 0 { Divider() }
-                  SettingRow(title: rows[index].0.title, description: rows[index].0.detail) {
-                    Toggle(
-                      rows[index].0.title, isOn: $model.config.coffee[dynamicMember: rows[index].1]
-                    )
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                  }
-                }
-              }
-              CommandsList(model: model, page: .coffee)
             }
           case .windowManagement:
             PageScroll(model: model) {
@@ -2830,68 +2747,7 @@ private struct SettingRow<Control: View>: View {
   }
 }
 
-/// Lid Awake's permission, granted and removed with the administrator password, and the
-/// battery level it turns itself off at.
-private struct LidAwakeSettings: View {
-  @Bindable var model: SettingsModel
-  @State private var allowed = false
-  @State private var hasRule = false
-  @State private var working = false
-
-  var body: some View {
-    Card {
-      SettingRow(
-        title: SettingText.lidAwakePermission.title,
-        description: SettingText.lidAwakePermission.detail
-      ) {
-        HStack(spacing: 10) {
-          Text(allowed ? "Allowed" : "Not allowed").foregroundStyle(.secondary)
-          // Remove… only for Ripcord's own rule; another app's may allow the same.
-          if hasRule {
-            Button("Remove…") { change(allow: false) }
-              .disabled(working || model.lidAwakeOn)
-              .help(model.lidAwakeOn ? "Turn Lid Awake off first." : "")
-          } else {
-            Button("Allow…") { change(allow: true) }.disabled(working)
-          }
-        }
-      }
-      Divider()
-      SettingRow(
-        title: SettingText.lidAwakeLowBattery.title,
-        description: SettingText.lidAwakeLowBattery.detail
-      ) {
-        Picker(SettingText.lidAwakeLowBattery.title, selection: $model.config.lidAwakeLowBattery) {
-          Text("Never").tag(0)
-          // One set in the file by hand stays listed, so the picker never goes blank.
-          let levels = Set([5, 10, 20, 30, model.config.lidAwakeLowBattery]).subtracting([0])
-          ForEach(levels.sorted(), id: \.self) { Text("\($0)%").tag($0) }
-        }
-        .labelsHidden()
-        .fixedSize()
-      }
-    }
-    .task { await refresh() }
-  }
-
-  private func refresh() async {
-    allowed = await Task.detached { LidAwake.isAllowed }.value
-    hasRule = LidAwake.hasRule
-  }
-
-  /// Off the main thread: macOS's password prompt waits for the user.
-  private func change(allow: Bool) {
-    working = true
-    Task {
-      _ = await Task.detached { allow ? LidAwake.allow() : LidAwake.disallow() }.value
-      await refresh()
-      working = false
-    }
-  }
-}
-
-/// An extension's `privileged:` permission, granted and removed with the administrator password
-/// as Lid Awake's is.
+/// An extension's `privileged:` permission, granted and removed with the administrator password.
 private struct PrivilegedSettings: View {
   let manifest: ExtensionManifest
   @Bindable var model: SettingsModel
@@ -2900,11 +2756,9 @@ private struct PrivilegedSettings: View {
   @State private var working = false
 
   var body: some View {
-    // The built-in Lid Awake's rule is the `lid-awake` extension's: not taken from under it.
-    let heldByBuiltIn = manifest.name == "lid-awake" && model.lidAwakeOn
     Card {
       SettingRow(
-        title: SettingText.lidAwakePermission.title,
+        title: "Permission",
         description:
           "\(manifest.title) runs this as root, allowed once with your administrator password for just that.",
         detail: Privileged.commands(of: manifest).joined(separator: "\n")
@@ -2913,9 +2767,7 @@ private struct PrivilegedSettings: View {
           Text(allowed ? "Allowed" : "Not allowed").foregroundStyle(.secondary)
           // Remove… only for Ripcord's own rule; another app's may allow the same.
           if hasRule {
-            Button("Remove…") { change(allow: false) }
-              .disabled(working || heldByBuiltIn)
-              .help(heldByBuiltIn ? "Turn Lid Awake off first." : "")
+            Button("Remove…") { change(allow: false) }.disabled(working)
           } else {
             Button("Allow…") { change(allow: true) }.disabled(working)
           }

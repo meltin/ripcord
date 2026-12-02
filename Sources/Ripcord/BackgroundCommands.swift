@@ -238,7 +238,7 @@ final class BackgroundCommands {
       let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
         MainActor.assumeIsolated { self?.onChange() }
       }
-      // .common, so it keeps counting while a menu is open, as Coffee's.
+      // .common, so it keeps counting while a menu is open.
       RunLoop.main.add(timer, forMode: .common)
       self.timer = timer
     } else if !counts {

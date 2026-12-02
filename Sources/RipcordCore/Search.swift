@@ -4,11 +4,6 @@ import Foundation
 public enum BuiltinCommand: CaseIterable, Sendable {
   case clipboardHistory, searchSnippets, createSnippet, exportSnippets, importSnippets
   case settings, store
-  case caffeinate, decaffeinate, toggleCaffeinate, caffeinateFor, caffeinateUntil
-  case caffeinateWhile, caffeinateStatus
-  case sleepTimer, stopSleepTimer
-  case sleepTimer15, sleepTimer30, sleepTimer45, sleepTimer60, sleepTimer90
-  case lidAwake, turnOffLidAwake
   case createQuicklink, searchQuicklinks, importQuicklinks, exportQuicklinks
   case searchEmoji
   case searchScriptCommands
@@ -16,18 +11,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
   case runningApplications
   case searchFiles
   case resetWindowPosition, checkForUpdates, quit
-
-  /// Raycast's Start 15, 30, 45, 60 and 90 Minute Sleep Timer: how long each waits.
-  public var sleepTimerMinutes: Int? {
-    switch self {
-    case .sleepTimer15: 15
-    case .sleepTimer30: 30
-    case .sleepTimer45: 45
-    case .sleepTimer60: 60
-    case .sleepTimer90: 90
-    default: nil
-    }
-  }
 
   public var title: String {
     switch self {
@@ -38,20 +21,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .importSnippets: "Import Snippets"
     case .settings: "Ripcord Settings"
     case .store: "Store"
-    case .caffeinate: "Caffeinate"
-    case .decaffeinate: "Decaffeinate"
-    case .toggleCaffeinate: "Toggle Caffeinate"
-    // Raycast's title, dots and all.
-    case .caffeinateFor: "Caffeinate for ..."
-    case .caffeinateUntil: "Caffeinate Until"
-    case .caffeinateWhile: "Caffeinate While"
-    case .caffeinateStatus: "Caffeinate Status"
-    case .sleepTimer: "Sleep Timer"
-    case .sleepTimer15, .sleepTimer30, .sleepTimer45, .sleepTimer60, .sleepTimer90:
-      "Start \(sleepTimerMinutes ?? 0) Minute Sleep Timer"
-    case .stopSleepTimer: "Stop Sleep Timer"
-    case .lidAwake: "Lid Awake"
-    case .turnOffLidAwake: "Turn Off Lid Awake"
     case .createQuicklink: "Create Quicklink"
     case .searchQuicklinks: "Search Quicklinks"
     case .importQuicklinks: "Import Quicklinks"
@@ -72,14 +41,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
   /// What its row says it belongs to.
   public var group: String {
     switch self {
-    case .caffeinate, .decaffeinate, .toggleCaffeinate, .caffeinateFor, .caffeinateUntil,
-      .caffeinateWhile, .caffeinateStatus:
-      "Coffee"
-    case .sleepTimer, .stopSleepTimer, .sleepTimer15, .sleepTimer30, .sleepTimer45, .sleepTimer60,
-      .sleepTimer90:
-      "Sleep Timer"
-    case .lidAwake: "Keep the Mac awake with the lid closed"
-    case .turnOffLidAwake: "Lid Awake"
     case .createQuicklink, .searchQuicklinks, .importQuicklinks, .exportQuicklinks: "Quicklinks"
     case .searchEmoji: "Emoji & Symbols"
     case .searchScriptCommands: "Script Commands"
@@ -101,19 +62,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .importSnippets: "command:import-snippets"
     case .settings: "command:settings"
     case .store: "command:store"
-    case .caffeinate: "command:caffeinate"
-    case .lidAwake: "command:lid-awake"
-    case .turnOffLidAwake: "command:turn-off-lid-awake"
-    case .decaffeinate: "command:decaffeinate"
-    case .toggleCaffeinate: "command:toggle-caffeinate"
-    case .caffeinateFor: "command:caffeinate-for"
-    case .caffeinateUntil: "command:caffeinate-until"
-    case .caffeinateWhile: "command:caffeinate-while"
-    case .caffeinateStatus: "command:caffeinate-status"
-    case .sleepTimer: "command:sleep-timer"
-    case .sleepTimer15, .sleepTimer30, .sleepTimer45, .sleepTimer60, .sleepTimer90:
-      "command:sleep-timer-\(sleepTimerMinutes ?? 0)"
-    case .stopSleepTimer: "command:stop-sleep-timer"
     case .createQuicklink: "command:create-quicklink"
     case .searchQuicklinks: "command:search-quicklinks"
     case .importQuicklinks: "command:import-quicklinks"
@@ -251,16 +199,6 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case controlApp(String, AppControl)
     /// Reset Ranking: the item with this key leaves Suggestions until it's opened again.
     case resetRanking(String)
-    /// Keeps the Mac awake for this many seconds; nil until Decaffeinate.
-    case caffeinate(TimeInterval?)
-    /// Sleeps the Mac, or only turns its display off, after this many seconds.
-    case sleepTimer(TimeInterval, displayOnly: Bool)
-    /// Keeps the Mac awake with its lid closed for this many seconds; nil until turned off.
-    case lidAwake(TimeInterval?)
-    /// Lets the Mac sleep with its lid closed again.
-    case stopLidAwake
-    /// Ends Coffee, from the row pinned while it's on.
-    case decaffeinate
     /// A menu of these items in the ⌘K card's place, as Raycast's Copy as… opens one.
     indirect case submenu(title: String, items: [MenuAction])
     /// Create Snippet's form filled with this text, as Raycast's Save as Snippet; Esc goes back.
@@ -672,8 +610,7 @@ public enum Search {
     for query: String, apps: [AppEntry], quicklinks: [Quicklink],
     items: [String: ItemSettings] = [:], favorites: [String] = [],
     drafts: SavedDrafts = SavedDrafts(), scripts: [ScriptCommand] = [],
-    extensions: [ExtensionCommand] = [], lidAwake: LidAwakeStatus? = nil,
-    coffee: CoffeeStatus? = nil, background: [BackgroundStatus] = [],
+    extensions: [ExtensionCommand] = [], background: [BackgroundStatus] = [],
     pinnedRows: PinnedRows = .aboveFavorites, runningKeys: Set<String> = [],
     ranking: Ranking = Ranking(), now: Date = .now
   ) -> [SearchSection] {
@@ -751,11 +688,9 @@ public enum Search {
     let applications = rest.filter { $0.kind == .application }.sorted {
       $0.title.localizedStandardCompare($1.title) == .orderedAscending
     }
-    // On, Lid Awake, Coffee and an extension's background command stay pinned with the way to
-    // turn them off, in one section, Active: at the top, or under Favorites.
-    let active =
-      [lidAwakeSection(lidAwake, now: now), coffeeSection(coffee, now: now)]
-      .compactMap { $0 }.flatMap(\.results) + backgroundRows(background, now: now)
+    // On, an extension's background command stays pinned with the way to turn it off, in one
+    // section, Active: at the top, or under Favorites.
+    let active = backgroundRows(background, now: now)
     let pinned =
       active.isEmpty ? [] : [SearchSection?(SearchSection(title: "Active", results: active))]
     let above = pinnedRows == .aboveFavorites
@@ -957,26 +892,6 @@ public enum Search {
         keyword: keyword, kind: .quicklink, action: .open(url))
     }
 
-    // "caffeinate 1h 30m" or "sleep timer 30m", or an alias and the time, as a Quicklink takes
-    // its query.
-    let caffeinateFor = typedDuration(after: .caffeinate, in: trimmed, items: items).map {
-      SearchResult(
-        id: "caffeinate-for", title: "Caffeinate for \(Coffee.format($0))",
-        subtitle: "Coffee", keyword: nil, kind: .command, action: .caffeinate($0))
-    }
-    let sleepIn =
-      typedDuration(after: .sleepTimer, in: trimmed, items: items).map { seconds in
-        [
-          SearchResult(
-            id: "sleep-in", title: "Sleep in \(Coffee.format(seconds))", subtitle: "Sleep Timer",
-            keyword: nil, kind: .command, action: .sleepTimer(seconds, displayOnly: false)),
-          SearchResult(
-            id: "display-off-in", title: "Turn Off Display in \(Coffee.format(seconds))",
-            subtitle: "Sleep Timer", keyword: nil, kind: .command,
-            action: .sleepTimer(seconds, displayOnly: true)),
-        ]
-      } ?? []
-
     // "search files report", or its alias and the name, as a Quicklink takes its query.
     let filesFor = typedArguments(after: .searchFiles, in: trimmed, items: items)
       .first { !$0.isEmpty }
@@ -986,13 +901,6 @@ public enum Search {
           subtitle: BuiltinCommand.searchFiles.group, keyword: nil, kind: .command,
           action: .searchFiles($0))
       }
-
-    let lidAwakeFor = typedDuration(after: .lidAwake, in: trimmed, items: items).map {
-      SearchResult(
-        id: "lid-awake-for", title: "Lid Awake for \(Coffee.format($0))",
-        subtitle: BuiltinCommand.lidAwake.group, keyword: nil, kind: .command,
-        action: .lidAwake($0))
-    }
 
     let everything = candidates(
       apps: apps, quicklinks: links, items: items, scripts: scripts, extensions: extensions,
@@ -1017,8 +925,8 @@ public enum Search {
         // Not colored when the alias was typed whole and the title wasn't ("sf" for Safari).
         let aliasTyped = (alias ?? .min) >= Fuzzy.exactClass
         let byTitle = title.map { $0 == named && ($0 >= Fuzzy.exactClass || !aliasTyped) } ?? false
-        // As Raycast, a command is found by the name of what it belongs to too ("coffee" lists
-        // Coffee's), below anything matched by its own name.
+        // As Raycast, a command is found by the name of what it belongs to too ("notes" lists
+        // Notes'), below anything matched by its own name.
         let group =
           own == nil && [.command, .script].contains(candidate.result.kind)
           ? Fuzzy.match(needle, in: candidate.result.subtitle) : nil
@@ -1053,8 +961,7 @@ public enum Search {
           id: "set-volume-typed", title: "Set Volume to \($0)%", subtitle: "System Actions",
           keyword: nil, kind: .command, action: .setVolume($0))
       }
-    let timed: [SearchResult] =
-      [filesFor, caffeinateFor, lidAwakeFor, volume].compactMap { $0 } + sleepIn
+    let timed: [SearchResult] = [filesFor, volume].compactMap { $0 }
     return [calculation].compactMap { $0 } + expanded + timed
       + ranked
   }
@@ -1145,16 +1052,6 @@ public enum Search {
       .sorted { ($0.score, $1.result.title) > ($1.score, $0.result.title) }
       .map(\.result)
     return results.isEmpty ? [] : [SearchSection(title: "Script Commands", results: results)]
-  }
-
-  /// The time typed after `command`'s title or alias, as in "caffeinate 1h 30m"; nil when it's
-  /// switched off or what follows isn't a time.
-  private static func typedDuration(
-    after command: BuiltinCommand, in query: String, items: [String: ItemSettings]
-  ) -> TimeInterval? {
-    // Each name that starts the query in turn, so an alias that starts with the title still works.
-    typedArguments(after: command, in: query, items: items).lazy.compactMap(Coffee.duration(from:))
-      .first
   }
 
   /// What's typed after `command`'s title or alias and a space, trimmed, for each of the two

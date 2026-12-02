@@ -44,72 +44,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.mainMenu = makeMainMenu()
     statusItem = makeStatusItem()
-    caffeinator.onChange = { [weak self] in
-      guard let self else { return }
-      showTimersInMenuBar()
-      launcher.coffeeStatus = caffeinator.status
-    }
-    launcher.onCaffeinate = { [weak self] seconds in
-      self?.caffeinate(for: seconds)
-    }
-    sleepTimer.onChange = { [weak self] in self?.showTimersInMenuBar() }
-    sleepTimer.onFire = { [weak self] displayOnly in
-      // Lid Awake would keep the Mac awake through the sleep asked for.
-      if !displayOnly { self?.lidAwake.stop() }
-      if let message = SystemActions.run(
-        displayOnly ? .sleepDisplays : .sleep, frontmost: nil,
-        report: { self?.showError($0) })
-      {
-        self?.showError(message)
-      }
-    }
-    launcher.onSleepTimer = { [weak self] in self?.sleepTimer.start(after: $0, displayOnly: $1) }
-    lidAwake.onChange = { [weak self] in
-      guard let self else { return }
-      showTimersInMenuBar()
-      launcher.lidAwakeStatus = lidAwake.status
-      settings.model.lidAwakeOn = lidAwake.isActive
-    }
-    lidAwake.onError = { [weak self] in self?.showError($0) }
-    launcher.onBeforeSleep = { [weak self] in self?.lidAwake.stop() }
-    // Said in a HUD, as the toggle otherwise leaves no sign of which way it went.
-    launcher.onLidAwake = { [weak self] seconds in
-      self?.startLidAwake(for: seconds)
-    }
-    launcher.onToggleLidAwake = { [weak self] in
-      guard let self else { return }
-      lidAwake.isActive ? stopLidAwake() : startLidAwake(for: nil)
-    }
-    launcher.onStopLidAwake = { [weak self] in
-      guard self?.lidAwake.isActive == true else { return NSSound.beep() }
-      self?.stopLidAwake()
-    }
-
-    launcher.onStopSleepTimer = { [weak self] in
-      guard self?.sleepTimer.isActive == true else { return NSSound.beep() }
-      self?.sleepTimer.stop()
-    }
-    launcher.onToggleCaffeinate = { [weak self] in
-      guard let self else { return }
-      caffeinator.isActive ? decaffeinate() : caffeinate(for: nil)
-    }
-    launcher.onCaffeinateWhile = { [weak self] bundleID in
-      guard self?.caffeinator.caffeinate(whileRunning: bundleID) == true else {
-        return HUD.show("That app isn't running anymore.", .failed)
-      }
-      HUD.show("Caffeinate is on", .on)
-    }
-    launcher.onCaffeinateStatus = { [weak self] in
-      guard let caffeinator = self?.caffeinator else { return }
-      HUD.show(
-        Coffee.status(
-          isActive: caffeinator.isActive, remaining: caffeinator.remaining,
-          whileApp: caffeinator.whileApp), caffeinator.isActive ? .on : .off)
-    }
-    launcher.onDecaffeinate = { [weak self] in
-      // Nothing to stop: a beep rather than a panel that just closes.
-      guard self?.caffeinator.isActive == true else { return NSSound.beep() }
-      self?.decaffeinate()
+    // A Mac that updated while the built-in Lid Awake was on: sleep is still disabled, and
+    // nothing is left to enable it again.
+    let lidAwakeMarker = URL.applicationSupportDirectory.appending(path: "Ripcord/lid-awake-on")
+    if FileManager.default.fileExists(atPath: lidAwakeMarker.path) {
+      PrivilegedRule.run("/usr/bin/sudo", ["-n", "/usr/bin/pmset", "-a", "disablesleep", "0"])
+      try? FileManager.default.removeItem(at: lidAwakeMarker)
     }
     launcher.onOpenSettings = { [weak self] in self?.openSettings() }
     launcher.onCheckForUpdates = { [weak self] in self?.checkForUpdates() }
@@ -162,24 +102,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     settings.showWelcomeIfNew()
   }
 
-  private func caffeinate(for seconds: TimeInterval?) {
-    guard caffeinator.caffeinate(for: seconds) else {
-      return showError("macOS didn't let Ripcord keep the Mac awake.")
-    }
-    HUD.show("Caffeinate is on", .on)
-  }
-
-  private func startLidAwake(for seconds: TimeInterval?) {
-    if let message = lidAwake.start(for: seconds) { return showError(message) }
-    HUD.show("Lid Awake is on", .on)
-  }
-
   /// What's typed in a note is saved before quitting, as its autosave may not have run yet.
   func applicationWillTerminate(_ notification: Notification) {
-    // A closed Mac must sleep again once Ripcord isn't there to turn Lid Awake off.
-    lidAwake.stop()
-    // Quit ends Coffee for good; only a crash or a force quit leaves it to come back.
-    caffeinator.decaffeinate()
     // What an extension's background command set doesn't outlive Ripcord either; it's started
     // again at the next launch.
     launcher.backgrounds.quit()
@@ -433,13 +357,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       launcher.backdrop = config.backdrop
       launcher.cycleHalves = config.cycleHalves
       launcher.setWindowGaps(window: config.windowGap, screen: config.screenGap)
-      lidAwake.lowBattery = config.lidAwakeLowBattery
-      caffeinator.settings = config.coffee
-      // Start Caffeination When Ripcord Starts: only as it starts, not on every save, and not
-      // over a Coffee left on when Ripcord stopped without quitting, which comes back as it was.
-      if !hasAppliedConfig, !caffeinator.resume(), config.coffee.startOnLaunch {
-        caffeinator.caffeinate(for: nil)
-      }
       if !hasAppliedConfig { launcher.resumeBackgrounds() }
       hasAppliedConfig = true
       applyLaunchAtLogin(config.launchAtLogin)
@@ -583,35 +500,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     return main
   }
 
-  private let caffeinator = Caffeinator()
   private var hasAppliedConfig = false
   /// Launch at Login as last applied; nil until the first config.
   private var appliedLaunchAtLogin: Bool?
-  private let sleepTimer = SleepTimer()
-  private let lidAwake = LidAwake()
-  private let stopLidAwakeItem = NSMenuItem(
-    title: "Turn Off Lid Awake", action: #selector(stopLidAwake), keyEquivalent: "")
-
-  /// The menu bar's Turn Off too.
-  @objc private func stopLidAwake() {
-    lidAwake.stop()
-    // stop() keeps it on when pmset refuses, and says so itself.
-    if !lidAwake.isActive { HUD.show("Lid Awake is off", .off) }
-  }
-  private let stopSleepTimerItem = NSMenuItem(
-    title: "Stop Sleep Timer", action: #selector(stopSleepTimer), keyEquivalent: "")
-
-  @objc private func stopSleepTimer() { sleepTimer.stop() }
   private var statusIcon: NSImage?
-  private let decaffeinateItem = NSMenuItem(
-    title: "Decaffeinate", action: #selector(decaffeinate), keyEquivalent: "")
-
-  /// The menu bar's Decaffeinate too.
-  @objc private func decaffeinate() {
-    caffeinator.decaffeinate()
-    HUD.show("Caffeinate is off", .off)
-  }
-
   /// A Stop item for each background command of an extension's that runs, above the menu's own.
   private var stopBackgroundItems: [NSMenuItem] = []
 
@@ -635,31 +527,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     if let key = item.representedObject as? String { launcher.backgrounds.stop(key) }
   }
 
-  /// The menu bar while a timer runs: a moon and the time left for Sleep Timer, else a cup for
-  /// Coffee, with its time when timed, as Raycast's extensions show them, else what an
-  /// extension's background command says of itself; Ripcord's icon otherwise.
+  /// The menu bar while an extension's background command runs: what it says of itself, with
+  /// its time left when timed, as Raycast's extensions show them; Ripcord's icon otherwise.
   private func showTimersInMenuBar() {
     guard let statusItem, let button = statusItem.button else { return }
-    decaffeinateItem.isHidden = !caffeinator.isActive
-    stopSleepTimerItem.isHidden = !sleepTimer.isActive
-    stopLidAwakeItem.isHidden = !lidAwake.isActive
     let background = launcher.backgrounds.statuses
     showStopItems(for: background)
-    // Lid Awake first: a Mac that won't sleep when closed is the one to know about.
     let shown: (symbol: String, label: String, remaining: TimeInterval?)? =
-      lidAwake.isActive
-      ? ("sun.max", "Lid Awake", lidAwake.remaining)
-      : sleepTimer.isActive
-        ? ("moon.zzz.fill", "Sleep timer", sleepTimer.remaining)
-        : caffeinator.isActive
-          ? ("cup.and.saucer.fill", "Caffeinated", caffeinator.remaining)
-          : background.first.map {
-            // Ripcord's own icon for a status that names none the table has.
-            (
-              $0.symbol.flatMap(Tabler.symbol) ?? "", $0.title,
-              $0.endsAt.map { max(0, $0.timeIntervalSinceNow) }
-            )
-          }
+      background.first.map {
+        // Ripcord's own icon for a status that names none the table has.
+        (
+          $0.symbol.flatMap(Tabler.symbol) ?? "", $0.title,
+          $0.endsAt.map { max(0, $0.timeIntervalSinceNow) }
+        )
+      }
     guard let shown else {
       button.image = statusIcon
       button.title = ""
@@ -675,7 +556,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     image?.accessibilityDescription = shown.label
     button.image = image
     button.imagePosition = .imageLeading
-    button.title = shown.remaining.map { " " + Coffee.format($0, seconds: false) } ?? ""
+    button.title = shown.remaining.map { " " + BackgroundStatus.format($0) } ?? ""
     statusItem.length = NSStatusItem.variableLength
   }
 
@@ -690,12 +571,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     item.button?.image = icon
     statusIcon = icon
     let menu = NSMenu()
-    decaffeinateItem.isHidden = true
-    menu.addItem(decaffeinateItem)
-    stopSleepTimerItem.isHidden = true
-    menu.addItem(stopSleepTimerItem)
-    stopLidAwakeItem.isHidden = true
-    menu.addItem(stopLidAwakeItem)
     menu.addItem(withTitle: "Open Ripcord", action: #selector(toggleLauncher), keyEquivalent: "")
     menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
     menu.addItem(

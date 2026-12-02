@@ -257,23 +257,57 @@ import os
           .utf8)
     ).status
     let sections = Search.sections(
-      for: "", apps: [], quicklinks: [], coffee: CoffeeStatus(endsAt: nil, whileApp: nil),
+      for: "", apps: [], quicklinks: [],
       background: [
         BackgroundStatus(command, status: status), BackgroundStatus(command, status: nil),
       ], now: now)
     let active = try #require(sections.first { $0.title == "Active" }).results
-    // After the built-ins', which stay while both exist.
-    #expect(active.map(\.title) == ["Coffee Is On", "Awake", "Probe Awake"])
-    #expect(active.map(\.subtitle) == ["Until turned off", "5m left", "Probe"])
-    #expect(active[1].action == .stopBackground("extension:probe/awake"))
-    #expect(active[1].symbol == "coffee")
-    #expect(active[1].actions.map(\.title) == ["Stop Probe Awake"])
+    #expect(active.map(\.title) == ["Awake", "Probe Awake"])
+    #expect(active.map(\.subtitle) == ["5m left", "Probe"])
+    #expect(active[0].action == .stopBackground("extension:probe/awake"))
+    #expect(active[0].symbol == "coffee")
+    #expect(active[0].actions.map(\.title) == ["Stop Probe Awake"])
+    // Not an item: Return on it isn't counted for Suggestions.
+    #expect(active[0].itemKey == nil)
     // Its own second line, in the time left's place.
     var said = try #require(status)
     said.subtitle = "While Xcode is running"
     #expect(
       Search.backgroundRows([BackgroundStatus(command, status: said)], now: now).first?.subtitle
         == "While Xcode is running")
+  }
+
+  @Test func showsTheTimeLeftAsRaycastDoes() {
+    #expect(BackgroundStatus.format(5400) == "1h 30m")
+    #expect(BackgroundStatus.format(3600) == "1h")
+    #expect(BackgroundStatus.format(5340.5) == "1h 29m")
+    #expect(BackgroundStatus.format(42) == "42s")
+    #expect(BackgroundStatus.format(0) == "0s")
+    #expect(BackgroundStatus.format(.infinity) == "168h")
+  }
+
+  @Test func pinnedRowsGoAboveOrBelowFavoritesWithDraftsLeftAtTheTop() throws {
+    let (command, _, remove) = try probe("true")
+    defer { remove() }
+    let favorite = BuiltinCommand.searchSnippets.settingsKey
+    let root = { (pinnedRows: PinnedRows) in
+      Search.sections(
+        for: "", apps: [], quicklinks: [], favorites: [favorite],
+        drafts: SavedDrafts(snippet: Snippet(name: "Hi", text: "Hello")),
+        background: [BackgroundStatus(command, status: nil)], pinnedRows: pinnedRows
+      ).map(\.title).prefix(3)
+    }
+    #expect(root(.aboveFavorites) == ["Active", "Drafts", "Favorites"])
+    #expect(root(.belowFavorites) == ["Drafts", "Favorites", "Active"])
+  }
+
+  @Test func readsPinnedRowsAboveFavoritesUnlessSetBelow() throws {
+    let read = { (json: String) in
+      try JSONDecoder().decode(Config.self, from: Data(json.utf8)).pinnedRows
+    }
+    #expect(try read(#"{"hotkey": "ctrl+space", "quicklinks": []}"#) == .aboveFavorites)
+    #expect(try read(#"{"pinnedRows": "sideways"}"#) == .aboveFavorites)
+    #expect(try read(#"{"pinnedRows": "belowFavorites"}"#) == .belowFavorites)
   }
 
   @Test func whatRunsIsKeptForTheNextLaunch() throws {
@@ -315,7 +349,7 @@ import os
        "permissions": ["exec", "privileged:/usr/bin/pmset -a disablesleep 0",
                        "privileged:/usr/bin/pmset -a disablesleep 1"], "commands": []}
       """#)
-    // What Sources/Ripcord/LidAwake.swift writes, at the path it writes it to.
+    // What the built-in Lid Awake wrote, at the path it wrote it to: allowed once, it stays so.
     #expect(
       Privileged.rule(user: "you", manifest: lidAwake) == [
         "# Ripcord Lid Awake",

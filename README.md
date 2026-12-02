@@ -48,21 +48,6 @@ them made to work as Raycast's do:
     <td>Put the frontmost window in a half, quarter or third.</td>
   </tr>
   <tr>
-    <td><img src="./docs/icons/coffee.svg" width="24" height="24" alt=""></td>
-    <td><b>Coffee</b></td>
-    <td>Keep the Mac awake, for as long as you like.</td>
-  </tr>
-  <tr>
-    <td><img src="./Resources/Icons/sleep-timer.png" width="24" height="24" alt=""></td>
-    <td><b>Sleep Timer</b></td>
-    <td>Sleep the Mac, or turn its display off, after a while.</td>
-  </tr>
-  <tr>
-    <td><img src="./docs/icons/lid-awake.svg" width="24" height="24" alt=""></td>
-    <td><b>Lid Awake</b></td>
-    <td>Keep the Mac awake with the lid closed, on battery too.</td>
-  </tr>
-  <tr>
     <td><img src="./docs/icons/notes.svg" width="24" height="24" alt=""></td>
     <td><b>Notes</b></td>
     <td>Markdown notes in a small floating window.</td>
@@ -81,7 +66,7 @@ them made to work as Raycast's do:
 
 These are built in for now; they're moving to
 [ripcordapp/extensions](https://github.com/ripcordapp/extensions), whose extensions the **Store**
-command lists and installs. Bookmarks, Git Repos, Color Picker, Clean Keyboard, Date Picker, CleanShot X, Cra, HTTP Status Codes and Dummy Text come from the Store,
+command lists and installs. Bookmarks, Git Repos, Color Picker, Clean Keyboard, Date Picker, Coffee, Sleep Timer, Lid Awake, CleanShot X, Cra, HTTP Status Codes and Dummy Text come from the Store,
 no longer with the app; Arc's commands went with Arc, and Google Chrome has an extension. Each installed one gets a page under
 Settings › Extensions. How they work is in [Extensions](./docs/design/extensions.md).
 
@@ -154,6 +139,9 @@ Things Ripcord leaves as they are rather than work around with something macOS d
 - Extensions: an extension for an app finds it by the exact bundle identifier its manifest gives.
   A build with another identifier, as a store's edition of CleanShot X has, isn't found: the
   onboarding doesn't offer its extension, and the extension keeps its own icon.
+- Lid Awake (from the Store): it and another app that sets `pmset disablesleep`, as one that
+  keeps a closed Mac awake does, undo each other: turning either off lets the Mac sleep again
+  under the other, and so does Ripcord's Sleep while Lid Awake is on.
 - Quicklinks: a hotkey's `{query}` takes the selection only from apps that report it through
   Accessibility; elsewhere it's left empty rather than copied with ⌘C, which would replace what's
   on the clipboard.
@@ -178,9 +166,6 @@ The GitHub icon in the panel's actions comes from [it-icons](https://github.com/
 The emoji names come from Unicode's [CLDR](https://github.com/unicode-org/cldr-json) and
 [emoji-test.txt](https://unicode.org/Public/emoji/latest/emoji-test.txt), under the
 [Unicode License](./Resources/ThirdParty/Unicode-LICENSE.txt).
-The icon of Sleep Timer is that of its
-[Raycast store extension](https://github.com/raycast/extensions), under
-[MIT](./Resources/ThirdParty/RaycastExtensions-LICENSE.txt).
 The other icons are [Tabler Icons](https://github.com/tabler/tabler-icons), under
 [MIT](./Resources/ThirdParty/Tabler-LICENSE.txt), or drawn for Ripcord.
 Updates come through [Sparkle](https://github.com/sparkle-project/Sparkle), under

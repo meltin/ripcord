@@ -332,11 +332,11 @@ root search and the menu bar, and must never leave the Mac in the state they set
   {"status": {"title": "Caffeinated", "endsAt": "2026-12-03T10:00:00Z", "icon": {"name": "coffee"}}, "hud": "Caffeinate is on"}
   ```
 
-  While the process runs, the command has a row pinned in the root search's Active section,
-  beside Coffee's and Lid Awake's (`pinnedRows` places them), whose Return stops it, and shows in
+  While the process runs, the command has a row pinned in the root search's Active section
+  (`pinnedRows` places it), whose Return stops it, and shows in
   the menu bar, whose menu has its Stop too. `status` says what they show: its `title` (the
   command's until the first line), and `endsAt`, ISO 8601 with a zone, which Ripcord counts down
-  itself, as it does Coffee's, so the process writes once and doesn't tick. The countdown is only
+  itself, so the process writes once and doesn't tick. The countdown is only
   shown: the process is what ends on time. `icon`'s `name` is a glyph from Ripcord's icon table,
   or Tabler's own name for one the table has (`coffee`), in the extension's icon's place. A line
   without `status` leaves the one before; `hud`, with an optional `color`, is a line shown over
@@ -437,7 +437,7 @@ asked from outside the panel, still show a question that names them.
 | `background` | Background commands |
 | `privileged:<command line>` | May run exactly that command line as root, once allowed with your password |
 
-**`privileged:<command line>`** is today's Lid Awake installer for any first-party extension, as
+**`privileged:<command line>`** is the built-in Lid Awake's installer for any first-party extension, as
 `privileged:/usr/bin/pmset -a disablesleep 1`. Installing the extension asks no password. Its
 page in Settings has a Permission row that lists the command lines, says Allowed or Not allowed
 (`sudo -n -l <command line>` for each), and has Allow…, which asks for the administrator password
@@ -546,22 +546,23 @@ manifest.
 
 A built-in leaves the app only when its extension matches it in speed and looks, measured as #220
 does. Until then both exist and the built-in wins. Bookmarks, Git Repositories, Color Picker, Clean
-Keyboard, Date Picker, HTTP Status Codes, Dummy Text, CleanShot X and Cra have left: they're
-extensions from the Store only. Arc's commands went with Arc. Bookmarks went once forms reached extensions, and Search
+Keyboard, Date Picker, Coffee, Sleep Timer, Lid Awake, HTTP Status Codes, Dummy Text, CleanShot X
+and Cra have left: they're extensions from the Store only. Arc's commands went with Arc. Bookmarks went once forms reached extensions, and Search
 Repositories, Clone Repo and Remove Repo after it. Color Picker went once the Store could fetch a
 compiled executable, its loupe, and a `run` command could show a picture, its wheel. Clean Keyboard
 went once a list could be answered again in lines while its command runs, its countdown, and
 leaving the list stopped the command, its lock. Date Picker went once a `calendar` command could
 open Ripcord's calendar and answer the days picked.
 
-Step 3's contract is in (#387), smaller than first drafted: no events on stdin and no `ripcord
-status`, `storage`, `hud` or `notify` calls. Coffee, Sleep Timer and Lid Awake stay built in, and
-keep their own rows, timers and Lid Awake's own permission page, until their extensions are in
-`ripcordapp/extensions`; then they go, their `command:*` keys retired. What they keep as
-extensions: Caffeinate, Decaffeinate, Toggle, Caffeinate For, Until and While, Status; the
-prevent display, system and disk sleep and on-AC options, and start on launch; Sleep Timer's
-times, display only and Stop; Lid Awake with a time, its low-battery limit, and letting the Mac
-sleep again however it ends.
+Step 3 is done (#391): its contract is in (#387), smaller than first drafted, with no events on
+stdin and no `ripcord status`, `storage`, `hud` or `notify` calls, and Coffee, Sleep Timer and Lid
+Awake have left, their `command:*` keys retired and the `coffee` and `lidAwakeLowBattery` config
+keys with them. What they keep as extensions: Caffeinate, Decaffeinate, Toggle, Caffeinate For,
+Until and While, Status; the prevent display, system and disk sleep and on-AC options, and start
+on launch; Sleep Timer's times, display only and Stop; Lid Awake with a time, its low-battery
+limit, and letting the Mac sleep again however it ends. Ripcord keeps two lines of Lid Awake's:
+its Sleep, while that extension runs, runs `sudo -n pmset -a disablesleep 0` first, which the extension notices and ends on,
+and a Mac that updated while the built-in was on gets the same once at launch.
 
 ## Compared with Raycast and dupin
 
@@ -583,12 +584,22 @@ extensions working.
   commands a third-party one may name.
 - Lid Awake's cleanup always lets the Mac sleep again: it runs `pmset -a disablesleep 0` however
   Lid Awake ended, which also ends another app's hold on the same setting (sidepulse keeps the
-  Mac awake with the lid closed the same way), as today's built-in does. A Mac left unable to
+  Mac awake with the lid closed the same way), as the built-in did. A Mac left unable to
   sleep is the worse mistake.
 - A background command talks to Ripcord only through the lines it writes: no events on stdin, and
   no `ripcord status`, `storage`, `hud` or `notify` calls.
 - Quitting Ripcord stops background commands and starts them again at the next launch, where the
   built-in Coffee ended for good on Quit and came back only after a crash.
+- What changed for users as Coffee, Sleep Timer and Lid Awake became extensions (#391):
+  - A time typed after the name in the root search ("caffeinate 1h 30m", "sleep timer 30m", "lid
+    awake 2h") no longer makes a row: the time goes in the command's argument field.
+  - Quit, then a relaunch, resumes what was on, Lid Awake too, which the built-in turned off for
+    good.
+  - Sleep Timer's choice of sleep or display off is a dropdown beside its time, not two rows.
+  - Lid Awake's own command starts it, again with the time given, and no longer toggles: Turn Off
+    Lid Awake, the Active row or the menu bar's Stop ends it.
+  - Their settings aren't carried over: Coffee's options and Lid Awake's low-battery limit start
+    from the extensions' defaults, and aliases, hotkeys and favorites are set again.
 
 ## Open questions
 

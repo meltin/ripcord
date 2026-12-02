@@ -10,8 +10,6 @@ final class RunningApps {
   private(set) var apps: [NSRunningApplication] = []
   /// Their bundle IDs, or paths for apps without one: the root search's running apps.
   private(set) var keys: Set<String> = []
-  /// The apps in the Dock, (name, bundle ID), by name: Caffeinate While's menu.
-  private(set) var regular: [(title: String, value: String)] = []
   private var observation: NSKeyValueObservation?
   private var notifications: [NSObjectProtocol] = []
   private var reloadQueued = false
@@ -53,10 +51,5 @@ final class RunningApps {
   private func reload() {
     apps = NSWorkspace.shared.runningApplications.filter { $0 != .current }
     keys = Set(apps.compactMap { $0.bundleIdentifier ?? $0.bundleURL?.path })
-    regular = apps.filter { $0.activationPolicy == .regular }
-      .compactMap { app in
-        app.bundleIdentifier.map { (title: app.localizedName ?? $0, value: $0) }
-      }
-      .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
   }
 }
