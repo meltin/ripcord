@@ -1437,8 +1437,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
     let image = Self.image(of: command)
     let cancel = image == nil ? nil : ExtensionRunner.Cancel()
     if let image, let cancel {
-      // Run again while its picture is up: the run before is stopped, and this one takes over.
-      model.extensionImage?.cancel.cancel()
+      // Its hotkey again while its picture is up closes it, as Color Wheel's did.
+      if model.mode == .extensionImage, panel.isVisible { return hide() }
       model.extensionImage = (image, cancel)
       model.extensionCommand = (command.command.title, command.icon)
       // Run from one of its fields, which goes with the search bar: Esc is the picture's at once.
