@@ -131,7 +131,19 @@ import Testing
     #expect(throws: Store.Failure.badBinary) { try install(path: "../demo", sha256: real) }
     #expect(throws: Store.Failure.badBinary) { try install(path: "/tmp/demo", sha256: real) }
     #expect(throws: Store.Failure.badBinary) { try install(sha256: real, permissions: ["exec"]) }
+    #expect(throws: Store.Failure.badBinary) {
+      try install(url: Store.releasesURL + "../../../other/demo", sha256: real)
+    }
     #expect(FileManager.default.fileExists(atPath: installed.appending(path: "bin/demo").path))
+    // A link in the folder is refused before anything is fetched through it.
+    #expect(throws: Store.Failure.holdsLink) {
+      try Store.install(
+        native,
+        archive: archive(
+          in: scratch, permissions: ["native"], link: true,
+          binary: ["path": "escape/demo", "url": release, "sha256": real]),
+        into: root, fetch: { _ in throw Store.Failure.cantFetch })
+    }
   }
 
   @Test func anEntryMayNameTheAppItsFor() throws {

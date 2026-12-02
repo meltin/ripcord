@@ -249,6 +249,8 @@ public enum Store {
       throw Failure.permissionsChanged
     }
     if let binary = manifest.binary {
+      // Before it's written: a link for its folder would take it outside.
+      if try holdsLink(folder) { throw Failure.holdsLink }
       try add(binary, to: folder, permissions: entry.permissions, fetch: fetch)
     }
     return try place(folder, named: entry.name, into: root, copying: false, trash: trash)
@@ -267,6 +269,7 @@ public enum Store {
   ) throws {
     let parts = binary.path.split(separator: "/", omittingEmptySubsequences: false)
     guard permissions.contains("native"), binary.url.hasPrefix(releasesURL),
+      !binary.url.contains(".."),
       let url = URL(string: binary.url), !parts.isEmpty,
       parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." })
     else { throw Failure.badBinary }
