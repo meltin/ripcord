@@ -60,8 +60,8 @@ struct MCPTests {
         == .pick(items: ["zqx a", "zqx b"], placeholder: nil))
     #expect(call("get_config", "{}") == .configGet(key: nil))
     #expect(
-      call("set_config", #"{"key":"colorFormat","value":"rgb"}"#)
-        == .configSet(key: "colorFormat", json: #""rgb""#))
+      call("set_config", #"{"key":"backdrop","value":"off"}"#)
+        == .configSet(key: "backdrop", json: #""off""#))
     // Null clears; a value left out never reaches the app.
     #expect(
       call("set_config", #"{"key":"inputSource","value":null}"#)

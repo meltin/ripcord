@@ -5,7 +5,7 @@ import Testing
 @testable import RipcordCore
 
 struct ConfigEditingTests {
-  let file = Data(#"{"hotkey":"cmd+space","colorFormat":"hex","quicklinks":[]}"#.utf8)
+  let file = Data(#"{"hotkey":"cmd+space","pinnedRows":"aboveFavorites","quicklinks":[]}"#.utf8)
 
   @Test func getsTheWholeFileOrOneKey() throws {
     #expect(try Config.get(nil, from: file) == String(decoding: file, as: UTF8.self))
@@ -17,7 +17,6 @@ struct ConfigEditingTests {
   }
 
   @Test func setsAKeyToAJSONValue() throws {
-    #expect(try Config.setting("colorFormat", to: #""rgb""#, in: file).colorFormat == .rgb)
     #expect(try Config.setting("launchAtLogin", to: "true", in: file).launchAtLogin)
     #expect(
       try Config.setting("pinnedRows", to: #""belowFavorites""#, in: file).pinnedRows
@@ -34,9 +33,9 @@ struct ConfigEditingTests {
   @Test func refusesUnknownKeysBadJSONAndValuesThatWouldChange() {
     #expect(throws: Config.EditError.self) { try Config.setting("nope", to: "1", in: file) }
     #expect(throws: Config.EditError.self) { try Config.setting("hotkey", to: "cmd+x", in: file) }
-    // Read leniently as hex, so refused rather than saved as something else.
+    // Read leniently as aboveFavorites, so refused rather than saved as something else.
     #expect(throws: Config.EditError.self) {
-      try Config.setting("colorFormat", to: #""purple""#, in: file)
+      try Config.setting("pinnedRows", to: #""purple""#, in: file)
     }
     #expect(throws: Config.EditError.self) {
       try Config.setting("launchAtLogin", to: #""yes""#, in: file)

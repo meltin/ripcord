@@ -349,10 +349,11 @@ manifest.
 | 3 | `background`, events, status, cleanup, `privileged` | Coffee, Sleep Timer, Lid Awake |
 
 A built-in leaves the app only when its extension matches it in speed and looks, measured as #220
-does. Until then both exist and the built-in wins. Bookmarks, Git Repositories, HTTP Status Codes,
-Dummy Text, CleanShot X and Cra have left: they're extensions from the Store only. Arc's commands
-went with Arc. Bookmarks went once forms reached extensions, and Search Repositories, Clone Repo and
-Remove Repo after it.
+does. Until then both exist and the built-in wins. Bookmarks, Git Repositories, Color Picker, HTTP
+Status Codes, Dummy Text, CleanShot X and Cra have left: they're extensions from the Store only.
+Arc's commands went with Arc. Bookmarks went once forms reached extensions, and Search Repositories,
+Clone Repo and Remove Repo after it. Color Picker went once the Store could fetch a compiled
+executable, its loupe, and a `run` command could show a picture, its wheel.
 
 ## Compared with Raycast and dupin
 

@@ -11,8 +11,6 @@ public struct Config: Codable, Equatable, Sendable {
   /// panel is open; nil leaves the input source alone.
   public var inputSource: String?
   public var snippets: [Snippet]
-  /// What Pick Color copies, and Color History lists first.
-  public var colorFormat: ColorFormat
   /// The root search's Favorites, by item key, in the user's order.
   public var favorites: [String]
   /// Folders holding Raycast Script Commands, `~` allowed.
@@ -34,9 +32,6 @@ public struct Config: Codable, Equatable, Sendable {
   /// What Caffeinate keeps awake, and whether it starts with Ripcord.
   public var coffee: CoffeeSettings
   public var cleanKeyboard: CleanKeyboardSettings
-  /// Pick Color's message names the nearest named color too, as Raycast's "Show color name after
-  /// picking".
-  public var showColorName: Bool
   public var emoji: EmojiSettings
   public var notes: NotesSettings
   public var quicklinkSettings: QuicklinkSettings
@@ -51,13 +46,12 @@ public struct Config: Codable, Equatable, Sendable {
   public init(
     hotkey: String, launchAtLogin: Bool = false, quicklinks: [Quicklink],
     items: [String: ItemSettings] = [:], inputSource: String? = nil, snippets: [Snippet] = [],
-    colorFormat: ColorFormat = .hex,
     favorites: [String] = [], scriptFolders: [String] = [],
     snippetExpansion: SnippetExpansion = SnippetExpansion(),
     clipboardHistory: ClipboardSettings = ClipboardSettings(),
     backdrop: String = Backdrop.off, cycleHalves: Bool = true, lidAwakeLowBattery: Int = 10,
     windowGap: Int = 0, screenGap: Int = 0, coffee: CoffeeSettings = CoffeeSettings(),
-    cleanKeyboard: CleanKeyboardSettings = CleanKeyboardSettings(), showColorName: Bool = false,
+    cleanKeyboard: CleanKeyboardSettings = CleanKeyboardSettings(),
     emoji: EmojiSettings = EmojiSettings(), notes: NotesSettings = NotesSettings(),
     quicklinkSettings: QuicklinkSettings = QuicklinkSettings(),
     systemActions: SystemActionSettings = SystemActionSettings(),
@@ -70,7 +64,6 @@ public struct Config: Codable, Equatable, Sendable {
     self.items = items
     self.inputSource = inputSource
     self.snippets = snippets
-    self.colorFormat = colorFormat
     self.favorites = favorites
     self.scriptFolders = scriptFolders
     self.snippetExpansion = snippetExpansion
@@ -82,7 +75,6 @@ public struct Config: Codable, Equatable, Sendable {
     self.screenGap = screenGap
     self.coffee = coffee
     self.cleanKeyboard = cleanKeyboard
-    self.showColorName = showColorName
     self.emoji = emoji
     self.notes = notes
     self.quicklinkSettings = quicklinkSettings
@@ -102,9 +94,6 @@ public struct Config: Codable, Equatable, Sendable {
       .filter { !Config.isRetired($0.key) }
     inputSource = try container.decodeIfPresent(String.self, forKey: .inputSource)
     snippets = try container.decodeIfPresent([Snippet].self, forKey: .snippets) ?? []
-    // An unknown value (say "SwiftUI", as Settings titles it) reads as HEX rather than leaving
-    // the whole file unreadable.
-    colorFormat = (try? container.decodeIfPresent(ColorFormat.self, forKey: .colorFormat)) ?? .hex
     favorites = (try container.decodeIfPresent([String].self, forKey: .favorites) ?? [])
       .filter { !Config.isRetired($0) }
     scriptFolders = try container.decodeIfPresent([String].self, forKey: .scriptFolders) ?? []
@@ -124,7 +113,6 @@ public struct Config: Codable, Equatable, Sendable {
     cleanKeyboard =
       try container.decodeIfPresent(CleanKeyboardSettings.self, forKey: .cleanKeyboard)
       ?? CleanKeyboardSettings()
-    showColorName = try container.decodeIfPresent(Bool.self, forKey: .showColorName) ?? false
     emoji = try container.decodeIfPresent(EmojiSettings.self, forKey: .emoji) ?? EmojiSettings()
     notes = try container.decodeIfPresent(NotesSettings.self, forKey: .notes) ?? NotesSettings()
     quicklinkSettings =
@@ -149,7 +137,9 @@ public struct Config: Codable, Equatable, Sendable {
       || [
         "command:generate-dummy-text", "command:http-status-codes", "command:search-bookmarks",
         "command:add-bookmark", "command:search-repositories", "command:clone-repo",
-        "command:remove-repo",
+        "command:remove-repo", "command:pick-color", "command:color-history",
+        "command:color-names", "command:convert-color", "command:favorite-colors",
+        "command:color-wheel",
       ].contains(key)
   }
 

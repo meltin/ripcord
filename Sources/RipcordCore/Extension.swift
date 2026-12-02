@@ -459,7 +459,7 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
   public struct Icon: Decodable, Equatable, Sendable {
     /// A filled dot in this color, as Raycast marks an HTTP status by its class.
     public var dot: String? = nil
-    /// A swatch of this color, `#RRGGBB`, as Color Picker's rows show theirs; it wins over `dot`.
+    /// A swatch of this color, `#RRGGBB`; it wins over `dot`.
     @LenientKey public var color: String? = nil
 
     /// The colors a dot takes; another name leaves the extension's icon.

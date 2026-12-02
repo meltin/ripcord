@@ -48,9 +48,9 @@ extension Config {
       let config = try? JSONDecoder().decode(
         Config.self, from: JSONSerialization.data(withJSONObject: object))
     else { throw refused }
-    // A value read leniently (an unknown color format reads as hex, a missing field as its
-    // default) mustn't be saved as something else: it has to come back as given. Null clears a
-    // key that can be left out.
+    // A value read leniently (an unknown `pinnedRows` reads as `aboveFavorites`, a missing field
+    // as its default) mustn't be saved as something else: it has to come back as given. Null
+    // clears a key that can be left out.
     guard let written = try? JSONEncoder().encode(config),
       let back = try? JSONSerialization.jsonObject(with: written) as? [String: Any],
       NSDictionary(dictionary: [key: back[key] ?? NSNull()]).isEqual(to: [key: value])

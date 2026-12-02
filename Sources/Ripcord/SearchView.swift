@@ -42,7 +42,7 @@ struct SearchView: View {
             .transition(.opacity)
         }
         if model.mode.isForm
-          || [.scriptOutput, .colorWheel, .extensionImage].contains(model.mode)
+          || [.scriptOutput, .extensionImage].contains(model.mode)
         {
           // Only the way back, as Raycast's forms have: the footer names the command.
           Spacer()
@@ -141,10 +141,8 @@ struct SearchView: View {
         ScriptOutputView(output: model.scriptOutput)
       } else if model.mode == .storeDetail, let detail = model.storeDetail {
         StoreDetailView(detail: detail)
-      } else if model.mode == .colorWheel {
-        ColorWheel()
       } else if model.mode == .extensionImage, let shown = model.extensionImage {
-        // Where Color Wheel's wheel is, at its own size, smaller when the panel is.
+        // Centered, at its own size, smaller when the panel is.
         Image(nsImage: shown.image).resizable().scaledToFit()
           .frame(maxWidth: shown.image.size.width, maxHeight: shown.image.size.height)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -158,7 +156,6 @@ struct SearchView: View {
       } else if model.mode == .emoji {
         EmojiGrid(model: model, onCommand: onCommand)
       } else if [
-        .colors, .colorNames, .convertColor, .favoriteColors,
         .notes, .pick, .quicklinks, .scriptCommands, .runningApps, .files,
         .extensionList, .store,
         .filesContent,
@@ -351,22 +348,8 @@ private struct EmptyState: View {
       "Type words to find the files in your home folder that hold them."
     case .filesContent:
       "No file in your home folder holds words starting with “\(query)”."
-    case .colors where query.trimmingCharacters(in: .whitespaces).isEmpty:
-      "Colors you pick with Pick Color show up here."
-    case .colors:
-      "No color matches “\(query)”."
-    case .colorWheel, .datePicker, .extensionImage:
+    case .datePicker, .extensionImage:
       ""
-    case .favoriteColors where query.trimmingCharacters(in: .whitespaces).isEmpty:
-      "Add colors to your favorites from Color History, with ⇧⌘F."
-    case .favoriteColors:
-      "No favorite color matches “\(query)”."
-    case .convertColor where query.trimmingCharacters(in: .whitespaces).isEmpty:
-      "Type or paste a CSS color, such as #FF6363, rgb(255 99 99), or color(display-p3 1 0 0)."
-    case .convertColor:
-      "“\(query)” isn't a color Ripcord can read."
-    case .colorNames:
-      "No color name matches “\(query)”. Type a hex, as #00ff00, for the names nearest it."
     case .emoji:
       "No emoji or symbol matches “\(query)”."
     case .pick:
@@ -502,7 +485,7 @@ struct ResultIcon: View {
   @ViewBuilder private var symbol: some View {
     switch result.action {
     case _ where result.swatch != nil:
-      // An extension's row of a color, drawn as Color Picker's are.
+      // An extension's row of a color: the color itself.
       Self.swatch(result.swatch ?? "")
     case _ where result.dot != nil:
       // The row's own mark, as Raycast's HTTP Status Codes colors each code's dot by its class.
@@ -518,9 +501,6 @@ struct ResultIcon: View {
       }
     case _ where result.kind == .note:
       IconTile(art: BuiltinCommand.ripcordNotes.art)
-    case _ where result.kind == .color:
-      // The color itself, from the row's ID ("color:#RRGGBB").
-      Self.swatch(String(result.id.dropFirst("color:".count)))
     case .openWith(let url, let app) where !url.isFileURL:
       // A page, by the browser it opens in: favicons would send the history to a server.
       Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable()
@@ -564,16 +544,12 @@ struct ResultIcon: View {
       tile("info.circle", .gray)
     case .pasteText, .setQuery:
       tile("plus.forwardslash.minus", .orange)
-    case .toggleFavoriteColor:
-      tile("star", .yellow)
     case .setVolume:
       tile("speaker.wave.3.fill", .gray)
     case .deleteQuicklink, .deleteAllQuicklinks:
       tile("trash", .gray)
     case .editQuicklink, .duplicateQuicklink:
       tile("pencil", .gray)
-    case .deleteColor, .deleteAllColors:
-      tile("trash", .gray)
     case .toggleFavorite, .moveFavorite:
       tile("star", .yellow)
     case .runScript:
@@ -739,12 +715,6 @@ extension BuiltinCommand {
     case .stopSleepTimer: "moon.zzz"
     case .lidAwake: "sun.max"
     case .turnOffLidAwake: "moon"
-    case .pickColor: "eyedropper"
-    case .colorHistory: "swatchpalette.fill"
-    case .colorNames: "tag"
-    case .convertColor: "arrow.clockwise"
-    case .favoriteColors: "star"
-    case .colorWheel: "circle.lefthalf.filled"
     case .cleanKeyboard: "keyboard"
     case .createQuicklink: "link"
     case .searchQuicklinks: "link"
@@ -774,7 +744,6 @@ extension BuiltinCommand {
       .sleepTimer90:
       .indigo
     case .lidAwake, .turnOffLidAwake: .orange
-    case .pickColor, .colorHistory, .colorNames, .convertColor, .favoriteColors, .colorWheel: .pink
     case .cleanKeyboard: .cyan
     // Raycast's Quicklinks purple, apart from Snippets' blue.
     case .createQuicklink, .searchQuicklinks, .importQuicklinks, .exportQuicklinks: .purple
@@ -799,8 +768,6 @@ extension BuiltinCommand {
     case .sleepTimer, .stopSleepTimer, .sleepTimer15, .sleepTimer30, .sleepTimer45, .sleepTimer60,
       .sleepTimer90:
       .picture("sleep-timer")
-    case .pickColor, .colorHistory, .colorNames, .convertColor, .favoriteColors, .colorWheel:
-      .picture("color-picker")
     case .cleanKeyboard: .picture("clean-keyboard")
     case .ripcordNotes, .searchNotes, .createNote: .picture("notes")
     case .runningApplications: .picture("applications")
@@ -3066,7 +3033,6 @@ extension SearchResult.Kind {
     case .image: "Image"
     case .file: "File"
     case .snippet: "Snippet"
-    case .color: "Color"
     case .emoji: "Emoji"
     case .draft: "Draft"
     case .script: "Script Command"
@@ -3235,11 +3201,7 @@ extension LauncherMode {
     case .root: "Search apps, calculate, open Quicklinks…"
     case .clipboard: "Search Clipboard History…"
     case .snippets: "Search Snippets…"
-    case .colors: "Search Colors…"
-    case .colorNames: "Search HEX (#00ff00)"
-    case .convertColor: "Type or paste a color..."
-    case .favoriteColors: "Search favorite colors"
-    case .colorWheel, .extensionImage: ""
+    case .extensionImage: ""
     case .emoji: "Search Emoji & Symbols…"
     case .notes: "Search Notes…"
     case .snippetForm, .quicklinkForm, .extensionForm: ""
@@ -3404,24 +3366,5 @@ private struct DayCell: View {
     // The whole date, as the number alone reads the same in either month.
     .accessibilityLabel(day.formatted(date: .complete, time: .omitted))
     .accessibilityAddTraits(picked ? .isSelected : [])
-  }
-}
-
-/// Color Wheel: every hue around, white at the middle, to pick from with the color sampler that
-/// opens over it, as Raycast's Color Wheel shows its RGB wheel.
-private struct ColorWheel: View {
-  var body: some View {
-    let hues = stride(from: 0.0, through: 1.0, by: 1.0 / 12).map {
-      Color(hue: $0, saturation: 1, brightness: 1)
-    }
-    Circle()
-      .fill(AngularGradient(colors: hues, center: .center))
-      .overlay(
-        Circle().fill(
-          RadialGradient(
-            colors: [.white, .white.opacity(0)], center: .center, startRadius: 0, endRadius: 150))
-      )
-      .frame(width: 300, height: 300)
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 }

@@ -9,7 +9,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
   case sleepTimer, stopSleepTimer
   case sleepTimer15, sleepTimer30, sleepTimer45, sleepTimer60, sleepTimer90
   case lidAwake, turnOffLidAwake
-  case pickColor, colorHistory, colorNames, convertColor, favoriteColors, colorWheel
   case cleanKeyboard
   case createQuicklink, searchQuicklinks, importQuicklinks, exportQuicklinks
   case searchEmoji
@@ -55,12 +54,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .stopSleepTimer: "Stop Sleep Timer"
     case .lidAwake: "Lid Awake"
     case .turnOffLidAwake: "Turn Off Lid Awake"
-    case .pickColor: "Pick Color"
-    case .colorHistory: "Color History"
-    case .colorNames: "Color Names"
-    case .convertColor: "Convert Color"
-    case .favoriteColors: "Favorite Colors"
-    case .colorWheel: "Color Wheel"
     case .cleanKeyboard: "Clean Keyboard"
     case .createQuicklink: "Create Quicklink"
     case .searchQuicklinks: "Search Quicklinks"
@@ -91,8 +84,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
       "Sleep Timer"
     case .lidAwake: "Keep the Mac awake with the lid closed"
     case .turnOffLidAwake: "Lid Awake"
-    case .pickColor, .colorHistory, .colorNames, .convertColor, .favoriteColors, .colorWheel:
-      "Color Picker"
     case .cleanKeyboard: "Clean Keyboard"
     case .createQuicklink, .searchQuicklinks, .importQuicklinks, .exportQuicklinks: "Quicklinks"
     case .searchEmoji: "Emoji & Symbols"
@@ -129,12 +120,6 @@ public enum BuiltinCommand: CaseIterable, Sendable {
     case .sleepTimer15, .sleepTimer30, .sleepTimer45, .sleepTimer60, .sleepTimer90:
       "command:sleep-timer-\(sleepTimerMinutes ?? 0)"
     case .stopSleepTimer: "command:stop-sleep-timer"
-    case .pickColor: "command:pick-color"
-    case .colorHistory: "command:color-history"
-    case .colorNames: "command:color-names"
-    case .convertColor: "command:convert-color"
-    case .favoriteColors: "command:favorite-colors"
-    case .colorWheel: "command:color-wheel"
     case .cleanKeyboard: "command:clean-keyboard"
     case .createQuicklink: "command:create-quicklink"
     case .searchQuicklinks: "command:search-quicklinks"
@@ -284,16 +269,10 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case stopLidAwake
     /// Ends Coffee, from the row pinned while it's on.
     case decaffeinate
-    /// Removes the picked color with this hex from Color History.
-    case deleteColor(String)
-    /// Every picked color but the favorites removed: always asked first, then done.
-    case deleteAllColors(confirmed: Bool)
     /// A menu of these items in the ⌘K card's place, as Raycast's Copy as… opens one.
     indirect case submenu(title: String, items: [MenuAction])
     /// Create Snippet's form filled with this text, as Raycast's Save as Snippet; Esc goes back.
     case saveAsSnippet(String)
-    /// Adds the color with this hex to Favorite Colors, or takes it out.
-    case toggleFavoriteColor(String)
     /// Sets the output volume to this percent.
     case setVolume(Int)
     /// Blocks the keyboard for this many seconds, to wipe it.
@@ -386,7 +365,7 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
 
   public enum Kind: Equatable, Sendable {
     case application, calculator, quicklink, command, text, image, file, snippet
-    case color, emoji, draft, script, note, line
+    case emoji, draft, script, note, line
     /// A row an extension's list answered.
     case extensionItem
     /// An extension in the Store's list.
@@ -398,7 +377,6 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
       case .text, .image, .file, .snippet: "Paste to App"
       case .application: "Open Application"
       case .quicklink, .command: "Open Command"
-      case .color: "Copy"
       case .emoji: "Paste"
       case .draft: "Open Draft"
       case .script: "Run Script"
