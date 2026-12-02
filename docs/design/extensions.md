@@ -157,7 +157,8 @@ A Ripcord older than `paste` ignores it.
   answer a `form` again, with a `hud` saying why: it takes the open one's place, filled by the
   command from the `arguments` it was sent, for when what the form was made from changed. A
   field's `when` (`{"group": "new"}`) shows it only while those fields hold those values, and an
-  option's `section: true` draws a line above it. A `form` command's form left unfinished is a
+  option's `section: true` draws a line above it. A dropdown opens as Raycast's does: a list
+  under it with a search line, which Tab reaches and the arrows, Return and typing work. A `form` command's form left unfinished is a
   draft, kept across relaunches and listed under the root's Drafts as Create Snippet's is: only
   once it differs from what the command filled it with, and gone once it's submitted. Opening the
   command again asks it for its form with the draft as `arguments`, to fill it from.

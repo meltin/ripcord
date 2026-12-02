@@ -60,6 +60,29 @@ struct ConfigureEditor {
 }
 
 /// The ⌘K actions of a row, or the root menu behind the footer's left button.
+/// A form dropdown's open list, as Raycast's: its choices, what's typed to filter them, and the
+/// highlighted one.
+struct FormMenu {
+  struct Choice: Equatable {
+    var title: String
+    var value: String
+    /// A line above it, as above New Group….
+    var startsSection = false
+  }
+
+  /// The dropdown it belongs to, by its field's name.
+  var id: String
+  var choices: [Choice]
+  var filter = ""
+  var highlight = 0
+  var pick: (String) -> Void
+
+  var shown: [Choice] {
+    filter.isEmpty
+      ? choices : choices.filter { $0.title.localizedCaseInsensitiveContains(filter) }
+  }
+}
+
 struct OpenMenu {
   let title: String
   /// Every action; `shown` is what the filter leaves.
@@ -276,6 +299,8 @@ final class LauncherModel {
   var argumentDropdown: Int?
   /// That dropdown's open list, as Raycast's: what's typed to filter it, and the highlight.
   var argumentMenu: (filter: String, highlight: Int)?
+  /// A form dropdown's open list.
+  var formMenu: FormMenu?
   /// The search field, taken back from an argument field, selects what it holds.
   var searchSelectsAll = false
 
@@ -659,6 +684,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
       else { return false }
       // As Raycast's: what's typed in an open dropdown's list goes first, then the list, then
       // the keys go back to the search field. The panel stays.
+      // A form dropdown's list closes before its form does.
+      if model.formMenu != nil {
+        model.formMenu = nil
+        return true
+      }
       if let menu = model.argumentMenu {
         if menu.filter.isEmpty {
           model.argumentMenu = nil
@@ -857,6 +887,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     model.argumentFocusRequest = nil
     model.argumentDropdown = nil
     model.argumentMenu = nil
+    model.formMenu = nil
     confirmedScript = nil
     if model.isEditingArgument {
       // The search field takes the focus back for next time.
