@@ -111,8 +111,32 @@ public struct SnippetExpansion: Codable, Equatable, Sendable {
 
   /// The keywords that expand: all of them when overriding, else those macOS's text replacements
   /// (`systemShortcuts`) don't also use.
-  public func keywords(_ keywords: [String], systemShortcuts: Set<String>) -> [String] {
-    overridesSystemSnippets ? keywords : keywords.filter { !systemShortcuts.contains($0) }
+  /// While a Japanese input method composes the keys (`composing`), only those whose keys stay a
+  /// character each, and only when expanding at once: Space would convert, not delimit.
+  public func keywords(
+    _ keywords: [String], systemShortcuts: Set<String>, composing: Bool = false
+  ) -> [String] {
+    guard !composing || mode == .immediately else { return [] }
+    return keywords.filter {
+      (overridesSystemSnippets || !systemShortcuts.contains($0))
+        && (!composing || Self.staysAsTyped($0))
+    }
+  }
+
+  /// What romaji turns into one character from several keys: a vowel ends a kana, and these few
+  /// make ん or a symbol without one.
+  private static let composed = [
+    "nn", "n'", "xn", "zh", "zj", "zk", "zl", "z.", "z,", "z-", "z/", "z[", "z]",
+  ]
+
+  /// Whether a keyword typed in romaji leaves as many characters as keys, so that many
+  /// Backspaces take back the keyword and nothing before it. Raycast doesn't check, and takes a
+  /// character too many.
+  // shortcut: romaji only; JIS kana typing joins a voiced mark to its kana. Upgrade if someone types that way.
+  public static func staysAsTyped(_ keyword: String) -> Bool {
+    let keys = keyword.lowercased()
+    return !keys.contains(where: { "aiueo".contains($0) })
+      && !composed.contains(where: keys.contains)
   }
 
   /// Short keys in config.json, as its other settings have.

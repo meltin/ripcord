@@ -103,6 +103,17 @@ struct SnippetExpansionTests {
     #expect(SnippetExpansion().keywords(keywords, systemShortcuts: ["omw"]) == keywords)
   }
 
+  @Test func aJapaneseInputMethodExpandsOnlyKeywordsItLeavesAKeyACharacter() {
+    let keywords = [";rpt", ";ka", ";nn", "zh", ";MAIL", "@sg"]
+    #expect(
+      SnippetExpansion().keywords(keywords, systemShortcuts: [], composing: true)
+        == [";rpt", "@sg"])
+    // Space converts there, so a delimiter never comes.
+    #expect(
+      SnippetExpansion(mode: .afterDelimiterKeeping)
+        .keywords(keywords, systemShortcuts: [], composing: true).isEmpty)
+  }
+
   @Test func aMatchPutOffKeepsWhatWasTypedForALongerKeyword() {
     let keywords = [";addr", ";address"]
     var matcher = KeywordMatcher()
