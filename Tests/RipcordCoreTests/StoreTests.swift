@@ -51,6 +51,14 @@ import Testing
     return archive
   }
 
+  @Test func anUpdateAsksOnlyForWhatItAdds() {
+    #expect(Store.addedPermissions(installed: ["exec"], update: ["exec"]).isEmpty)
+    #expect(Store.addedPermissions(installed: ["exec", "files:~/a"], update: ["exec"]).isEmpty)
+    #expect(
+      Store.addedPermissions(installed: ["exec"], update: ["files:~/a", "exec", "network"])
+        == ["files:~/a", "network"])
+  }
+
   @Test func readsTheIndexLeavingOutWhatItCant() throws {
     let index = #"""
       {"format": 1, "extensions": [
