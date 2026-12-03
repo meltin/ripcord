@@ -141,8 +141,6 @@ struct SearchView: View {
         ExtensionFormView(model: model, form: form)
       } else if model.mode == .scriptOutput {
         ScriptOutputView(output: model.scriptOutput)
-      } else if model.mode == .storeDetail, let detail = model.storeDetail {
-        StoreDetailView(detail: detail)
       } else if model.mode == .extensionImage, let shown = model.extensionImage {
         // Centered, at its own size, smaller when the panel is.
         Image(nsImage: shown.image).resizable().scaledToFit()
@@ -150,7 +148,7 @@ struct SearchView: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if model.mode.isCalendar {
         DateGrid(dates: model.dates, onCommand: onCommand)
-      } else if model.sections.isEmpty {
+      } else if model.sections.isEmpty, model.mode != .storeDetail {
         EmptyState(
           query: model.query, mode: model.mode,
           storeStatus: model.storeStatus, extensionTexts: model.extensionTexts,
@@ -159,12 +157,19 @@ struct SearchView: View {
         EmojiGrid(model: model, onCommand: onCommand)
       } else if [
         .notes, .pick, .quicklinks, .scriptCommands, .runningApps, .files,
-        .extensionList, .store,
+        .extensionList, .store, .storeDetail,
         .filesContent,
       ].contains(
         model.mode)
       {
-        resultList
+        // The Store's details go over its list, which stays as it was scrolled for going back
+        // (#394): taken away, it would be made anew at the top.
+        let detail = model.mode == .storeDetail ? model.storeDetail : nil
+        resultList(isCovered: detail != nil)
+          .opacity(detail == nil ? 1 : 0)
+          .allowsHitTesting(detail == nil)
+          .accessibilityHidden(detail != nil)
+          .overlay { if let detail { StoreDetailView(detail: detail) } }
       } else if model.mode != .root {
         // Raycast's layout: the list on the left, the selected item and its details on the right.
         HStack(spacing: 0) {
@@ -300,11 +305,13 @@ struct SearchView: View {
     return min(ceil(width) + 4, 320)
   }
 
-  private var resultList: some View {
+  private var resultList: some View { resultList(isCovered: false) }
+
+  private func resultList(isCovered: Bool) -> some View {
     ResultList(
       model: model, selectedID: selectedID, hotkeys: model.hotkeys,
       showsKind: model.mode == .root, settingsVersion: model.settingsVersion,
-      startOverRequest: model.startOverRequest
+      startOverRequest: model.startOverRequest, isCovered: isCovered
     ) { onCommand(.activate($0)) }
   }
 }
