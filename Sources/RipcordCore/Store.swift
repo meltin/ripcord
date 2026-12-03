@@ -219,10 +219,10 @@ public enum Store {
     name.wholeMatch(of: /[a-z0-9]+(-[a-z0-9]+)*/) != nil
   }
 
-  /// Those of `entries` to install: not one `installed` at its version already, which
-  /// installing again would send to the Trash.
+  /// Those of `entries` to install: not one `installed` at its version already or a newer
+  /// one, which installing again would send to the Trash.
   public static func pending(_ entries: [Entry], installed: [String: String]) -> [Entry] {
-    entries.filter { installed[$0.name] != $0.version }
+    entries.filter { entry in installed[entry.name].map(entry.isNewer(than:)) ?? true }
   }
 
   /// Installs `entry` from `archive`, a downloaded .tar.gz of the repository, into `root`, as
@@ -425,7 +425,7 @@ extension Search {
   }
 
   /// The one row behind an extension's details, whose Return installs it, updates it, or for
-  /// one installed as it is, opens its page in Settings; ⌘K uninstalls one installed.
+  /// one installed as new as that, opens its page in Settings; ⌘K uninstalls one installed.
   public static func storeDetailRow(_ entry: Store.Entry, installed: String?, icon: URL?)
     -> SearchResult
   {
@@ -446,7 +446,7 @@ extension Search {
   private static func storeMenu(
     _ entry: Store.Entry, installed: String?, primary: String, action: SearchResult.Action
   ) -> [MenuAction] {
-    // Settings' gear for one installed as listed; a download for one to install or update.
+    // Settings' gear for one installed and up to date; a download for one to install or update.
     let symbol = if case .configure = action { "gearshape" } else { "square.and.arrow.down" }
     var menu = [MenuAction(title: primary, symbol: symbol, shortcut: "↵", action: action)]
     menu.append(

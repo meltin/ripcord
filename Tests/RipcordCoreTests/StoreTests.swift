@@ -206,10 +206,11 @@ import Testing
   @Test func installsOnlyWhatIsntThereAtThatVersion() {
     let other = Store.Entry(name: "other", title: "Other", version: "2.0.0", path: "other")
     let new = Store.Entry(name: "new", title: "New", path: "new")
-    // Installed as listed, left; at another version or not at all, installed.
+    // Installed as listed or newer, left; at an older version or not at all, installed.
     #expect(
       Store.pending([demo, other, new], installed: ["demo": "1.0.0", "other": "1.0.0"])
         .map(\.name) == ["other", "new"])
+    #expect(Store.pending([demo, other], installed: ["demo": "1.0.1", "other": "2.0.0"]).isEmpty)
   }
 
   @Test func installsFromTheExtensionsFolder() throws {
@@ -264,8 +265,7 @@ import Testing
     // Ripcord's own are marked, without a chip; another's says whose it is.
     #expect(
       Search.storeSections(
-        for: "",
-        entries: [Store.Entry(name: "o", title: "O", version: "0.2", author: "Ripcord", path: "o")],
+        for: "", entries: [Store.Entry(name: "o", title: "O", author: "Ripcord", path: "o")],
         installed: ["o": "0.1"], icon: { _ in nil }
       ).first?.results.first.map { [$0.status ?? ""] + $0.tags + ["\($0.isOfficial)"] }
         == ["Update", "true"])
@@ -285,7 +285,7 @@ import Testing
     #expect(
       Search.storeSections(for: "more", entries: entries, installed: [:], icon: { _ in nil })
         .flatMap(\.results).map(\.title) == ["Another"])
-    // Details: install, update, or for one installed as listed, uninstall.
+    // Details: install, update, or for one installed and up to date, its settings.
     #expect(
       Search.storeDetailRow(other, installed: nil, icon: nil).action
         == .store(.install("other")))
@@ -314,7 +314,7 @@ import Testing
     #expect(
       Search.storeDetailRow(demo, installed: "1.0.1", icon: nil).action
         == .configure("extension:demo"))
-    // Installed as listed: Return opens its page in Settings; ⌘K still uninstalls it.
+    // Installed and up to date: Return opens its page in Settings; ⌘K still uninstalls it.
     let current = Search.storeDetailRow(demo, installed: "1.0.0", icon: nil)
     #expect(current.action == .configure("extension:demo"))
     #expect(
