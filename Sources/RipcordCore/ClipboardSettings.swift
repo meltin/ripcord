@@ -77,8 +77,9 @@ public struct ClipboardSettings: Codable, Equatable, Sendable {
   /// Whether a paste puts only the text, leaving out the formatting it was copied with, as
   /// Raycast's "Prefer pasting as plain text"; Copy to Clipboard keeps it either way.
   public var preferPlainText: Bool
-  /// Whether links' favicons and social images are fetched and shown, in Clipboard History and
-  /// for Quicklinks, as Raycast's "Show visual information for links".
+  /// Whether links' favicons and social images are fetched and shown, in Clipboard History, for
+  /// Quicklinks and for an extension's rows that ask, as Raycast's "Show visual information for
+  /// links".
   public var showLinkPreviews: Bool
   /// Whether text in copied images is read, so a search finds them by it.
   public var textRecognition: Bool

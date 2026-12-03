@@ -48,6 +48,19 @@ struct ResultListUpdateTests {
         sections: [SearchSection(title: "", results: [result("a"), changed])], selectedID: "a")
       #expect(ResultListUpdate(from: shown, to: next).reloadsAll)
     }
+    // A favicon's page, and the words after a section's title (#411).
+    var linked = result("b")
+    linked.favicon = URL(string: "https://example.com/a")
+    let pages = ResultListState(
+      sections: [SearchSection(title: "", results: [result("a"), linked])], selectedID: "a")
+    #expect(ResultListUpdate(from: shown, to: pages).reloadsAll)
+    let counted = { (count: String) in
+      ResultListState(
+        sections: [SearchSection(title: "Work", results: [self.result("a")], subtitle: count)],
+        selectedID: "a")
+    }
+    #expect(ResultListUpdate(from: counted("3 bookmarks"), to: counted("2 bookmarks")).reloadsAll)
+    #expect(!ResultListUpdate(from: counted("3 bookmarks"), to: counted("3 bookmarks")).reloadsAll)
   }
 
   @Test func aSelectionMovingDrawsItsTwoRowsAndRevealsTheNewOne() {

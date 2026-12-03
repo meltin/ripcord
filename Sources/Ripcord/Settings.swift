@@ -675,7 +675,7 @@ private enum SettingText {
   static let showLinkPreviews = SettingsSearch.Item(
     title: "Show Visual Information for Links",
     detail:
-      "When enabled, social card images and favicons are fetched and displayed for links, here and for Quicklinks."
+      "When enabled, social card images and favicons are fetched and displayed for links, here, for Quicklinks and for extensions' rows that ask."
   )
   static let updateAfterAction = SettingsSearch.Item(
     title: "Update History After Action",
