@@ -3504,28 +3504,14 @@ final class LauncherController: NSObject, NSWindowDelegate {
       }
       hide()
       NSWorkspace.shared.open(url)
-    case .install(let name, let confirmed):
+    case .install(let name):
       guard let entry = storeEntries.first(where: { $0.name == name }) else {
         return NSSound.beep()
-      }
-      // An update that declares more than the copy installed does asks first, saying what.
-      let added = Store.addedPermissions(
-        installed: InstalledExtension.scan(ExtensionCommand.root()).first { $0.id == name }?
-          .manifest.permissions ?? entry.permissions,
-        update: entry.permissions)
-      if !added.isEmpty, !confirmed {
-        model.menu = nil
-        model.confirmation = Confirmation(
-          icon: .command(.store), title: "Update “\(entry.title)”?",
-          message: "It now also declares: \(added.joined(separator: ", ")).",
-          confirmTitle: "Update", action: .store(.install(name, confirmed: true)),
-          isDestructive: false)
-        return
       }
       // One at a time: a second Return during the download would trash the copy just installed.
       guard installing.insert(name).inserted else { return NSSound.beep() }
       let updating = storeInstalled[name] != nil
-      // No other question, as Raycast's Store asks none: the details it's installed from list
+      // No question, as Raycast's Store asks none: the details it's installed from list
       // what it declares, and nothing in it runs until one of its commands is used.
       model.menu = nil
       model.confirmation = nil
