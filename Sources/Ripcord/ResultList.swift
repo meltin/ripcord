@@ -19,6 +19,9 @@ struct ResultList: NSViewRepresentable {
   func makeCoordinator() -> Coordinator { Coordinator() }
 
   func makeNSView(context: Context) -> NSScrollView {
+    // A list made anew (back from the Store's details) wasn't asked to start over: it shows
+    // the row selected, not the top.
+    context.coordinator.shown.startOverRequest = startOverRequest
     let table = NSTableView()
     table.headerView = nil
     table.style = .plain
@@ -129,6 +132,13 @@ extension NSTableView {
   fileprivate func reveal(row: Int) {
     guard let scroll = enclosingScrollView else { return }
     let clip = scroll.contentView.bounds
+    // A list just made has no size yet (back from the Store's details): once it's laid out.
+    guard clip.height > 0 else {
+      return DispatchQueue.main.async { [weak self] in
+        guard let self, self.enclosingScrollView?.contentView.bounds.height ?? 0 > 0 else { return }
+        self.reveal(row: row)
+      }
+    }
     let shown = clip.height - scroll.contentInsets.bottom
     let wanted = rect(ofRow: row)
     if wanted.minY < clip.minY {
