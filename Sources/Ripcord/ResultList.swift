@@ -14,14 +14,14 @@ struct ResultList: NSViewRepresentable {
   let showsKind: Bool
   let settingsVersion: Int
   let startOverRequest: Int
+  /// Under the Store's details, whose own row the model holds meanwhile: the list is left as it
+  /// is, rows and scroll, for going back to (#394).
+  var isCovered = false
   let onActivate: (String) -> Void
 
   func makeCoordinator() -> Coordinator { Coordinator() }
 
   func makeNSView(context: Context) -> NSScrollView {
-    // A list made anew (back from the Store's details) wasn't asked to start over: it shows
-    // the row selected, not the top.
-    context.coordinator.shown.startOverRequest = startOverRequest
     let table = NSTableView()
     table.headerView = nil
     table.style = .plain
@@ -49,7 +49,7 @@ struct ResultList: NSViewRepresentable {
   }
 
   func updateNSView(_ scroll: NSScrollView, context: Context) {
-    guard let table = scroll.documentView as? NSTableView else { return }
+    guard !isCovered, let table = scroll.documentView as? NSTableView else { return }
     let list = context.coordinator
     list.onActivate = onActivate
     let shown = ResultListState(
@@ -132,13 +132,6 @@ extension NSTableView {
   fileprivate func reveal(row: Int) {
     guard let scroll = enclosingScrollView else { return }
     let clip = scroll.contentView.bounds
-    // A list just made has no size yet (back from the Store's details): once it's laid out.
-    guard clip.height > 0 else {
-      return DispatchQueue.main.async { [weak self] in
-        guard let self, self.enclosingScrollView?.contentView.bounds.height ?? 0 > 0 else { return }
-        self.reveal(row: row)
-      }
-    }
     let shown = clip.height - scroll.contentInsets.bottom
     let wanted = rect(ofRow: row)
     if wanted.minY < clip.minY {
