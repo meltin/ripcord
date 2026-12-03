@@ -38,6 +38,18 @@ public enum Store {
 
     public var id: String { name }
 
+    /// Whether the Store lists a newer version than the one installed, number by number, so
+    /// 0.1.10 is newer than 0.1.9. A copy ahead of the list, as one tried from its own folder,
+    /// isn't offered the older one as an update (#414). A version that isn't digits and dots
+    /// can't be ordered, so there any other one listed is offered, as before.
+    public func isNewer(than installed: String) -> Bool {
+      let isPlain = { (version: String) in
+        !version.isEmpty && version.allSatisfy { $0.isASCII && ($0.isNumber || $0 == ".") }
+      }
+      guard isPlain(version), isPlain(installed) else { return version != installed }
+      return version.compare(installed, options: .numeric) == .orderedDescending
+    }
+
     public struct Command: Decodable, Equatable, Sendable {
       public let title: String
       public var description: String = ""
@@ -207,10 +219,10 @@ public enum Store {
     name.wholeMatch(of: /[a-z0-9]+(-[a-z0-9]+)*/) != nil
   }
 
-  /// Those of `entries` to install: not one `installed` at its version already, which
-  /// installing again would send to the Trash.
+  /// Those of `entries` to install: not one `installed` at its version already or a newer
+  /// one, which installing again would send to the Trash.
   public static func pending(_ entries: [Entry], installed: [String: String]) -> [Entry] {
-    entries.filter { installed[$0.name] != $0.version }
+    entries.filter { entry in installed[entry.name].map(entry.isNewer(than:)) ?? true }
   }
 
   /// Installs `entry` from `archive`, a downloaded .tar.gz of the repository, into `root`, as
@@ -400,7 +412,7 @@ extension Search {
       var row = SearchResult(
         id: "store:\(entry.name)", title: entry.title, subtitle: entry.description, keyword: nil,
         kind: .storeExtension, action: .store(.details(entry.name)), thumbnail: icon(entry.name))
-      row.status = installed[entry.name].map { $0 == entry.version ? "Installed" : "Update" }
+      row.status = installed[entry.name].map { entry.isNewer(than: $0) ? "Update" : "Installed" }
       // One of the Store's own has a mark beside its title; another's row ends in its author.
       row.tags = entry.isOfficial || entry.author.isEmpty ? [] : [entry.author]
       row.isOfficial = entry.isOfficial
@@ -413,16 +425,16 @@ extension Search {
   }
 
   /// The one row behind an extension's details, whose Return installs it, updates it, or for
-  /// one installed as it is, opens its page in Settings; ⌘K uninstalls one installed.
+  /// one installed as new as that, opens its page in Settings; ⌘K uninstalls one installed.
   public static func storeDetailRow(_ entry: Store.Entry, installed: String?, icon: URL?)
     -> SearchResult
   {
     let primary: (String, SearchResult.Action) =
       switch installed {
       case nil: ("Install Extension", .store(.install(entry.name)))
-      case entry.version?:
-        ("Open Extension Settings", .configure("extension:\(entry.name)"))
-      default: ("Update Extension", .store(.install(entry.name)))
+      case let installed? where entry.isNewer(than: installed):
+        ("Update Extension", .store(.install(entry.name)))
+      default: ("Open Extension Settings", .configure("extension:\(entry.name)"))
       }
     var row = SearchResult(
       id: "store-detail:\(entry.name)", title: entry.title, subtitle: entry.description,
@@ -434,7 +446,7 @@ extension Search {
   private static func storeMenu(
     _ entry: Store.Entry, installed: String?, primary: String, action: SearchResult.Action
   ) -> [MenuAction] {
-    // Settings' gear for one installed as listed; a download for one to install or update.
+    // Settings' gear for one installed and up to date; a download for one to install or update.
     let symbol = if case .configure = action { "gearshape" } else { "square.and.arrow.down" }
     var menu = [MenuAction(title: primary, symbol: symbol, shortcut: "↵", action: action)]
     menu.append(

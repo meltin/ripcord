@@ -206,10 +206,11 @@ import Testing
   @Test func installsOnlyWhatIsntThereAtThatVersion() {
     let other = Store.Entry(name: "other", title: "Other", version: "2.0.0", path: "other")
     let new = Store.Entry(name: "new", title: "New", path: "new")
-    // Installed as listed, left; at another version or not at all, installed.
+    // Installed as listed or newer, left; at an older version or not at all, installed.
     #expect(
       Store.pending([demo, other, new], installed: ["demo": "1.0.0", "other": "1.0.0"])
         .map(\.name) == ["other", "new"])
+    #expect(Store.pending([demo, other], installed: ["demo": "1.0.1", "other": "2.0.0"]).isEmpty)
   }
 
   @Test func installsFromTheExtensionsFolder() throws {
@@ -284,7 +285,7 @@ import Testing
     #expect(
       Search.storeSections(for: "more", entries: entries, installed: [:], icon: { _ in nil })
         .flatMap(\.results).map(\.title) == ["Another"])
-    // Details: install, update, or for one installed as listed, uninstall.
+    // Details: install, update, or for one installed and up to date, its settings.
     #expect(
       Search.storeDetailRow(other, installed: nil, icon: nil).action
         == .store(.install("other")))
@@ -294,7 +295,26 @@ import Testing
     #expect(
       Search.storeDetailRow(demo, installed: "0.9.0", icon: nil).menu?.map(\.title)
         == ["Update Extension", "View Source", "Uninstall Extension…"])
-    // Installed as listed: Return opens its page in Settings; ⌘K still uninstalls it.
+    // Only a newer one listed is an update, number by number; a copy ahead of the list, as one
+    // tried from its own folder, is as one installed as listed (#414).
+    let listed = { (version: String) in
+      Store.Entry(name: "v", title: "V", version: version, path: "v")
+    }
+    #expect(listed("0.1.10").isNewer(than: "0.1.9"))
+    #expect(!listed("0.1.9").isNewer(than: "0.1.10"))
+    #expect(!listed("1.0.0").isNewer(than: "1.0.0"))
+    // One that isn't digits and dots can't be ordered: any other listed is offered, as before.
+    #expect(listed("1.0.0").isNewer(than: "next"))
+    #expect(listed("1.0.0-beta").isNewer(than: "1.0.0"))
+    #expect(!listed("next").isNewer(than: "next"))
+    #expect(
+      Search.storeSections(
+        for: "", entries: [listed("0.1.5")], installed: ["v": "0.1.6"], icon: { _ in nil }
+      ).first?.results.first?.status == "Installed")
+    #expect(
+      Search.storeDetailRow(demo, installed: "1.0.1", icon: nil).action
+        == .configure("extension:demo"))
+    // Installed and up to date: Return opens its page in Settings; ⌘K still uninstalls it.
     let current = Search.storeDetailRow(demo, installed: "1.0.0", icon: nil)
     #expect(current.action == .configure("extension:demo"))
     #expect(
