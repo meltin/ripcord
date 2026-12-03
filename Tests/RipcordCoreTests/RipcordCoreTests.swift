@@ -217,27 +217,30 @@ import Testing
 
   @Test func actionsPutPrimaryFirst() throws {
     let app = try #require(Search.results(for: "safari", apps: apps, quicklinks: []).first)
-    // Raycast's actions, keys and order. Copy Bundle Identifier is there only when the index
-    // read the app's identifier, which it copies without opening the bundle again (#409).
-    let indexed = AppEntry(
-      url: URL(fileURLWithPath: "/Applications/Safari.app"), names: ["Safari"],
-      bundleID: "com.apple.Safari")
-    let known = try #require(Search.results(for: "safari", apps: [indexed], quicklinks: []).first)
-    #expect(
-      known.actions.first { $0.title == "Copy Bundle Identifier" }?.action
-        == .copy("com.apple.Safari"))
+    // Raycast's actions, keys and order. Copy Bundle Identifier is there only when the app's
+    // bundle can be read, as on a Mac with Safari.
+    let hasBundle = Bundle(url: URL(fileURLWithPath: "/Applications/Safari.app")) != nil
     #expect(
       app.actions.map(\.title) == [
         "Open Application", "Show in Finder", "Show Info in Finder", "Show Package Contents",
         "Add to Favorites", "Copy Path", "Copy Name",
-        "Configure Command…", "Disable Command",
-      ])
+      ] + (hasBundle ? ["Copy Bundle Identifier"] : []) + ["Configure Command…", "Disable Command"])
     #expect(
       app.actions.map(\.shortcut)
-        == ["↵", "⌘↵", "⌘I", "⌥⌘I", "⇧⌘F", "⌥⌘C", "⌃⌘C", "⇧⌘,", "⌃⇧⌘D"])
+        == ["↵", "⌘↵", "⌘I", "⌥⌘I", "⇧⌘F", "⌥⌘C", "⌃⌘C"] + (hasBundle ? ["⇧⌘C"] : []) + [
+          "⇧⌘,", "⌃⇧⌘D",
+        ])
     #expect(
       app.actions[3].action
         == .open(URL(fileURLWithPath: "/Applications/Safari.app").appending(path: "Contents")))
+    // The identifier the index read, not the bundle opened again (#409).
+    let indexed = AppEntry(
+      url: URL(fileURLWithPath: "/Applications/Safari.app"), names: ["Safari"],
+      bundleID: "test.indexed")
+    let known = try #require(Search.results(for: "safari", apps: [indexed], quicklinks: []).first)
+    #expect(known.actions[7].title == "Copy Bundle Identifier")
+    #expect(known.actions[7].shortcut == "⇧⌘C")
+    #expect(known.actions[7].action == .copy("test.indexed"))
     #expect(app.actions[5].action == .copy("/Applications/Safari.app"))
     #expect(app.actions[6].action == .copy("Safari"))
     // An app is configured by its settings key, as the Applications page lists it.
