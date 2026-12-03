@@ -2157,9 +2157,9 @@ private struct StoreDetailView: View {
               HStack(spacing: 8) {
                 Text(entry.title).font(.system(size: 22, weight: .bold))
                 if entry.isOfficial {
-                  // An author's pill with the list's check: said in words here, where there's room.
+                  // An author's pill with the list's rosette: said in words here, where there's room.
                   HStack(spacing: 3) {
-                    Glyph("checkmark.circle.fill", pointSize: 11).foregroundStyle(.blue)
+                    Glyph("checkmark.seal.fill", pointSize: 11).foregroundStyle(.blue)
                     Text(Store.official).font(.system(size: 12, weight: .medium))
                       .foregroundStyle(.secondary)
                   }
@@ -2584,6 +2584,7 @@ private struct Footer: View {
         } label: {
           // Tabler's menu-deep, mirrored to line up on the left as Raycast's lines do.
           Glyph("equal", pointSize: 15)
+            .foregroundStyle(.secondary)
             .scaleEffect(x: -1)
             .frame(width: 32, height: 32)
         }

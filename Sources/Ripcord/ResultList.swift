@@ -224,11 +224,11 @@ private final class ResultCell: NSView {
   private let keyword = TextLine()
   private var keycaps: PassThroughHostingView<KeycapRow>?
   private var tags: [TextLine] = []
-  /// Beside the title of one of the Store's own extensions: a check, where another's row ends
+  /// Beside the title of one of the Store's own extensions: a rosette, where another's row ends
   /// in its author's name.
   private let official: NSImageView = {
     let view = NSImageView()
-    view.image = Tabler.image("checkmark.circle.fill", size: ResultCell.officialSide)
+    view.image = Tabler.image("checkmark.seal.fill", size: ResultCell.officialSide)
     view.contentTintColor = .systemBlue
     view.setAccessibilityLabel("Official")
     view.isHidden = true

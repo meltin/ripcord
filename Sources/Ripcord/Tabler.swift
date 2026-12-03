@@ -39,6 +39,7 @@ enum Tabler {
     "checkmark": "outline/check",
     "checkmark.circle": "outline/circle-check",
     "checkmark.circle.fill": "filled/circle-check",
+    "checkmark.seal.fill": "filled/rosette-discount-check",
     "checkmark.square.fill": "filled/square-check",
     "chevron.down": "outline/chevron-down",
     "chevron.left": "outline/chevron-left",
