@@ -483,7 +483,7 @@ manifest.
   (what it does, its commands, the permissions it declares, its source), Return again to install
   or update it, with no question as Raycast's asks none: the details list what it declares, and
   nothing in it runs until a command of its is used. Uninstalling asks first. A row says
-  "Installed" or "Update" in a green outline; Ripcord's own (author `Ripcord`) has a blue check
+  "Installed" or "Update" in a green outline; Ripcord's own (author `Ripcord`) has a blue rosette
   beside its title, and "Official" in its details, where another's row names its author.
   The dropdown at the search bar's end (⌘P), as Raycast's,
   lists Installed, then All Categories and the categories the index has, and works with what's
