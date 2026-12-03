@@ -209,7 +209,10 @@ final class LauncherModel {
     didSet {
       // An extension's list left any way while its command still runs: the command is stopped,
       // so what it holds, as Clean Keyboard's lock, never outlives its screen.
-      if oldValue == .extensionList, mode != .extensionList { extensionRunning = nil }
+      if oldValue == .extensionList, mode != .extensionList {
+        extensionRunning = nil
+        isAwaitingExtension = false
+      }
       // An extension's calendar left any way: what it asked last isn't waited for.
       if oldValue == .extensionCalendar, mode != .extensionCalendar { calendarAsk = nil }
       // The picture's screen left any way, before its command answered: the command is stopped.
@@ -241,6 +244,9 @@ final class LauncherModel {
   var extensionRunning: ExtensionRunner.Cancel? {
     didSet { if oldValue !== extensionRunning { oldValue?.cancel() } }
   }
+  /// The open list's command hasn't answered yet, the first time since Ripcord started: no rows
+  /// aren't a list with none (#404).
+  var isAwaitingExtension = false
   /// The extension's command whose list or form is open, for the footer to name with its icon.
   var extensionCommand: (title: String, icon: URL?)?
   /// A `run` command's picture while it's shown, and what stops the command it waits on.
@@ -1042,6 +1048,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
   /// it's stopped now.
   private func keepRunning(_ cancel: ExtensionRunner.Cancel) {
     let isShown = panel.isVisible && model.mode == .extensionList
+    model.isAwaitingExtension = false
     model.extensionRunning = isShown ? cancel : nil
     if !isShown { cancel.cancel() }
   }
@@ -1072,6 +1079,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
       if openExtension?.command == command { keepList() }
       return false
     }
+    // One asked in the awaited one's place, as a live command's for what's typed, that failed:
+    // no answer is on its way any more.
+    if failure != .cancelled { model.isAwaitingExtension = false }
     guard wasRunning, failure != .cancelled else { return false }
     if closesOnCancel { hide() } else { goBack() }
     HUD.show("\(command.manifest.title): \(failure.message)", .failed)
@@ -2642,22 +2652,21 @@ final class LauncherController: NSObject, NSWindowDelegate {
       // it: nothing is asked for a list that won't show, which could start what only leaving
       // its screen stops.
       if panel.isVisible, model.mode == .extensionList { return hide() }
-      // As it was when asked: a panel closed or moved on meanwhile mustn't come back for it,
-      // while one run by a hotkey, the panel closed throughout, opens.
-      let (wasVisible, mode) = (panel.isVisible, model.mode)
       let preferences = extensionPreferences[command.manifest.name] ?? [:]
-      func show(_ list: ExtensionList) {
-        openExtension = (command, list, "")
-        model.extensionTitle = command.manifest.title
-        model.extensionCommand = (command.command.title, command.icon)
-        open(.extensionList)
-      }
-      // The list as it last answered shows at once, while a fresh one is asked for.
-      let known = lastLists[key]
       // Another list's command still running is stopped first, as this one's own is.
       model.extensionRunning = nil
-      if let known { show(known) }
+      // Its screen shows at once, while a fresh list is asked for: with the list as it last
+      // answered, or without rows the first time since Ripcord started (#404).
+      let known = lastLists[key]
       let cancel = ExtensionRunner.Cancel()
+      // Nothing to come back to yet: leaving stops it, and failing goes back and says why. Its
+      // command runs before the rows are set, so none aren't kept as its last list.
+      if known == nil { model.extensionRunning = cancel }
+      openExtension = (command, known ?? .empty, "")
+      model.extensionTitle = command.manifest.title
+      model.extensionCommand = (command.command.title, command.icon)
+      open(.extensionList)
+      model.isAwaitingExtension = known == nil
       return DispatchQueue.global(qos: .userInitiated).async {
         let result = ExtensionRunner.list(
           command, query: "", preferences: preferences, path: ScriptRunner.loginPath,
@@ -2666,23 +2675,13 @@ final class LauncherController: NSObject, NSWindowDelegate {
           DispatchQueue.main.async { [self] in
             // Stopped meanwhile: what it still wrote is dropped.
             guard !cancel.isCancelled else { return }
-            if known != nil || model.extensionRunning === cancel {
-              // Left meanwhile: with no deadline any more, its command isn't left running.
-              guard isOpen(command) else { return cancel.cancel() }
-              keepRunning(cancel)
-              // Still on it, the same row selected.
-              if list != openExtension?.list {
-                openExtension = (command, list, "")
-                refreshRows(selecting: model.selected?.id)
-              }
-            } else {
-              guard panel.isVisible == wasVisible, model.mode == mode else {
-                return cancel.cancel()
-              }
-              // Before its list shows, which may be the first of several, not one to keep.
-              model.extensionRunning = cancel
-              show(list)
-              keepRunning(cancel)
+            // Left meanwhile: with no deadline any more, its command isn't left running.
+            guard isOpen(command) else { return cancel.cancel() }
+            keepRunning(cancel)
+            // Still on it, the same row selected.
+            if list != openExtension?.list {
+              openExtension = (command, list, "")
+              refreshRows(selecting: model.selected?.id)
             }
           }
         }
@@ -2693,7 +2692,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
           if case .success(let list) = result { lastLists[key] = list }
           // One that never answered says how it failed where it was asked.
           guard !left, case .failure(let failure) = result, failure != .cancelled,
-            known != nil ? isOpen(command) : panel.isVisible == wasVisible && model.mode == mode
+            isOpen(command)
           else { return }
           HUD.show("\(command.manifest.title): \(failure.message)", .failed)
         }
