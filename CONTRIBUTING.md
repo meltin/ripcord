@@ -13,11 +13,17 @@ its name and one line. Details go on its settings page or in `docs/`, not the RE
 ## Performance
 
 Search answers each keystroke in under 1 ms (p95, release build); `SearchLatencyTests` holds it,
-and CI holds it to 5 ms on its slower runner. For the panel opening, each open logs "panel opened
-in …" (`/usr/bin/log stream --level debug --predicate 'subsystem == "io.github.meltin.ripcord"'`;
-zsh's own `log` is something else), and `swift -O scripts/open-latency.swift` times hotkey → panel
-on screen as a person sees it, Raycast and other launchers too. Start it from the root search: a
-command left open comes back for 90 seconds, and its rows draw faster or slower than the root's.
+and CI holds it to 5 ms on its slower runner.
+
+The panel opens in under 25 ms (p95, release build, from the root search): the work between the
+hotkey's action and the panel being ordered in, which each open logs as "panel opened in …"
+(`/usr/bin/log stream --level debug --predicate 'subsystem == "io.github.meltin.ripcord"'`; zsh's
+own `log` is something else). No test holds it, as it needs the running app: a change to what runs
+before the panel is ordered in is measured by hand before it's merged, over 30 opens after 5 to
+warm up. `swift -O scripts/open-latency.swift` times hotkey → panel on screen as a person sees it,
+Raycast and other launchers too; that figure has no limit, as it varies by about 10 ms a run. Start
+either from the root search: a command left open comes back for 90 seconds, and its rows draw
+faster or slower than the root's.
 
 ## UI conventions
 
