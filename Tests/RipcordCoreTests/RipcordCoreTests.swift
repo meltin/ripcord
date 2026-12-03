@@ -233,6 +233,14 @@ import Testing
     #expect(
       app.actions[3].action
         == .open(URL(fileURLWithPath: "/Applications/Safari.app").appending(path: "Contents")))
+    // The identifier the index read, not the bundle opened again (#409).
+    let indexed = AppEntry(
+      url: URL(fileURLWithPath: "/Applications/Safari.app"), names: ["Safari"],
+      bundleID: "test.indexed")
+    let known = try #require(Search.results(for: "safari", apps: [indexed], quicklinks: []).first)
+    #expect(known.actions[7].title == "Copy Bundle Identifier")
+    #expect(known.actions[7].shortcut == "⇧⌘C")
+    #expect(known.actions[7].action == .copy("test.indexed"))
     #expect(app.actions[5].action == .copy("/Applications/Safari.app"))
     #expect(app.actions[6].action == .copy("Safari"))
     // An app is configured by its settings key, as the Applications page lists it.

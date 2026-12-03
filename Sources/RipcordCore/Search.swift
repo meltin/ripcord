@@ -341,7 +341,11 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
       ]
     case .open(let url) where kind == .application:
       // Raycast's, in its order and with its keys; Add to Favorites goes before Copy Path.
-      let bundleID = Bundle(url: url)?.bundleIdentifier
+      // The index's, which keys the app's settings when it has one: opening the bundle here
+      // took milliseconds of the first build of the root's rows, as every app is listed (#409).
+      // An app the index read none for is still asked, as a bundle without Contents/Info.plist.
+      let bundleID =
+        settingsKey.flatMap { $0 == url.path ? nil : $0 } ?? Bundle(url: url)?.bundleIdentifier
       return [
         primary,
         MenuAction(
