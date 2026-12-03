@@ -129,7 +129,9 @@ enum HUD {
     window = panel
     panel.contentView = NSHostingView(rootView: HUDView(text: text, mark: mark))
     panel.setContentSize(panel.contentView?.fittingSize ?? NSSize(width: 300, height: 40))
-    if let screen = NSScreen.main {
+    // Where the panel is while it's up: the main screen can be another display's (#400).
+    let shown = NSApp.windows.first { $0 is LauncherPanel && $0.isVisible }?.screen
+    if let screen = shown ?? NSScreen.main {
       let frame = screen.visibleFrame
       panel.setFrameOrigin(
         NSPoint(x: frame.midX - panel.frame.width / 2, y: frame.minY + frame.height * 0.12))
