@@ -264,7 +264,8 @@ import Testing
     // Ripcord's own are marked, without a chip; another's says whose it is.
     #expect(
       Search.storeSections(
-        for: "", entries: [Store.Entry(name: "o", title: "O", author: "Ripcord", path: "o")],
+        for: "",
+        entries: [Store.Entry(name: "o", title: "O", version: "0.2", author: "Ripcord", path: "o")],
         installed: ["o": "0.1"], icon: { _ in nil }
       ).first?.results.first.map { [$0.status ?? ""] + $0.tags + ["\($0.isOfficial)"] }
         == ["Update", "true"])
@@ -294,6 +295,25 @@ import Testing
     #expect(
       Search.storeDetailRow(demo, installed: "0.9.0", icon: nil).menu?.map(\.title)
         == ["Update Extension", "View Source", "Uninstall Extension…"])
+    // Only a newer one listed is an update, number by number; a copy ahead of the list, as one
+    // tried from its own folder, is as one installed as listed (#414).
+    let listed = { (version: String) in
+      Store.Entry(name: "v", title: "V", version: version, path: "v")
+    }
+    #expect(listed("0.1.10").isNewer(than: "0.1.9"))
+    #expect(!listed("0.1.9").isNewer(than: "0.1.10"))
+    #expect(!listed("1.0.0").isNewer(than: "1.0.0"))
+    // One that isn't digits and dots can't be ordered: any other listed is offered, as before.
+    #expect(listed("1.0.0").isNewer(than: "next"))
+    #expect(listed("1.0.0-beta").isNewer(than: "1.0.0"))
+    #expect(!listed("next").isNewer(than: "next"))
+    #expect(
+      Search.storeSections(
+        for: "", entries: [listed("0.1.5")], installed: ["v": "0.1.6"], icon: { _ in nil }
+      ).first?.results.first?.status == "Installed")
+    #expect(
+      Search.storeDetailRow(demo, installed: "1.0.1", icon: nil).action
+        == .configure("extension:demo"))
     // Installed as listed: Return opens its page in Settings; ⌘K still uninstalls it.
     let current = Search.storeDetailRow(demo, installed: "1.0.0", icon: nil)
     #expect(current.action == .configure("extension:demo"))

@@ -3900,7 +3900,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     guard let entry = entries.first(where: { $0.name == name }) else {
       return ControlResponse(error: "ripcord: \(name) isn't in the Store.")
     }
-    guard entry.version != version else {
+    guard entry.isNewer(than: version) else {
       return ControlResponse(output: "\(name) is up to date (\(version)).")
     }
     guard

@@ -38,6 +38,18 @@ public enum Store {
 
     public var id: String { name }
 
+    /// Whether the Store lists a newer version than the one installed, number by number, so
+    /// 0.1.10 is newer than 0.1.9. A copy ahead of the list, as one tried from its own folder,
+    /// isn't offered the older one as an update (#414). A version that isn't digits and dots
+    /// can't be ordered, so there any other one listed is offered, as before.
+    public func isNewer(than installed: String) -> Bool {
+      let isPlain = { (version: String) in
+        !version.isEmpty && version.allSatisfy { $0.isASCII && ($0.isNumber || $0 == ".") }
+      }
+      guard isPlain(version), isPlain(installed) else { return version != installed }
+      return version.compare(installed, options: .numeric) == .orderedDescending
+    }
+
     public struct Command: Decodable, Equatable, Sendable {
       public let title: String
       public var description: String = ""
@@ -400,7 +412,7 @@ extension Search {
       var row = SearchResult(
         id: "store:\(entry.name)", title: entry.title, subtitle: entry.description, keyword: nil,
         kind: .storeExtension, action: .store(.details(entry.name)), thumbnail: icon(entry.name))
-      row.status = installed[entry.name].map { $0 == entry.version ? "Installed" : "Update" }
+      row.status = installed[entry.name].map { entry.isNewer(than: $0) ? "Update" : "Installed" }
       // One of the Store's own has a mark beside its title; another's row ends in its author.
       row.tags = entry.isOfficial || entry.author.isEmpty ? [] : [entry.author]
       row.isOfficial = entry.isOfficial
@@ -420,9 +432,9 @@ extension Search {
     let primary: (String, SearchResult.Action) =
       switch installed {
       case nil: ("Install Extension", .store(.install(entry.name)))
-      case entry.version?:
-        ("Open Extension Settings", .configure("extension:\(entry.name)"))
-      default: ("Update Extension", .store(.install(entry.name)))
+      case let installed? where entry.isNewer(than: installed):
+        ("Update Extension", .store(.install(entry.name)))
+      default: ("Open Extension Settings", .configure("extension:\(entry.name)"))
       }
     var row = SearchResult(
       id: "store-detail:\(entry.name)", title: entry.title, subtitle: entry.description,
