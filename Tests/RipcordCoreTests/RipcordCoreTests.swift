@@ -217,19 +217,24 @@ import Testing
 
   @Test func actionsPutPrimaryFirst() throws {
     let app = try #require(Search.results(for: "safari", apps: apps, quicklinks: []).first)
-    // Raycast's actions, keys and order. Copy Bundle Identifier is there only when the app's
-    // bundle can be read, as on a Mac with Safari.
-    let hasBundle = Bundle(url: URL(fileURLWithPath: "/Applications/Safari.app")) != nil
+    // Raycast's actions, keys and order. Copy Bundle Identifier is there only when the index
+    // read the app's identifier, which it copies without opening the bundle again (#409).
+    let indexed = AppEntry(
+      url: URL(fileURLWithPath: "/Applications/Safari.app"), names: ["Safari"],
+      bundleID: "com.apple.Safari")
+    let known = try #require(Search.results(for: "safari", apps: [indexed], quicklinks: []).first)
+    #expect(
+      known.actions.first { $0.title == "Copy Bundle Identifier" }?.action
+        == .copy("com.apple.Safari"))
     #expect(
       app.actions.map(\.title) == [
         "Open Application", "Show in Finder", "Show Info in Finder", "Show Package Contents",
         "Add to Favorites", "Copy Path", "Copy Name",
-      ] + (hasBundle ? ["Copy Bundle Identifier"] : []) + ["Configure Command…", "Disable Command"])
+        "Configure Command…", "Disable Command",
+      ])
     #expect(
       app.actions.map(\.shortcut)
-        == ["↵", "⌘↵", "⌘I", "⌥⌘I", "⇧⌘F", "⌥⌘C", "⌃⌘C"] + (hasBundle ? ["⇧⌘C"] : []) + [
-          "⇧⌘,", "⌃⇧⌘D",
-        ])
+        == ["↵", "⌘↵", "⌘I", "⌥⌘I", "⇧⌘F", "⌥⌘C", "⌃⌘C", "⇧⌘,", "⌃⇧⌘D"])
     #expect(
       app.actions[3].action
         == .open(URL(fileURLWithPath: "/Applications/Safari.app").appending(path: "Contents")))
