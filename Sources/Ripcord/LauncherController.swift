@@ -3511,7 +3511,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       // One at a time: a second Return during the download would trash the copy just installed.
       guard installing.insert(name).inserted else { return NSSound.beep() }
       let updating = storeInstalled[name] != nil
-      // No other question, as Raycast's Store asks none: the details it's installed from list
+      // No question, as Raycast's Store asks none: the details it's installed from list
       // what it declares, and nothing in it runs until one of its commands is used.
       model.menu = nil
       model.confirmation = nil
