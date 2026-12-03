@@ -156,12 +156,14 @@ struct SearchView: View {
       } else if model.mode == .emoji {
         EmojiGrid(model: model, onCommand: onCommand)
       } else if [
-        .notes, .pick, .quicklinks, .scriptCommands, .runningApps, .files,
+        .root, .notes, .pick, .quicklinks, .scriptCommands, .runningApps, .files,
         .extensionList, .store, .storeDetail,
         .filesContent,
       ].contains(
         model.mode)
       {
+        // One list for the root and these commands' lists: in a branch of its own each, it was
+        // taken away and made anew, table and cells, on every switch between them.
         // The Store's details go over its list, which stays as it was scrolled for going back
         // (#394): taken away, it would be made anew at the top.
         let detail = model.mode == .storeDetail ? model.storeDetail : nil
@@ -170,7 +172,7 @@ struct SearchView: View {
           .allowsHitTesting(detail == nil)
           .accessibilityHidden(detail != nil)
           .overlay { if let detail { StoreDetailView(detail: detail) } }
-      } else if model.mode != .root {
+      } else {
         // Raycast's layout: the list on the left, the selected item and its details on the right.
         HStack(spacing: 0) {
           resultList.frame(width: 300)
@@ -187,8 +189,6 @@ struct SearchView: View {
             Spacer()
           }
         }
-      } else {
-        resultList
       }
     }
     // A compact Script Command's last line, above the footer, as Raycast's toast sits.
