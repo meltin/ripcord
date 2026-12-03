@@ -193,7 +193,10 @@ seconds it has otherwise ending it under the picture.
   set, each shown from `~` with its full path as the value, in place of `data`.
 - A `run` command's `"running": "Cloning…"` is shown over the screen while it runs.
 - An item's `accessory` is text at the row's right end, cut at its head when long, as a folder's
-  path is shown; a row is found by what it holds, a pasted path in its `~` form.
+  path is shown; a row is found by what it holds, a pasted path in its `~` form. A `subtitle`
+  beside it stays after the title, and is the first to shrink.
+- A section's `subtitle` is drawn after its title and dimmer, as the "3 bookmarks" of a group in
+  Raycast's bookmarks. An older Ripcord ignores it.
 - An item's `"icon": {"dot": "blue"}` draws a filled dot in that color (blue, green, yellow, orange,
   red, purple, pink or gray) in place of the extension's icon, as Raycast marks an HTTP status.
   `"icon": {"color": "#FF8800"}` draws a swatch of any color there, as Color Picker's rows show
@@ -203,6 +206,11 @@ seconds it has otherwise ending it under the picture.
   Ripcord's icon table as an action's `icon` is, so rows tell themselves apart as Clean Keyboard's
   durations do: `stopwatch`, `clock`, `hourglass`, `infinity`. A `color` or a `dot` beside it is
   what's drawn; a name the table doesn't have, or an older Ripcord, leaves the extension's icon.
+  `"icon": {"link": "https://example.com/page"}` draws that page's site's favicon once Ripcord
+  has fetched it, as a Quicklink's row does, over the rest of the icon; until then, with Show
+  Visual Information for Links off in Settings, and in an older Ripcord, the rest is drawn. Ask
+  for it only for rows someone put there, as bookmarks: a list of visited pages would have
+  Ripcord call on every site in it.
 - **Actions** are `open` (URL or path; with `app`, an app's path, opened in that app), `copy`,
   `paste`, `run` (calls the same executable with `action` and `data`, and takes its response: a
   new list, a `detail`, a `hud` or nothing), `push` (another command's view) and `quicklook`. The

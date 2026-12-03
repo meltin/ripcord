@@ -479,7 +479,12 @@ struct ResultIcon: View {
   let result: SearchResult
 
   var body: some View {
-    symbol
+    if let favicon = result.favicon {
+      // An extension's row that asked for its page's, as a bookmark's.
+      LinkIcon(url: favicon) { symbol }
+    } else {
+      symbol
+    }
   }
 
   private static func dotColor(_ name: String) -> Color {

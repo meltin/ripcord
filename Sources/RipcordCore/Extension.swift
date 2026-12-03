@@ -491,6 +491,8 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
 
   public struct Section: Decodable, Equatable, Sendable {
     public var title: String? = nil
+    /// After the title and dimmer, as the "3 bookmarks" of a group in Raycast's bookmarks.
+    @LenientKey public var subtitle: String? = nil
     public let items: [Item]
   }
 
@@ -517,6 +519,10 @@ public struct ExtensionList: Decodable, Equatable, Sendable {
     /// `icon`; `color` and `dot` win over it, and one the table doesn't have leaves the
     /// extension's icon.
     @LenientKey public var name: String? = nil
+    /// A web address whose site's favicon is the row's icon once it's fetched, as a Quicklink's
+    /// is, over the rest; until then, and with link previews off in Settings, the rest draws.
+    /// Asked row by row: a list of pages someone visited mustn't call on every site in it.
+    @LenientKey public var link: String? = nil
 
     /// The colors a dot takes; another name leaves the extension's icon.
     public static let dotColors = [
@@ -740,7 +746,7 @@ extension Search {
       guard !results.isEmpty else { return nil }
       return SearchSection(
         title: section.title ?? command.manifest.title, results: results,
-        id: "extension-section:\(index):\(section.title ?? "")")
+        id: "extension-section:\(index):\(section.title ?? "")", subtitle: section.subtitle ?? "")
     }
   }
 
@@ -760,6 +766,7 @@ extension Search {
     row.dot = item.icon?.dot.flatMap { ExtensionList.Icon.dotColors.contains($0) ? $0 : nil }
     row.swatch = ExtensionList.Icon.hex(item.icon?.color)
     row.symbol = item.icon?.name
+    row.favicon = item.icon?.link.flatMap(URL.init(string:))
     return row
   }
 

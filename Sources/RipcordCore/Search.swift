@@ -464,6 +464,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
   public var swatch: String? = nil
   /// An extension's row: text for its right end, as a folder's path.
   public var accessory: String? = nil
+  /// An extension's row: the page whose site's favicon is its icon, once fetched.
+  public var favicon: URL? = nil
   /// A snippet's tags, shown at the end of its row.
   public var tags: [String] = []
   /// A Store row of Ripcord's own, whose tag is drawn apart from an author's, whatever it reads.
@@ -600,11 +602,14 @@ public struct SearchSection: Identifiable, Equatable, Sendable {
   public let results: [SearchResult]
   /// The title, unless two sections can share one.
   public let id: String
+  /// After the title and dimmer, as an extension's section may ask.
+  public let subtitle: String
 
-  public init(title: String, results: [SearchResult], id: String? = nil) {
+  public init(title: String, results: [SearchResult], id: String? = nil, subtitle: String = "") {
     self.title = title
     self.results = results
     self.id = id ?? title
+    self.subtitle = subtitle
   }
 }
 

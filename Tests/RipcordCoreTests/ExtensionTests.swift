@@ -1107,6 +1107,33 @@ import os
     #expect(all.swatch == "#FF8800" && all.dot == "blue" && all.symbol == "clock")
   }
 
+  @Test func aRowAsksForItsPagesFaviconAndASectionSaysMoreAfterItsTitle() throws {
+    let list = try JSONDecoder().decode(
+      ExtensionList.self,
+      from: Data(
+        """
+        {"sections": [
+          {"title": "Work", "subtitle": "2 bookmarks", "items": [
+            {"id": "1", "title": "Docs", "subtitle": "The manual", "accessory": "example.com",
+             "icon": {"link": "https://example.com/docs?page=1"},
+             "actions": [{"title": "Copy", "type": "copy", "text": "a"}]},
+            {"id": "2", "title": "Odd", "icon": {"link": 3, "dot": "blue"},
+             "actions": [{"title": "Copy", "type": "copy", "text": "b"}]}]},
+          {"title": "Home", "subtitle": 7, "items": [
+            {"id": "3", "title": "Plain",
+             "actions": [{"title": "Copy", "type": "copy", "text": "c"}]}]}]}
+        """.utf8))
+    let sections = Search.extensionSections(for: "", list: list, command: try links())
+    #expect(sections.map(\.subtitle) == ["2 bookmarks", ""])
+    let rows = sections.flatMap(\.results)
+    #expect(rows[0].favicon == URL(string: "https://example.com/docs?page=1"))
+    // Its description and its right end's text both stay.
+    #expect(rows[0].subtitle == "The manual" && rows[0].accessory == "example.com")
+    // One of another type is as one left out, and the rest of the icon stays.
+    #expect(rows[1].favicon == nil && rows[1].dot == "blue")
+    #expect(rows[2].favicon == nil)
+  }
+
   @Test func anActionPastesItsTextOrOpensAMenuOfActionsOneLevelDeep() throws {
     let list = try JSONDecoder().decode(
       ExtensionList.self,

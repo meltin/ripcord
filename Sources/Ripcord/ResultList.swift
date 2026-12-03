@@ -63,7 +63,7 @@ struct ResultList: NSViewRepresentable {
     list.shown = shown
     if update.reloadsAll {
       list.rows = shown.sections.flatMap { section in
-        (section.title.isEmpty ? [] : [Row.header(section.title)])
+        (section.title.isEmpty ? [] : [Row.header(section.title, section.subtitle)])
           + section.results.map(Row.result)
       }
       table.reloadData()
@@ -78,7 +78,7 @@ struct ResultList: NSViewRepresentable {
   }
 
   enum Row {
-    case header(String)
+    case header(String, String)
     case result(SearchResult)
   }
 
@@ -108,9 +108,13 @@ struct ResultList: NSViewRepresentable {
 
     func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
       switch rows[row] {
-      case .header(let title):
+      case .header(let title, let subtitle):
         let cell = tableView.reuse(HeaderCell.self)
         cell.title.show(title, size: Metrics.sectionFontSize, weight: .medium)
+        cell.subtitle.show(subtitle, size: Metrics.sectionFontSize, color: Ink.tertiary)
+        // Left out of VoiceOver too when a section has none, as nearly all have.
+        cell.subtitle.isHidden = subtitle.isEmpty
+        cell.needsLayout = true
         return cell
       case .result(let result) where result.kind == .calculator:
         let cell = tableView.reuse(CalculatorCell.self)
@@ -162,6 +166,8 @@ extension NSTableView {
 /// A section's title over its rows.
 private final class HeaderCell: NSView {
   let title = TextLine()
+  /// After the title, as Raycast's count of a group's bookmarks.
+  let subtitle = TextLine()
   static let font = NSFont.systemFont(ofSize: Metrics.sectionFontSize, weight: .medium)
   /// Over the rows' icons, as far from the row above and the row below as Raycast's.
   static let height = 12 + TextLine.lineHeight(font) + 7
@@ -169,6 +175,7 @@ private final class HeaderCell: NSView {
   override init(frame: NSRect) {
     super.init(frame: frame)
     addSubview(title)
+    addSubview(subtitle)
   }
 
   required init?(coder: NSCoder) { nil }
@@ -177,8 +184,12 @@ private final class HeaderCell: NSView {
 
   override func layout() {
     super.layout()
-    title.frame = NSRect(
-      x: 16, y: 12, width: bounds.width - 32, height: TextLine.lineHeight(Self.font))
+    let height = TextLine.lineHeight(Self.font)
+    let width = min(title.naturalWidth, bounds.width - 32)
+    title.frame = NSRect(x: 16, y: 12, width: width, height: height)
+    // As far from the title as Raycast's count is from its group's name.
+    let x = 16 + width + 12
+    subtitle.frame = NSRect(x: x, y: 12, width: max(0, bounds.width - 16 - x), height: height)
   }
 }
 
@@ -346,7 +357,7 @@ private final class ResultCell: NSView {
     // The title first, as its layoutPriority gave it in SwiftUI; then the pills and the kind; the
     // subtitle and an accessory's path last, so they shrink first.
     lines =
-      ([title, keyword, status] + tags + [draft] + (pathShown ? [trailing] : [trailing, subtitle]))
+      ([title, keyword, status] + tags + [draft, trailing, subtitle])
       .filter { !$0.isHidden }
   }
 
@@ -481,6 +492,7 @@ private enum RowIcon {
     case .clip where result.kind == .text && ClipType.isLink(result.title): return nil
     case .clip where result.kind != .file && result.thumbnail != nil: return nil
     case .snippet: return nil
+    case _ where result.favicon != nil: return nil
     default: break
     }
     let dark = view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
@@ -513,6 +525,7 @@ private enum RowIcon {
 private enum Ink {
   static let primary = ink(alpha: 1, dark: 1)
   static let secondary = ink(alpha: 0.4, dark: 0.302)
+  static let tertiary = ink(alpha: 0.26, dark: 0.2)
   static let quaternary = ink(alpha: 0.078, dark: 0.078)
   /// Black in Light, white in Dark, at these opacities, as measured against SwiftUI's rows.
   private static func ink(alpha light: CGFloat, dark: CGFloat) -> NSColor {
