@@ -472,6 +472,9 @@ extension KeyedDecodingContainer {
 
 /// What a `list` command answers.
 public struct ExtensionList: Decodable, Equatable, Sendable {
+  /// No rows: a list's screen before its command has answered.
+  public static let empty = ExtensionList(sections: [])
+
   public let sections: [Section]
   /// The search field's words; "Search <extension>…" without.
   public var placeholder: String? = nil

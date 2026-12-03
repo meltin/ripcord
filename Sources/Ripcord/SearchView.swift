@@ -148,7 +148,7 @@ struct SearchView: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if model.mode.isCalendar {
         DateGrid(dates: model.dates, onCommand: onCommand)
-      } else if model.sections.isEmpty, model.mode != .storeDetail {
+      } else if model.sections.isEmpty, model.mode != .storeDetail, !model.isAwaitingExtension {
         EmptyState(
           query: model.query, mode: model.mode,
           storeStatus: model.storeStatus, extensionTexts: model.extensionTexts,
