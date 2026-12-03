@@ -112,6 +112,8 @@ struct ResultList: NSViewRepresentable {
         let cell = tableView.reuse(HeaderCell.self)
         cell.title.show(title, size: Metrics.sectionFontSize, weight: .medium)
         cell.subtitle.show(subtitle, size: Metrics.sectionFontSize, color: Ink.tertiary)
+        // Left out of VoiceOver too when a section has none, as nearly all have.
+        cell.subtitle.isHidden = subtitle.isEmpty
         cell.needsLayout = true
         return cell
       case .result(let result) where result.kind == .calculator:
