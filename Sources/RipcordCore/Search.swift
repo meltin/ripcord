@@ -462,11 +462,12 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
   public var dot: String? = nil
   /// A color as `#RRGGBB`, drawn as a swatch for the row's icon, as an extension's row may ask.
   public var swatch: String? = nil
-  /// An extension's row: text for its right end, as a folder's path.
+  /// An extension's row: text for its right end, as a folder's path. A conversion's card:
+  /// its rate and how old it is, a line each under the arrow.
   public var accessory: String? = nil
   /// An extension's row: the page whose site's favicon is its icon, once fetched.
   public var favicon: URL? = nil
-  /// A snippet's tags, shown at the end of its row.
+  /// A snippet's tags, shown at the end of its row. A conversion's card: its two currencies.
   public var tags: [String] = []
   /// A Store row of Ripcord's own, whose tag is drawn apart from an author's, whatever it reads.
   public var isOfficial = false
@@ -621,7 +622,8 @@ public enum Search {
     drafts: SavedDrafts = SavedDrafts(), scripts: [ScriptCommand] = [],
     extensions: [ExtensionCommand] = [], background: [BackgroundStatus] = [],
     pinnedRows: PinnedRows = .aboveFavorites, runningKeys: Set<String> = [],
-    ranking: Ranking = Ranking(), now: Date = .now
+    ranking: Ranking = Ranking(), dollarRates: Calculator.DollarRates? = nil,
+    currency: String? = Locale.current.currency?.identifier, now: Date = .now
   ) -> [SearchSection] {
     let links = quicklinks.filter(\.isEnabled)
     let trimmed = query.trimmingCharacters(in: .whitespaces)
@@ -630,7 +632,8 @@ public enum Search {
       // its title.
       let found = results(
         for: query, apps: apps, quicklinks: links, items: items, favorites: favorites,
-        scripts: scripts, extensions: extensions, runningKeys: runningKeys, ranking: ranking)
+        scripts: scripts, extensions: extensions, runningKeys: runningKeys, ranking: ranking,
+        dollarRates: dollarRates, currency: currency)
       // A calculation gets a card of its own under Calculator, the fallbacks after it, as
       // Raycast's; anything else found goes between.
       let calculation = found.first { $0.kind == .calculator }
@@ -876,18 +879,42 @@ public enum Search {
     for query: String, apps: [AppEntry], quicklinks: [Quicklink],
     items: [String: ItemSettings] = [:], favorites: [String] = [],
     scripts: [ScriptCommand] = [], extensions: [ExtensionCommand] = [],
-    runningKeys: Set<String> = [], ranking: Ranking = Ranking()
+    runningKeys: Set<String> = [], ranking: Ranking = Ranking(),
+    dollarRates: Calculator.DollarRates? = nil,
+    currency: String? = Locale.current.currency?.identifier
   ) -> [SearchResult] {
     let trimmed = query.trimmingCharacters(in: .whitespaces)
     guard !trimmed.isEmpty else { return [] }
     let links = quicklinks.filter(\.isEnabled)
 
-    let calculation = Calculator.evaluate(trimmed).map { value in
+    let arithmetic = Calculator.evaluate(trimmed).map { value in
       let text = Calculator.format(value)
       return SearchResult(
         id: "calculator", title: text, subtitle: trimmed, keyword: nil, kind: .calculator,
         action: .copy(text))
     }
+    // "$17" in the Mac's own currency, as Raycast converts it.
+    let conversion =
+      arithmetic != nil
+      ? nil
+      : dollarRates.flatMap { rates in
+        currency.flatMap { currency in
+          Calculator.convert(trimmed, to: currency, at: rates).map { text in
+            var result = SearchResult(
+              id: "calculator", title: text, subtitle: trimmed, keyword: nil, kind: .calculator,
+              action: .copy(text))
+            result.tags = ["USD", currency].map {
+              Locale.current.localizedString(forCurrencyCode: $0) ?? $0
+            }
+            result.accessory = [
+              Calculator.rate(to: currency, at: rates), Calculator.updated(rates),
+            ]
+            .compactMap { $0 }.joined(separator: "\n")
+            return result
+          }
+        }
+      }
+    let calculation = arithmetic ?? conversion
 
     let expanded = links.compactMap { link -> SearchResult? in
       // Keywords and aliases are stored as typed; a stray trailing space must not break them.

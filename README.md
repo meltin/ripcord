@@ -8,8 +8,9 @@
 
 <p align="center"><img src="./docs/screenshot.png" alt="Ripcord's panel working out 1200*1.08" width="600"></p>
 
-⌘Space opens the panel. Type to open apps, calculate (`1+2*3`) or run one of these, many of
-them made to work as Raycast's do:
+⌘Space opens the panel. Type to open apps, calculate (`1+2*3`), convert dollars to your
+region's currency (`$17`, at [Coinbase](https://docs.cdp.coinbase.com/coinbase-app/track-apis/exchange-rates)'s current rates)
+or run one of these, many of them made to work as Raycast's do:
 
 <table>
   <tr>

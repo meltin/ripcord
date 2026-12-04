@@ -8,7 +8,7 @@
 
 <p align="center"><img src="./docs/screenshot.png" alt="1200*1.08 を計算した Ripcord のパネル" width="600"></p>
 
-⌘Space でパネルが開きます。入力してアプリを開いたり、計算（`1+2*3`）したり、次の機能を使ったりできます。多くは Raycast と同じ操作で動きます。
+⌘Space でパネルが開きます。入力してアプリを開いたり、計算（`1+2*3`）したり、ドルを地域の通貨に換算（`$17`、[Coinbase](https://docs.cdp.coinbase.com/coinbase-app/track-apis/exchange-rates) の最新レート）したり、次の機能を使ったりできます。多くは Raycast と同じ操作で動きます。
 
 <table>
   <tr>
