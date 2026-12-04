@@ -64,11 +64,12 @@ them made to work as Raycast's do:
   </tr>
 </table>
 
-These are built in for now; they're moving to
-[ripcordapp/extensions](https://github.com/ripcordapp/extensions), whose extensions the **Store**
-command lists and installs. Bookmarks, Git Repos, Color Picker, Clean Keyboard, Date Picker, Coffee, Sleep Timer, Lid Awake, CleanShot X, Cra, HTTP Status Codes and Dummy Text come from the Store,
-no longer with the app; Arc's commands went with Arc, and Google Chrome has an extension. Each installed one gets a page under
-Settings › Extensions. How they work is in [Extensions](./docs/design/extensions.md).
+These are built into the app. Everything else is an extension from
+[ripcordapp/extensions](https://github.com/ripcordapp/extensions), which the **Store** command
+lists and installs: Bookmarks, Git Repos, Color Picker, Clean Keyboard, Date Picker, Coffee, Sleep
+Timer, Lid Awake, CleanShot X, Cra, Google Chrome, HTTP Status Codes and Dummy Text among them.
+Each installed one gets a page under Settings › Extensions. How they work is in
+[Extensions](./docs/design/extensions.md).
 
 ## Quick start
 

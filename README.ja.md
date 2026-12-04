@@ -52,11 +52,6 @@
     <td>小さなフローティングウインドウで書く Markdown のノート。</td>
   </tr>
   <tr>
-    <td><img src="./Resources/Icons/lorem-ipsum.png" width="24" height="24" alt=""></td>
-    <td><b>Lorem Ipsum Generator JP</b></td>
-    <td>好きな長さの日本語・英語のダミーテキスト。</td>
-  </tr>
-  <tr>
     <td><img src="./docs/icons/script-commands.svg" width="24" height="24" alt=""></td>
     <td><b>Script Commands</b></td>
     <td>Raycast の Script Commands を引数付きで実行する。</td>
@@ -66,24 +61,9 @@
     <td><b>Emoji &amp; Symbols</b></td>
     <td>絵文字と記号を英語でも日本語でも検索する。</td>
   </tr>
-  <tr>
-    <td><img src="./docs/icons/cleanshot.svg" width="24" height="24" alt=""></td>
-    <td><b>CleanShot X</b></td>
-    <td>CleanShot X で撮影・録画・注釈をする。</td>
-  </tr>
-  <tr>
-    <td><img src="./docs/icons/arc.svg" width="24" height="24" alt=""></td>
-    <td><b>Arc</b></td>
-    <td>Arc の窓を Space やシークレットで開き、閲覧履歴を検索する。</td>
-  </tr>
-  <tr>
-    <td><img src="./Resources/Icons/http-status-codes.png" width="24" height="24" alt=""></td>
-    <td><b>HTTP Status Codes</b></td>
-    <td>HTTP ステータスコードを番号か名前で調べる。</td>
-  </tr>
 </table>
 
-これらの機能は今は本体に組み込んでいます。順に [ripcordapp/extensions](https://github.com/ripcordapp/extensions) の拡張機能へ移しているところで、そこにある拡張機能はパネルの **Store** コマンドで一覧を見てインストールできます（Bookmarks、Git Repos、Color Picker、Clean Keyboard、Date Picker、Coffee、Sleep Timer、Lid Awake、CleanShot X など）。インストールした拡張機能は、Settings › Extensions にそれぞれのページができます。仕組みは [Extensions](./docs/design/extensions.md) にあります。
+これらは本体に組み込まれています。そのほかの機能は [ripcordapp/extensions](https://github.com/ripcordapp/extensions) の拡張機能で、パネルの **Store** コマンドで一覧を見てインストールできます（Bookmarks、Git Repos、Color Picker、Clean Keyboard、Date Picker、Coffee、Sleep Timer、Lid Awake、CleanShot X、Cra、Google Chrome、HTTP Status Codes、Dummy Text など）。インストールした拡張機能は、Settings › Extensions にそれぞれのページができます。仕組みは [Extensions](./docs/design/extensions.md) にあります。
 
 ## はじめかた
 
@@ -137,6 +117,7 @@ swift test
 macOS が用意していない手段で回避するより、そのままにしているものです。
 
 - Notes: Ripcord Notes と、Raycast Notes のようにアプリを前に出さないほかのフローティングウインドウを両方開いていると、もう一方をクリックしてもキー入力が Ripcord Notes に残ることがあります（[#73](https://github.com/ripcordapp/ripcord/issues/73)）。普通のアプリをクリックすれば移ります。
+- 拡張機能: アプリ向けの拡張機能は、マニフェストにあるバンドル ID と完全に一致するアプリだけを見つけます。ストア版の CleanShot X のように ID が違うビルドは見つからず、オンボーディングでその拡張機能を勧めず、拡張機能のアイコンもアプリのものになりません。
 - Lid Awake（Store の拡張機能）: 蓋を閉じた Mac を起こしておくほかのアプリなど、同じ `pmset disablesleep` を設定するアプリと一緒に使うと、互いの設定を打ち消します。どちらかをオフにすると、もう一方がオンのままでも Mac はスリープできるようになります。Lid Awake がオンのあいだは、Ripcord の Sleep でも同じです。
 - Quicklinks: ホットキーで `{query}` に入る選択テキストは、アクセシビリティで選択範囲を伝えるアプリからだけ取れます。ほかのアプリでは空のままにします。⌘C でコピーするとクリップボードの中身を置き換えてしまうためです。
 - Snippets: 日本語入力のかなモードでは、打ったキーが1文字ずつ残るキーワード（母音や `nn` などを含まないもの）だけを、Expansion Mode が Immediately のときに展開します。Ripcord はキーの数だけ Backspace を送ってキーワードを消します。Raycast はどのキーワードでもそうするので、`;ka` が「；か」になっていると手前の1文字まで消えます。ローマ字入力を前提にしていて、JIS かな入力では濁点が前のかなにまとまります（[#79](https://github.com/ripcordapp/ripcord/issues/79)）。
@@ -147,4 +128,4 @@ macOS が用意していない手段で回避するより、そのままにし�
 
 Ripcord は [MIT](./LICENSE) ライセンスです。
 
-パネルの操作に出る GitHub のアイコンは [it-icons](https://github.com/ouka-lab/it-icons) のもので、[MIT](./Resources/ThirdParty/GitHub-LICENSE.txt) です。絵文字の名前は Unicode の [CLDR](https://github.com/unicode-org/cldr-json) と [emoji-test.txt](https://unicode.org/Public/emoji/latest/emoji-test.txt) によるもので、[Unicode License](./Resources/ThirdParty/Unicode-LICENSE.txt) です。そのほかのアイコンは [Tabler Icons](https://github.com/tabler/tabler-icons) で、[MIT](./Resources/ThirdParty/Tabler-LICENSE.txt) です。Generate Dummy Text の単語リストは Raycast の [Japanese Lorem Ipsum Generator](https://github.com/raycast/extensions/tree/main/extensions/lipsum) によるもので、[MIT](./Resources/ThirdParty/Lipsum-LICENSE.txt) です。アップデートは [Sparkle](https://github.com/sparkle-project/Sparkle) を使っていて、[そのライセンス](./Resources/ThirdParty/Sparkle-LICENSE.txt) に従います。
+パネルの操作に出る GitHub のアイコンは [it-icons](https://github.com/ouka-lab/it-icons) のもので、[MIT](./Resources/ThirdParty/GitHub-LICENSE.txt) です。絵文字の名前は Unicode の [CLDR](https://github.com/unicode-org/cldr-json) と [emoji-test.txt](https://unicode.org/Public/emoji/latest/emoji-test.txt) によるもので、[Unicode License](./Resources/ThirdParty/Unicode-LICENSE.txt) です。そのほかのアイコンは [Tabler Icons](https://github.com/tabler/tabler-icons) で、[MIT](./Resources/ThirdParty/Tabler-LICENSE.txt) です。アップデートは [Sparkle](https://github.com/sparkle-project/Sparkle) を使っていて、[そのライセンス](./Resources/ThirdParty/Sparkle-LICENSE.txt) に従います。
