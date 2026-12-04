@@ -304,6 +304,46 @@ import Testing
     #expect(Calculator.words(200) == "Two Hundred")
   }
 
+  @Test func convertsDollars() {
+    let rates = Calculator.DollarRates(rates: ["JPY": 161.06, "EUR": 0.5], fetched: .now)
+    #expect(Calculator.convert("$17", to: "JPY", at: rates) == "¥2,738")
+    #expect(Calculator.convert("＄ 2*3", to: "EUR", at: rates) == "€3.00")
+    for input in ["$HOME", "17", "$", "$17+", "17$"] {
+      #expect(Calculator.convert(input, to: "JPY", at: rates) == nil)
+    }
+    #expect(Calculator.convert("$17", to: "USD", at: rates) == nil)
+    #expect(Calculator.rate(to: "JPY", at: rates) == "$1 = ¥161.06")
+    #expect(Calculator.rate(to: "EUR", at: rates) == "$1 = €0.50")
+    #expect(Calculator.convert("$17", to: "GBP", at: rates) == nil)
+  }
+
+  @Test func readsCoinbaseRates() throws {
+    let answer = Data(#"{"data":{"currency":"USD","rates":{"JPY":"160.94","EUR":"x"}}}"#.utf8)
+    let rates = try #require(Calculator.DollarRates(coinbase: answer, fetched: .now))
+    #expect(rates.rates == ["JPY": 160.94])
+    #expect(Calculator.DollarRates(coinbase: Data("{}".utf8), fetched: .now) == nil)
+  }
+
+  @Test func notesHowOldTheRatesAre() {
+    let now = Date.now
+    let rates = { (age: TimeInterval) in
+      Calculator.DollarRates(rates: [:], fetched: now.addingTimeInterval(-age))
+    }
+    #expect(Calculator.updated(rates(10), now: now) == "Updated less than a minute ago")
+    #expect(Calculator.updated(rates(300), now: now) == "Updated 5 minutes ago")
+    #expect(Calculator.updated(rates(7200), now: now) == "Updated 2 hours ago")
+  }
+
+  @Test func dollarsShowAsACalculationOnlyWithRates() {
+    let rates = Calculator.DollarRates(rates: ["JPY": 161.06, "EUR": 0.5], fetched: .now)
+    #expect(Search.sections(for: "$17", apps: apps, quicklinks: links).first?.title != "Calculator")
+    let sections = Search.sections(
+      for: "$17", apps: apps, quicklinks: links, dollarRates: rates, currency: "JPY")
+    #expect(sections.first?.title == "Calculator")
+    #expect(sections.first?.results.first?.title == "¥2,738")
+    #expect(sections.first?.results.first?.tags.count == 2)
+  }
+
   @Test func calculationGetsItsOwnSectionAndTheFallbacks() {
     let sections = Search.sections(for: "180+20", apps: apps, quicklinks: links)
     #expect(sections.map(\.title) == ["Calculator", "Use “180+20” with…"])

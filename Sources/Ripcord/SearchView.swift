@@ -425,13 +425,23 @@ struct CalculatorCard: View {
 
   var body: some View {
     HStack(spacing: 0) {
-      side(expression, tag: Calculator.operation(result.subtitle))
+      side(expression, tag: result.tags.first ?? Calculator.operation(result.subtitle))
       VStack(spacing: 10) {
         Rectangle().fill(.quaternary).frame(width: 1)
         Glyph("arrow.right", pointSize: 15)
+        if let updated = result.accessory {
+          // Wider than the column, which it spills over rather than widen.
+          Text(updated)
+            .font(.system(size: Metrics.rowKindFontSize))
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .fixedSize()
+            .frame(width: 1)
+            .padding(.top, -6)
+        }
         Rectangle().fill(.quaternary).frame(width: 1)
       }
-      side(Text(result.title), tag: Double(result.title).map(Calculator.words))
+      side(Text(result.title), tag: result.tags.last ?? Double(result.title).map(Calculator.words))
     }
     .frame(height: 124)
     .background(

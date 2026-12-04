@@ -35,6 +35,70 @@ public enum Calculator {
     }
   }
 
+  /// The dollars in "$17" or "$17*3"; nil for anything else, as "$HOME".
+  public static func dollars(_ input: String) -> Double? {
+    let halfWidth = input.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? input
+    let characters = Array(halfWidth.filter { !$0.isWhitespace })
+    guard characters.first == "$" else { return nil }
+    var parser = Parser(Array(characters.dropFirst()))
+    guard let value = parser.expression(), parser.isAtEnd, value.isFinite else { return nil }
+    return value
+  }
+
+  /// One US dollar in other currencies, as Coinbase's `exchange-rates?currency=USD` answers,
+  /// and when they were fetched.
+  public struct DollarRates: Equatable, Sendable {
+    public let rates: [String: Double]
+    public let fetched: Date
+
+    public init(rates: [String: Double], fetched: Date) {
+      self.rates = rates
+      self.fetched = fetched
+    }
+
+    /// Coinbase's answer, whose rates are strings: `{"data": {"rates": {"JPY": "160.9"}}}`.
+    public init?(coinbase data: Data, fetched: Date) {
+      struct Answer: Decodable {
+        struct Body: Decodable { let rates: [String: String] }
+        let data: Body
+      }
+      guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return nil }
+      self.init(rates: answer.data.rates.compactMapValues(Double.init), fetched: fetched)
+    }
+  }
+
+  /// "$17" in `currency`, as Raycast's "¥2,738"; nil when it isn't a dollar amount, the
+  /// currency is the dollar or the rates lack it.
+  public static func convert(_ input: String, to currency: String, at rates: DollarRates)
+    -> String?
+  {
+    guard currency != "USD", let rate = rates.rates[currency], let amount = dollars(input)
+    else { return nil }
+    // en_US, as the rest of the panel: ja_JP would write a full-width ￥.
+    return (amount * rate).formatted(
+      .currency(code: currency).locale(Locale(identifier: "en_US")))
+  }
+
+  /// One dollar's worth, as "$1 = ¥160.94": to the cent, which the yen's own format drops.
+  public static func rate(to currency: String, at rates: DollarRates) -> String? {
+    rates.rates[currency].map {
+      "$1 = "
+        + $0.formatted(
+          .currency(code: currency).precision(.fractionLength(2))
+            .locale(Locale(identifier: "en_US")))
+    }
+  }
+
+  /// "Updated less than a minute ago", as Raycast notes the rates' age.
+  public static func updated(_ rates: DollarRates, now: Date = .now) -> String {
+    let age = now.timeIntervalSince(rates.fetched)
+    guard age >= 60 else { return "Updated less than a minute ago" }
+    let formatter = RelativeDateTimeFormatter()
+    formatter.locale = Locale(identifier: "en_US")
+    formatter.unitsStyle = .full
+    return "Updated " + formatter.localizedString(fromTimeInterval: -age)
+  }
+
   /// The answer in English words, as Raycast writes it under the answer ("Two Hundred").
   public static func words(_ value: Double) -> String {
     let formatter = NumberFormatter()

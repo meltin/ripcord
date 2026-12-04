@@ -657,6 +657,13 @@ final class LauncherController: NSObject, NSWindowDelegate {
     fileURL: URL.applicationSupportDirectory.appending(path: "Ripcord/ranking.json"))
   /// The root search with nothing typed, kept while nothing it lists from changes.
   private var rootSearch = Search.RootCache()
+  /// One dollar in other currencies, for "$17": kept from the last fetch, read on first use.
+  private var dollarRates: Calculator.DollarRates?
+  /// When they were last asked for, from the kept file's date at first.
+  private var dollarRatesAsked: Date?
+  private var fetchingDollarRates = false
+  private static let dollarRatesFile = URL.cachesDirectory.appending(
+    path: "io.github.meltin.ripcord/dollar-rates.json")
   /// Forms left unfinished, listed under Drafts in the root search.
   private var draftStore = DraftStore(
     fileURL: URL.applicationSupportDirectory.appending(path: "Ripcord/drafts.json"))
@@ -1283,13 +1290,51 @@ final class LauncherController: NSObject, NSWindowDelegate {
     if model.mode.isForm || model.mode == .scriptOutput || model.mode == .extensionImage {
       return []
     }
+    if Calculator.dollars(query) != nil { refreshDollarRates() }
     // Menu bar apps too, as Raycast offers them Quit; not Ripcord, which Restart would wait inside.
     return rootSearch.sections(
       for: query, apps: apps, quicklinks: quicklinks, items: items,
       favorites: favorites, drafts: draftStore.drafts, scripts: scripts, extensions: extensions,
       background: backgrounds.statuses, pinnedRows: pinnedRows,
       runningKeys: runningApps.keys,
-      ranking: rankingStore.ranking)
+      ranking: rankingStore.ranking, dollarRates: dollarRates)
+  }
+
+  /// Reads the kept rates, and fetches them afresh once they're a minute old, one fetch at a
+  /// time, so the card's are as fresh as Raycast's. Only the table is asked for, never the amount.
+  private func refreshDollarRates() {
+    let file = Self.dollarRatesFile
+    if dollarRates == nil, dollarRatesAsked == nil,
+      let data = try? Data(contentsOf: file),
+      let kept = try? file.resourceValues(forKeys: [.contentModificationDateKey])
+        .contentModificationDate
+    {
+      dollarRates = Calculator.DollarRates(coinbase: data, fetched: kept)
+      dollarRatesAsked = kept
+    }
+    guard !fetchingDollarRates, dollarRatesAsked.map({ -$0.timeIntervalSinceNow > 60 }) ?? true
+    else { return }
+    fetchingDollarRates = true
+    dollarRatesAsked = .now
+    Task { [weak self] in
+      let request = URLRequest(
+        url: URL(string: "https://api.coinbase.com/v2/exchange-rates?currency=USD")!,
+        cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+      let fetched = try? await URLSession.shared.data(for: request)
+      guard let self else { return }
+      fetchingDollarRates = false
+      // Offline, the kept rates stay, their age shown; the next "$" a minute on asks again.
+      guard let (data, response) = fetched,
+        (response as? HTTPURLResponse)?.statusCode == 200,
+        let rates = Calculator.DollarRates(coinbase: data, fetched: .now)
+      else { return }
+      Store.keep(data, at: file)
+      dollarRates = rates
+      // The card lands above the first row; it takes the selection from it, as it would have.
+      if Calculator.dollars(model.query) != nil {
+        refreshRows(selecting: model.selection == 0 ? "calculator" : model.selected?.id)
+      }
+    }
   }
 
   private func handle(_ command: SearchCommand) {

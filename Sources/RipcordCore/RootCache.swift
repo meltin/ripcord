@@ -32,13 +32,15 @@ extension Search {
       items: [String: ItemSettings], favorites: [String], drafts: SavedDrafts,
       scripts: [ScriptCommand], extensions: [ExtensionCommand],
       background: [BackgroundStatus] = [],
-      pinnedRows: PinnedRows, runningKeys: Set<String>, ranking: Ranking, now: Date = .now
+      pinnedRows: PinnedRows, runningKeys: Set<String>, ranking: Ranking,
+      dollarRates: Calculator.DollarRates? = nil, now: Date = .now
     ) -> [SearchSection] {
       let fresh = {
         Search.sections(
           for: query, apps: apps, quicklinks: quicklinks, items: items, favorites: favorites,
           drafts: drafts, scripts: scripts, extensions: extensions, background: background,
-          pinnedRows: pinnedRows, runningKeys: runningKeys, ranking: ranking, now: now)
+          pinnedRows: pinnedRows, runningKeys: runningKeys, ranking: ranking,
+          dollarRates: dollarRates, now: now)
       }
       guard query.trimmingCharacters(in: .whitespaces).isEmpty else { return fresh() }
       let key = Key(
