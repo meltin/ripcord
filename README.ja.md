@@ -52,11 +52,6 @@
     <td>小さなフローティングウインドウで書く Markdown のノート。</td>
   </tr>
   <tr>
-    <td><img src="./Resources/Icons/lorem-ipsum.png" width="24" height="24" alt=""></td>
-    <td><b>Lorem Ipsum Generator JP</b></td>
-    <td>好きな長さの日本語・英語のダミーテキスト。</td>
-  </tr>
-  <tr>
     <td><img src="./docs/icons/script-commands.svg" width="24" height="24" alt=""></td>
     <td><b>Script Commands</b></td>
     <td>Raycast の Script Commands を引数付きで実行する。</td>
@@ -66,24 +61,9 @@
     <td><b>Emoji &amp; Symbols</b></td>
     <td>絵文字と記号を英語でも日本語でも検索する。</td>
   </tr>
-  <tr>
-    <td><img src="./docs/icons/cleanshot.svg" width="24" height="24" alt=""></td>
-    <td><b>CleanShot X</b></td>
-    <td>CleanShot X で撮影・録画・注釈をする。</td>
-  </tr>
-  <tr>
-    <td><img src="./docs/icons/arc.svg" width="24" height="24" alt=""></td>
-    <td><b>Arc</b></td>
-    <td>Arc の窓を Space やシークレットで開き、閲覧履歴を検索する。</td>
-  </tr>
-  <tr>
-    <td><img src="./Resources/Icons/http-status-codes.png" width="24" height="24" alt=""></td>
-    <td><b>HTTP Status Codes</b></td>
-    <td>HTTP ステータスコードを番号か名前で調べる。</td>
-  </tr>
 </table>
 
-これらの機能は今は本体に組み込んでいます。順に [ripcordapp/extensions](https://github.com/ripcordapp/extensions) の拡張機能へ移しているところで、そこにある拡張機能はパネルの **Store** コマンドで一覧を見てインストールできます（Bookmarks、Git Repos、Color Picker、Clean Keyboard、Date Picker、Coffee、Sleep Timer、Lid Awake、CleanShot X など）。インストールした拡張機能は、Settings › Extensions にそれぞれのページができます。仕組みは [Extensions](./docs/design/extensions.md) にあります。
+これらは本体に組み込まれています。そのほかの機能は [ripcordapp/extensions](https://github.com/ripcordapp/extensions) の拡張機能で、パネルの **Store** コマンドで一覧を見てインストールできます（Bookmarks、Git Repos、Color Picker、Clean Keyboard、Date Picker、Coffee、Sleep Timer、Lid Awake、CleanShot X、Cra、Google Chrome、HTTP Status Codes、Dummy Text など）。インストールした拡張機能は、Settings › Extensions にそれぞれのページができます。仕組みは [Extensions](./docs/design/extensions.md) にあります。
 
 ## はじめかた
 
@@ -147,4 +127,4 @@ macOS が用意していない手段で回避するより、そのままにし�
 
 Ripcord は [MIT](./LICENSE) ライセンスです。
 
-パネルの操作に出る GitHub のアイコンは [it-icons](https://github.com/ouka-lab/it-icons) のもので、[MIT](./Resources/ThirdParty/GitHub-LICENSE.txt) です。絵文字の名前は Unicode の [CLDR](https://github.com/unicode-org/cldr-json) と [emoji-test.txt](https://unicode.org/Public/emoji/latest/emoji-test.txt) によるもので、[Unicode License](./Resources/ThirdParty/Unicode-LICENSE.txt) です。そのほかのアイコンは [Tabler Icons](https://github.com/tabler/tabler-icons) で、[MIT](./Resources/ThirdParty/Tabler-LICENSE.txt) です。Generate Dummy Text の単語リストは Raycast の [Japanese Lorem Ipsum Generator](https://github.com/raycast/extensions/tree/main/extensions/lipsum) によるもので、[MIT](./Resources/ThirdParty/Lipsum-LICENSE.txt) です。アップデートは [Sparkle](https://github.com/sparkle-project/Sparkle) を使っていて、[そのライセンス](./Resources/ThirdParty/Sparkle-LICENSE.txt) に従います。
+パネルの操作に出る GitHub のアイコンは [it-icons](https://github.com/ouka-lab/it-icons) のもので、[MIT](./Resources/ThirdParty/GitHub-LICENSE.txt) です。絵文字の名前は Unicode の [CLDR](https://github.com/unicode-org/cldr-json) と [emoji-test.txt](https://unicode.org/Public/emoji/latest/emoji-test.txt) によるもので、[Unicode License](./Resources/ThirdParty/Unicode-LICENSE.txt) です。そのほかのアイコンは [Tabler Icons](https://github.com/tabler/tabler-icons) で、[MIT](./Resources/ThirdParty/Tabler-LICENSE.txt) です。アップデートは [Sparkle](https://github.com/sparkle-project/Sparkle) を使っていて、[そのライセンス](./Resources/ThirdParty/Sparkle-LICENSE.txt) に従います。

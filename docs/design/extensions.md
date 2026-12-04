@@ -1,7 +1,7 @@
 # Extensions
 
 > [!NOTE]
-> The agreed shape, not built yet; step 1 below starts it. It reverses the earlier rule that Ripcord
+> Built: all three steps below are in, since 0.9.0. It reverses the earlier rule that Ripcord
 > has built-ins and Script Commands only, with no extension API.
 
 ## Goals
